@@ -17,6 +17,17 @@ Open-source privacy protocol: EIP-5564 stealth addresses, privacy pools and sele
 - Technical work is tracked here (issues, PRs, public project board); ops tasks are tracked in `galeon-ops`.
 - Vercel (`galeon-web`) is connected to this repo. Railway is intentionally **not** connected while production is stopped: reconnecting makes every push to `main` redeploy the worker and scheduler.
 
+## Sensitive-content review before every push (mandatory)
+
+Everything pushed here is public, including PR descriptions, commit messages and old commits on a branch. Before any `git push`, `gh pr create` or `gh pr edit`, review every added or changed line (`git diff origin/main...HEAD` plus the PR text) and block the push if it contains:
+
+- **Funder identity or contract terms:** the funder's name or identifying details (staff, venues, events, partner company), contract or workplan text, milestone IDs, clause numbers, approval/publicity/naming rules, contractual deadlines. Say "the grant" or "the funder".
+- **Company money:** grant amounts, budgets, pay, review-budget lines, price exposure. Public market figures are fine.
+- **Unfixed security issues:** any description, hint or pointer to a vulnerability in our code or a third party's deployed code that is not yet fixed or publicly disclosed. Remove the surrounding context too, and leave no marker or numbering gap that shows something was cut.
+- **Personal data, secrets, private paths:** personal info, keys or tokens, references to files in the private ops repo.
+
+Keyword search is not enough: for content copied from `galeon-ops` or written from private context, have the full text read by a reviewer (an agent that reads every line) before publishing. If something sensitive was already pushed, take it off the branch (force-push without it) before fixing it in a new commit, and tell Mateo. The pre-push hook only blocks file types; it does not replace this review.
+
 ## Commands
 
 ```bash
