@@ -10,3 +10,4 @@ typechain-types
 pnpm-lock.yaml
 *.min.js
 **/next-env.d.ts
+galeon-hackathon-plan.md
