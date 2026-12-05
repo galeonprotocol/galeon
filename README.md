@@ -29,6 +29,17 @@ Galeon gives users financial privacy without sacrificing compliance — whether 
 
 ## Architecture
 
+![Galeon 2027 architecture: the wallet on the phone holds every key and builds proofs; open-source relayer, ASP service and indexer run off-chain; the vault, keystore, payout adapter and governance run on Base.](docs/architecture-2027.svg)
+
+This is the planned 2027 design. It is being built now and is not deployed or audited. The code in this repository is the 2025 prototype, which differs from it.
+
+- **On the phone:** one recovery phrase derives every key. Notes, history and proofs never leave the device.
+- **Off-chain services:** the relayer, the association set provider (ASP) service and the indexer are open source and self-hostable, and rebuild their state from public chain data. None of them holds user keys or note data.
+- **On-chain:** a vault holds pooled USDC and verifies proofs for the [Privacy Pools v2](https://github.com/0xbow-io) circuits, used unchanged. Upgrades wait 48 hours in public on testnet, and the first vault with real funds has no upgrade authority.
+- **Exits:** a public exit returns funds to the owner without the relayer or the ASP service.
+
+### Repository layout (2025 prototype)
+
 ```
 galeon/
 ├── apps/
