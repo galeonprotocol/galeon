@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Galeon 2027 architecture (planned)</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#57606a"/>
+    </marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0f766e"/>
+    </marker>
+    <style>
+      .t{fill:#1f2328}
+      .m{fill:#57606a}
+      .h{font-size:13px;font-weight:600;letter-spacing:.06em;fill:#57606a}
+      .bx{font-size:16px;font-weight:600;fill:#1f2328}
+      .sm{font-size:13px;fill:#57606a}
+      .lbl{font-size:12.5px;fill:#1f2328}
+      .num{font-size:12px;font-weight:700;fill:#ffffff}
+      .card{fill:#ffffff;stroke:#d0d7de;stroke-width:1.2}
+      .key{fill:#ecfdf5;stroke:#0f766e;stroke-width:1.6}
+      .ln{stroke:#57606a;stroke-width:1.6;fill:none}
+      .lg{stroke:#0f766e;stroke-width:1.8;fill:none}
+      .ds{stroke-dasharray:6 5}
+    </style>
+  </defs>
+
+  <rect width="1200" height="800" rx="16" fill="#ffffff"/>
+
+  <!-- Title -->
+  <text x="40" y="44" font-size="24" font-weight="700" class="t">Galeon 2027 architecture</text>
+  <text x="40" y="68" class="sm">Planned design, being built in 2027. Not deployed, not audited. The 2025 prototype in this repository differs.</text>
+
+  <!-- Bands -->
+  <rect x="20" y="90" width="1160" height="200" rx="12" fill="#f6f8fa"/>
+  <rect x="20" y="302" width="1160" height="150" rx="12" fill="#f6f8fa"/>
+  <rect x="20" y="464" width="1160" height="276" rx="12" fill="#eef2f7"/>
+
+  <!-- Band A: people and devices -->
+  <rect x="40" y="130" width="200" height="140" rx="10" class="card"/>
+  <text x="60" y="160" class="bx">Payer</text>
+  <text x="60" y="184" class="sm">An NGO or a person.</text>
+  <text x="60" y="204" class="sm">Uses the recipient's</text>
+  <text x="60" y="224" class="sm">payment link.</text>
+
+  <rect x="280" y="130" width="360" height="140" rx="10" class="key"/>
+  <text x="300" y="160" class="bx">Galeon wallet (web app)</text>
+  <text x="300" y="184" class="lbl">• One recovery phrase derives every key</text>
+  <text x="300" y="204" class="lbl">• Notes and history stay on the phone</text>
+  <text x="300" y="224" class="lbl">• Zero-knowledge proofs generated on device</text>
+  <text x="300" y="244" class="lbl">• Checks every snapshot against on-chain roots</text>
+
+  <rect x="940" y="130" width="220" height="140" rx="10" class="card"/>
+  <text x="960" y="160" class="bx">Auditor or donor</text>
+  <text x="960" y="184" class="sm">Verifies where one selected</text>
+  <text x="960" y="204" class="sm">payment came from, without</text>
+  <text x="960" y="224" class="sm">seeing the rest of the</text>
+  <text x="960" y="244" class="sm">recipient's history.</text>
+
+  <!-- Band B: services -->
+  <rect x="280" y="340" width="160" height="96" rx="10" class="card"/>
+  <text x="296" y="366" class="bx">Relayer</text>
+  <text x="296" y="388" class="sm">Submits operations;</text>
+  <text x="296" y="406" class="sm">a sponsor pays gas.</text>
+  <text x="296" y="424" class="sm">Can't redirect funds.</text>
+
+  <rect x="480" y="340" width="160" height="96" rx="10" class="card"/>
+  <text x="496" y="366" class="bx">ASP service</text>
+  <text x="496" y="388" class="sm">Approves deposits and</text>
+  <text x="496" y="406" class="sm">publishes the approved</text>
+  <text x="496" y="424" class="sm">set as a root.</text>
+
+  <rect x="680" y="340" width="200" height="96" rx="10" class="card"/>
+  <text x="696" y="366" class="bx">Indexer + snapshots</text>
+  <text x="696" y="388" class="sm">Public data only.</text>
+  <text x="696" y="406" class="sm">No user keys, tables</text>
+  <text x="696" y="424" class="sm">or note data.</text>
+
+  <rect x="920" y="340" width="240" height="96" rx="10" class="card"/>
+  <text x="936" y="366" class="bx">RPC providers</text>
+  <text x="936" y="388" class="sm">Any provider. The wallet can</text>
+  <text x="936" y="406" class="sm">switch and rescan; another</text>
+  <text x="936" y="424" class="sm">relayer can be used.</text>
+
+  <!-- Band C: on-chain -->
+  <rect x="40" y="504" width="200" height="72" rx="10" class="card"/>
+  <text x="56" y="532" class="bx">Native USDC</text>
+  <text x="56" y="554" class="sm">at a one-time address</text>
+
+  <rect x="40" y="590" width="200" height="72" rx="10" class="card"/>
+  <text x="56" y="618" class="bx">ERC-5564 announcer</text>
+  <text x="56" y="640" class="sm">lets the recipient find it</text>
+
+  <rect x="280" y="504" width="360" height="132" rx="10" fill="#ffffff" stroke="#1f2328" stroke-width="1.6"/>
+  <text x="300" y="534" class="bx">Galeon vault</text>
+  <text x="300" y="558" class="lbl">• Holds pooled USDC</text>
+  <text x="300" y="578" class="lbl">• Commitment trees and spent set (hashes only)</text>
+  <text x="300" y="598" class="lbl">• Groth16 verifiers for the Privacy Pools v2</text>
+  <text x="314" y="616" class="lbl">circuits, used unchanged</text>
+
+  <rect x="680" y="504" width="200" height="72" rx="10" class="card"/>
+  <text x="696" y="532" class="bx">Payout adapter</text>
+  <text x="696" y="554" class="sm">checks amount and fee</text>
+
+  <rect x="920" y="504" width="240" height="72" rx="10" class="card"/>
+  <text x="936" y="532" class="bx">Destination</text>
+  <text x="936" y="554" class="sm">Any address, e.g. a peso exchange</text>
+
+  <rect x="280" y="650" width="160" height="74" rx="10" class="card"/>
+  <text x="296" y="678" class="bx">Keystore</text>
+  <text x="296" y="700" class="sm">one hashed entry</text>
+  <text x="296" y="716" class="sm">per user</text>
+
+  <rect x="480" y="650" width="680" height="74" rx="10" class="card"/>
+  <text x="496" y="678" class="bx">Governance (testnet)</text>
+  <text x="496" y="700" class="sm">Upgrades wait 48 h in public behind a 3-of-4 Safe. A guardian can pause new deposits only;</text>
+  <text x="496" y="716" class="sm">withdrawals and the public exit stay open. The first vault with real funds has no upgrade authority.</text>
+
+  <!-- Flows -->
+  <!-- 1 payer pays -->
+  <path d="M140 270 V502" class="ln" marker-end="url(#a)"/>
+  <circle cx="140" cy="372" r="11" fill="#57606a"/><text x="140" y="376" text-anchor="middle" class="num">1</text>
+  <text x="158" y="368" class="lbl">pays to a</text>
+  <text x="158" y="386" class="lbl">one-time</text>
+  <text x="158" y="404" class="lbl">address</text>
+
+  <!-- USDC into vault on deposit -->
+  <path d="M240 540 H278" class="ln" marker-end="url(#a)"/>
+
+  <!-- 2 wallet to relayer, relayer to vault -->
+  <path d="M340 270 V338" class="lg" marker-end="url(#ag)"/>
+  <circle cx="324" cy="300" r="11" fill="#0f766e"/><text x="324" y="304" text-anchor="middle" class="num">2</text>
+  <text x="352" y="298" class="lbl">deposit, withdraw</text>
+  <path d="M340 436 V502" class="ln" marker-end="url(#a)"/>
+
+  <!-- 3 ASP root -->
+  <path d="M560 436 V502" class="ln" marker-end="url(#a)"/>
+  <circle cx="560" cy="470" r="11" fill="#57606a"/><text x="560" y="474" text-anchor="middle" class="num">3</text>
+  <text x="578" y="474" class="lbl">root</text>
+
+  <!-- Public exit, bypasses services -->
+  <path d="M460 270 V502" class="ln ds" marker-end="url(#a)"/>
+  <text transform="translate(452 432) rotate(-90)" class="sm">public exit</text>
+
+  <!-- 4 payout -->
+  <path d="M640 540 H678" class="ln" marker-end="url(#a)"/>
+  <path d="M880 540 H918" class="ln" marker-end="url(#a)"/>
+  <circle cx="900" cy="516" r="11" fill="#57606a"/><text x="900" y="520" text-anchor="middle" class="num">4</text>
+
+  <!-- Indexer snapshots to wallet -->
+  <path d="M780 340 V220 H642" class="ln" marker-end="url(#a)"/>
+  <text x="790" y="250" class="lbl">verified snapshots</text>
+  <text x="790" y="455" class="sm">public logs</text>
+  <path d="M780 462 V438" class="ln ds" marker-end="url(#a)"/>
+
+  <!-- 5 disclosure -->
+  <path d="M640 160 H938" class="lg" marker-end="url(#ag)"/>
+  <circle cx="662" cy="160" r="11" fill="#0f766e"/><text x="662" y="164" text-anchor="middle" class="num">5</text>
+  <text x="682" y="150" class="lbl">disclosure proof, only if the user chooses</text>
+
+  <!-- Governance and keystore links -->
+  <path d="M360 650 V638" class="ln" marker-end="url(#a)"/>
+  <path d="M600 650 V638" class="ln" marker-end="url(#a)"/>
+
+  <!-- Band headers, drawn last so arrows pass behind them -->
+  <rect x="32" y="99" width="168" height="22" rx="6" fill="#f6f8fa"/>
+  <text x="40" y="114" class="h">PEOPLE AND DEVICES</text>
+  <rect x="32" y="311" width="610" height="22" rx="6" fill="#f6f8fa"/>
+  <text x="40" y="326" class="h">OFF-CHAIN SERVICES · open source, self-hostable, rebuilt from public chain data</text>
+  <rect x="32" y="473" width="300" height="22" rx="6" fill="#eef2f7"/>
+  <text x="40" y="488" class="h">ON-CHAIN · BASE (TESTNET IN PHASE 1)</text>
+
+  <!-- Legend -->
+  <text x="40" y="770" class="sm">1 Payer sends USDC to a fresh one-time address · 2 The wallet deposits and later withdraws any amount with a proof · 3 Only deposits in the approved set</text>
+  <text x="40" y="788" class="sm">withdraw privately · 4 The vault pays out to any address · 5 Selective disclosure of one payment. Dashed: public exit without relayer or ASP, and public logs.</text>
+</svg>
