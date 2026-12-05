@@ -4,7 +4,7 @@
 
 Galeon protects both sides of a payment: who receives and where the money goes next, with compliance built in.
 
-> **Status (November 2026).** Research and prototype stage. Contracts from the 2025 Mantle hackathon are deployed on Mantle mainnet; the hosted backend is paused. **Galeon's code has not been audited.** The next network (Base is preferred) will be decided in December 2026. Website: [galeon.finance](https://www.galeon.finance).
+> **Status (December 2026).** Research and prototype stage. Contracts from the 2025 Mantle hackathon remain deployed on Mantle mainnet as an experimental prototype; they are not maintained and nothing will be migrated from them. The hosted backend is paused. **Galeon's code has not been audited.** The 2027 architecture is in [docs/decisions/2027-architecture.md](docs/decisions/2027-architecture.md) (draft). Website: [galeon.finance](https://www.galeon.finance).
 
 ## Overview
 
@@ -149,7 +149,7 @@ Centralized chain and contract configuration:
 - Contract ABIs (ERC5564, ERC6538, GaleonRegistry, Pool contracts)
 - Helper functions: `getChain()`, `getRpcUrl()`, `getAddressExplorerUrl()`
 
-## Smart Contracts (Mantle Mainnet)
+## Smart Contracts (Mantle Mainnet, experimental, not maintained)
 
 | Contract                | Address                                                                                                                   |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------- |
