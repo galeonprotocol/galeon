@@ -21,7 +21,7 @@ Open-source privacy protocol: EIP-5564 stealth addresses, privacy pools and sele
 
 Everything pushed here is public, including PR descriptions, commit messages and old commits on a branch. Before any `git push`, `gh pr create` or `gh pr edit`, review every added or changed line (`git diff origin/main...HEAD` plus the PR text) and block the push if it contains:
 
-- **Funder identity or contract terms:** the funder's name or identifying details (staff, venues, events, partner company), contract or workplan text, milestone IDs, clause numbers, approval/publicity/naming rules, contractual deadlines. Say "the grant" or "the funder".
+- **Funder identity or contract terms:** the funder's name or identifying details (staff, venues, events, partner company), contract or workplan text, clause numbers, approval/publicity/naming rules, contractual deadlines. Say "the grant" or "the funder". Allowed: milestone codes (for example `M1A2`) with a short deliverable title, and our own target dates, as used on the public project board.
 - **Company money:** grant amounts, budgets, pay, review-budget lines, price exposure. Public market figures are fine.
 - **Unfixed security issues:** any description, hint or pointer to a vulnerability in our code or a third party's deployed code that is not yet fixed or publicly disclosed. Remove the surrounding context too, and leave no marker or numbering gap that shows something was cut.
 - **Personal data, secrets, private paths:** personal info, keys or tokens, references to files in the private ops repo.
