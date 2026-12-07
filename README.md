@@ -4,7 +4,7 @@
 
 Galeon protects both sides of a payment: who receives and where the money goes next, with compliance built in.
 
-> **Status (November 2026).** Research and prototype stage. Contracts from the 2025 Mantle hackathon are deployed on Mantle mainnet; the hosted backend is paused. **Galeon's code has not been audited.** The next network (Base is preferred) will be decided in December 2026. Website: [galeon.finance](https://www.galeon.finance).
+> **Status (December 2026).** Research and prototype stage. The 2025 prototype contracts remain deployed on Mantle mainnet as an experiment, and the hosted backend is paused. **Galeon's code has not been audited.** The 2027 design is a proposal, with Base as the proposed primary network. Website: [galeon.finance](https://www.galeon.finance).
 
 ## Overview
 
@@ -25,13 +25,13 @@ Galeon gives users financial privacy without sacrificing compliance — whether 
 - **Port System**: Create named payment endpoints ("Donations", "Invoices") with unique keys
 - **Shipwreck**: Generate compliance reports to prove specific transactions when needed
 - **On-Chain Receipts**: Anchor payment metadata for verifiable records
-- **EVM networks**: Deployed on Mantle today; network choice for the next release is under review
+- **EVM networks**: The prototype is on Mantle; the 2027 design proposes Base first and is meant to run on other EVM networks
 
 ## Architecture
 
 ![Galeon 2027 architecture: the wallet on the phone holds every key and builds proofs; open-source relayer, ASP service and indexer run off-chain; the vault, keystore, payout adapter and governance run on Base.](docs/architecture-2027.svg)
 
-This is the planned 2027 design. It is being built now and is not deployed or audited. The code in this repository is the 2025 prototype, which differs from it.
+This is the proposed 2027 design. Its new contracts are not written yet, and nothing in it is deployed or audited. The code in this repository is the 2025 prototype, which differs from it.
 
 - **On the phone:** one recovery phrase derives every key. Notes, history and proofs never leave the device.
 - **Off-chain services:** the relayer, the association set provider (ASP) service and the indexer are open source and self-hostable, and rebuild their state from public chain data. None of them holds user keys or note data.
@@ -109,7 +109,7 @@ Core stealth address library implementing EIP-5564 and EIP-6538:
 - Payment scanning and collection with view tag filtering
 - Per-port key isolation for privacy
 
-**Tests**: 34 passing
+**Tests**: 46 passing
 
 ### [@galeon/contracts](./packages/contracts)
 
@@ -293,20 +293,16 @@ PONDER_RPC_URL_5000=https://rpc.mantle.xyz
 
 ## License
 
-| Package              | License    | Notes                                                                     |
-| -------------------- | ---------- | ------------------------------------------------------------------------- |
-| `apps/web`           | MIT        | Galeon frontend                                                           |
-| `apps/api`           | MIT        | Galeon backend                                                            |
-| `apps/indexer`       | MIT        | Galeon indexer                                                            |
-| `packages/stealth`   | MIT        | Stealth address library                                                   |
-| `packages/pool`      | Apache-2.0 | Privacy Pool SDK, includes code from [0xbow](https://github.com/0xbow-io) |
-| `packages/contracts` | Apache-2.0 | Smart contracts, includes code from [0xbow](https://github.com/0xbow-io)  |
+| Package              | License    | Notes                                                                                                     |
+| -------------------- | ---------- | --------------------------------------------------------------------------------------------------------- |
+| `apps/web`           | MIT        | Galeon frontend                                                                                           |
+| `apps/api`           | MIT        | Galeon backend                                                                                            |
+| `apps/indexer`       | MIT        | Galeon indexer                                                                                            |
+| `packages/stealth`   | MIT        | Stealth address library                                                                                   |
+| `packages/pool`      | Apache-2.0 | Privacy Pool SDK, includes code from [0xbow](https://github.com/0xbow-io)                                 |
+| `packages/contracts` | Apache-2.0 | Smart contracts, includes code from [0xbow](https://github.com/0xbow-io); generated verifiers are GPL-3.0 |
 
 All components are licensed for commercial use. See individual package LICENSE files for details.
-
----
-
-Started at the Mantle Global Hackathon 2025.
 
 ## What Galeon Is
 
@@ -314,15 +310,16 @@ Open-source, privacy-preserving payment infrastructure. Users receive at stealth
 
 **Use cases:** private payments, cash transfers, organisational disbursements.
 
-**Sustainability:** partner-supported infrastructure arrangements (paid by programme sponsors, never deducted from beneficiary entitlements), attestation services for organisations needing compliance-grade privacy infrastructure, Shipwreck compliance reporting.
+**Sustainability:** we plan to test paid implementation, hosting and support for organisations. Production fees are not set.
 
-**Roadmap:**
+**Roadmap (planned):**
 
-1. ERC-20 stablecoin pool deployment (USDC, USDT)
-2. Real ASP screening (replacing the prototype's automatic approval)
-3. Embedded email-based wallet onboarding (Privy)
-4. Client-side viewing-key custody
-5. Multi-chain deployment (chain selection based on pilot partner needs)
+1. New USDC vault contracts on a test network, around the unchanged Privacy Pools v2 circuits
+2. A wallet that runs on low-cost phones, with one recovery phrase in Spanish and keys that stay on the device
+3. Real deposit screening, replacing the prototype's automatic approval
+4. A standalone verifier, so a recipient can prove one payment to someone they choose
+5. An independent security and privacy review before any real funds
+6. A second EVM network; Celo is our next choice after Base
 
 ## Team
 
