@@ -12,6 +12,7 @@
     "clean": "turbo clean && rm -rf node_modules",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,md,json,css}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,md,json,css}\"",
+    "inventory": "node scripts/inventory.mjs",
     "prepare": "husky"
   },
   "devDependencies": {

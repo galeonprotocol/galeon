@@ -1,0 +1,33 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: '/'
+    schedule:
+      interval: weekly
+    groups:
+      workspace:
+        patterns: ['*']
+        update-types: [minor, patch]
+    # Review circuit and proving inputs separately against the approved revision.
+    ignore:
+      - dependency-name: '@0xbow/*'
+      - dependency-name: '@privacy-pools/*'
+      - dependency-name: 'circom*'
+      - dependency-name: 'snarkjs'
+      - dependency-name: 'poseidon-*'
+      - dependency-name: '@zk-kit/*'
+
+  - package-ecosystem: github-actions
+    directory: '/'
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+
+  # No automated version PRs for the upstream pin.
+  - package-ecosystem: gitsubmodule
+    directory: '/'
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
