@@ -414,6 +414,8 @@ importers:
         specifier: ^5.7.3
         version: 5.8.3
 
+  packages/protocol-contracts: {}
+
   packages/stealth:
     dependencies:
       '@galeon/eslint-config':

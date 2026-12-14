@@ -25,6 +25,8 @@ jobs:
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
+      - run: node --test scripts/provenance.test.mjs
+      - run: node scripts/check-provenance.mjs
       - run: pnpm lint
       - run: pnpm format:check
 
