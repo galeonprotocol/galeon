@@ -99,6 +99,18 @@ pnpm test         # Run tests
 
 ## Packages
 
+| Workspace                                              | Status                                      |
+| ------------------------------------------------------ | ------------------------------------------- |
+| [Protocol contracts](./packages/protocol-contracts)    | Independent implementation workspace, empty |
+| [Contracts](./packages/contracts)                      | Experimental Mantle prototype               |
+| [API](./apps/api)                                      | Experimental Mantle prototype               |
+| [Indexer](./apps/indexer)                              | Experimental Mantle prototype               |
+| [Web](./apps/web)                                      | Experimental Mantle prototype               |
+| `packages/pool`, `packages/config`, `packages/stealth` | Prototype dependencies, review before reuse |
+| `packages/types`, `packages/eslint-config`             | Shared types and tooling                    |
+
+The deployments and proof files described below belong to the experimental prototype.
+
 ### [@galeon/stealth](./packages/stealth)
 
 Core stealth address library implementing EIP-5564 and EIP-6538:
