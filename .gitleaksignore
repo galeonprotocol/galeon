@@ -1,0 +1,24 @@
+# Historical API test fixtures only. New commits and lines are still scanned.
+33d99e6b9db5a6935c9a6c350a36d2894bb6e791:apps/api/tests/functional/controllers/auth_controller.spec.ts:generic-api-key:9
+50f9b353de003faa0bf24ce91466b86d0b36d81e:apps/api/tests/functional/controllers/auth_controller.spec.ts:generic-api-key:9
+a51eab024bea7efbfffdf75ca629747c9457acbf:apps/api/tests/functional/controllers/auth_controller.spec.ts:generic-api-key:9
+68887d4a5477286a3ee44eb69c68f30237abb043:apps/api/tests/functional/controllers/compliance_controller.spec.ts:generic-api-key:12
+68887d4a5477286a3ee44eb69c68f30237abb043:apps/api/tests/functional/controllers/compliance_controller.spec.ts:generic-api-key:17
+68887d4a5477286a3ee44eb69c68f30237abb043:apps/api/tests/functional/controllers/compliance_controller.spec.ts:generic-api-key:556
+9f35a9d973911188385caf0fc896e68a58f150a5:apps/api/tests/functional/controllers/compliance_controller.spec.ts:generic-api-key:12
+9f35a9d973911188385caf0fc896e68a58f150a5:apps/api/tests/functional/controllers/compliance_controller.spec.ts:generic-api-key:17
+9f35a9d973911188385caf0fc896e68a58f150a5:apps/api/tests/functional/controllers/compliance_controller.spec.ts:generic-api-key:556
+da73ae0b6b92b41df11644ee36a795a3e8886d47:apps/api/tests/functional/controllers/compliance_controller.spec.ts:generic-api-key:12
+da73ae0b6b92b41df11644ee36a795a3e8886d47:apps/api/tests/functional/controllers/compliance_controller.spec.ts:generic-api-key:17
+da73ae0b6b92b41df11644ee36a795a3e8886d47:apps/api/tests/functional/controllers/compliance_controller.spec.ts:generic-api-key:556
+96b2aaf2fc4347f2833917384a8112a6b3a45136:apps/api/tests/functional/controllers/ports_controller.spec.ts:generic-api-key:11
+96b2aaf2fc4347f2833917384a8112a6b3a45136:apps/api/tests/functional/controllers/ports_controller.spec.ts:generic-api-key:16
+bb27b78170187816b5aa1395f88165c68c8bda00:apps/api/tests/functional/controllers/ports_controller.spec.ts:generic-api-key:11
+bb27b78170187816b5aa1395f88165c68c8bda00:apps/api/tests/functional/controllers/ports_controller.spec.ts:generic-api-key:16
+ae8b73c007b83870e3c0d03a78a6cd7f1d516fda:apps/api/tests/functional/controllers/receipts_controller.spec.ts:generic-api-key:12
+ae8b73c007b83870e3c0d03a78a6cd7f1d516fda:apps/api/tests/functional/controllers/receipts_controller.spec.ts:generic-api-key:17
+fad4bbf4dc792cc3a426906ec1dfb6ff94be80b3:apps/api/tests/functional/controllers/receipts_controller.spec.ts:generic-api-key:12
+fad4bbf4dc792cc3a426906ec1dfb6ff94be80b3:apps/api/tests/functional/controllers/receipts_controller.spec.ts:generic-api-key:17
+33d99e6b9db5a6935c9a6c350a36d2894bb6e791:apps/api/tests/unit/services/siwe_service.spec.ts:generic-api-key:9
+50f9b353de003faa0bf24ce91466b86d0b36d81e:apps/api/tests/unit/services/siwe_service.spec.ts:generic-api-key:9
+a51eab024bea7efbfffdf75ca629747c9457acbf:apps/api/tests/unit/services/siwe_service.spec.ts:generic-api-key:9
