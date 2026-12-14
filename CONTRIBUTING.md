@@ -106,7 +106,7 @@ changed file is checked again. This check covers repository files only.
 
 Open a Decision record issue with public context and alternatives. Copy
 [the template](docs/decisions/template.md) to `docs/decisions/NNNN-short-title.md`,
-link both ways and submit for review. Reserve `0001` for the public Day-30
+link both ways and submit for review. Reserve `0001` for the first public architecture
 decision. Supersede an accepted record with a linked new one.
 
 Use immutable tags on reviewed commits. Start testnet alpha at `v0.1.0-alpha.1`
