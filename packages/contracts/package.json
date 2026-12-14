@@ -6,6 +6,7 @@
   "scripts": {
     "build": "hardhat compile",
     "test": "hardhat test",
+    "test:coverage": "hardhat coverage",
     "lint": "eslint .",
     "typecheck": "echo 'Typecheck handled by Hardhat'",
     "deploy:sepolia": "hardhat run scripts/deploy.ts --network mantleSepolia",
