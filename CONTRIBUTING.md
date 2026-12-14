@@ -60,10 +60,13 @@ For the API, first provision disposable PostgreSQL and Redis instances. Match
 the test settings in the `legacy-api` job and verify the test database target.
 The suite migrates and truncates tables. Run `pnpm --filter @galeon/api test:coverage`.
 
-The install enables local hooks. The pre-push hook checks outgoing commits
-and blocked paths. Install the pinned scanner before pushing. After dependency
-changes, regenerate the [inventory](docs/dependencies.md) with `pnpm inventory`
-and review the metadata and unknowns. Review circuit dependencies and the
+The install enables local hooks. The pre-commit hook blocks private files,
+`.env` files and staged secrets, then formats staged files. The commit-msg hook
+checks Conventional Commits and rejects AI attribution lines. The pre-push hook
+checks outgoing commits and blocked paths. Install the pinned scanner before
+pushing. After dependency changes, regenerate the
+[inventory](docs/dependencies.md) with `pnpm inventory` and review the
+metadata and unknowns. Review circuit dependencies and the
 submodule pin separately from routine updates.
 
 ## Reading CI
