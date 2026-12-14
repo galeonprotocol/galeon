@@ -1,0 +1,24 @@
+name: Work item
+description: Track a public deliverable.
+body:
+  - type: input
+    id: milestone
+    attributes:
+      label: Milestone code
+      placeholder: M1A2
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: Describe the public technical change. Omit private context.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance checks
+      description: How can another contributor verify completion?
+    validations:
+      required: true

@@ -1,0 +1,26 @@
+name: Bug
+description: Report an ordinary defect with a reproducible example.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security concerns, stop here and [report privately](https://github.com/galeonprotocol/galeon/security/policy).
+        Use synthetic inputs. Omit secrets, personal data and private logs.
+  - type: input
+    id: version
+    attributes:
+      label: Component and version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and observed behavior
+    validations:
+      required: true
