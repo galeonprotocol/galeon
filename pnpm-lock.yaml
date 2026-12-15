@@ -57,8 +57,8 @@ importers:
         specifier: ^9.2.0
         version: 9.2.0(@adonisjs/core@6.21.0(@adonisjs/assembler@7.8.2(typescript@5.8.3))(@vinejs/vine@3.0.1))
       '@adonisjs/transmit':
-        specifier: ^0.5.2
-        version: 0.5.2(@adonisjs/core@6.21.0(@adonisjs/assembler@7.8.2(typescript@5.8.3))(@vinejs/vine@3.0.1))(@adonisjs/redis@9.2.0(@adonisjs/core@6.21.0(@adonisjs/assembler@7.8.2(typescript@5.8.3))(@vinejs/vine@3.0.1)))
+        specifier: ^3.0.3
+        version: 3.0.3(@adonisjs/core@6.21.0(@adonisjs/assembler@7.8.2(typescript@5.8.3))(@vinejs/vine@3.0.1))(ioredis@5.11.1)
       '@galeon/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -641,15 +641,11 @@ packages:
     resolution: {integrity: sha512-NnczRJusl0082GOjEFYwObW/yBGJtpfJFnkFCQdQ6eykgBHVNYaY6qstfob+l1bedetRj0hrDY6YfsWMkA0MCg==}
     engines: {node: '>=18.16.0'}
 
-  '@adonisjs/transmit@0.5.2':
-    resolution: {integrity: sha512-33SO2WyuFeUbvz6yVyyPINUwrinOo+/Z1YoWtOV5MCQJtRBODM6gnL7LtdbO+Uwuzq6N3g/m9NAhNHDdipgedQ==}
+  '@adonisjs/transmit@3.0.3':
+    resolution: {integrity: sha512-GSghnWeYvITMHDaqOkkIJsO8fDIQ252z0yfdt3NwWs/mHmNxTbKUqydHNY88wXALP3imO+GW/AGlg/0OEXwfJw==}
     engines: {node: '>=20.11.1'}
     peerDependencies:
-      '@adonisjs/core': ^6.2.0
-      '@adonisjs/redis': ^8.0.0
-    peerDependenciesMeta:
-      '@adonisjs/redis':
-        optional: true
+      '@adonisjs/core': ^7.0.0-next
 
   '@adonisjs/tsconfig@1.4.1':
     resolution: {integrity: sha512-b7bHdnTaDRGfec4XVtpwsSEukZ549MgqOShScCd1b4xkMK8z1q/jb0Xs4iUL86oIDhty2y7k5vvA6aoQKPAvXQ==}
@@ -841,6 +837,22 @@ packages:
 
   '@borewit/text-codec@0.2.3':
     resolution: {integrity: sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw==}
+
+  '@boringnode/bus@0.10.0':
+    resolution: {integrity: sha512-Z3tKwDAJhixqwyxfzeaH42MckoBu0TKmYeTLGpH5ahkiXF+VRKDMnpBIy/1UC9hqnJz9E+eRNL9hHveyIxC8hw==}
+    engines: {node: '>=20.6'}
+    peerDependencies:
+      ioredis: ^5.0.0 || ^6.0.0
+      mqtt: ^5.16.0
+    peerDependenciesMeta:
+      ioredis:
+        optional: true
+      mqtt:
+        optional: true
+
+  '@boringnode/transmit@0.4.4':
+    resolution: {integrity: sha512-8pQEytR9Ys7VCFWfYt0PWX4x6pBx8BLhC8LLJ2InGyZPpnpWfu87zCvazeNhE1F2gdZh3G18dF+BkIXAKiX6LA==}
+    engines: {node: '>=20.6'}
 
   '@bytecodealliance/preview2-shim@0.17.0':
     resolution: {integrity: sha512-JorcEwe4ud0x5BS/Ar2aQWOQoFzjq/7jcnxYXCvSMh0oRm0dQXzOA+hqLDBnOMks1LLBA7dmiLLsEBl09Yd6iQ==}
@@ -2378,6 +2390,10 @@ packages:
   '@paralleldrive/cuid2@2.3.1':
     resolution: {integrity: sha512-XO7cAxhnTZl0Yggq6jOgjiOHhbgcO4NqFqwSmQpjK3b6TEE6Uj/jfSk6wzYyemh3+I0sHirKSetjQwn5cZktFw==}
 
+  '@paralleldrive/cuid2@3.3.0':
+    resolution: {integrity: sha512-OqiFvSOF0dBSesELYY2CAMa4YINvlLpvKOz/rv6NeZEqiyttlHgv98Juwv4Ch+GrEV7IZ8jfI2VcEoYUjXXCjw==}
+    hasBin: true
+
   '@phc/format@1.0.0':
     resolution: {integrity: sha512-m7X9U6BG2+J+R1lSOdCiITLLrxm+cWlNI3HUFA92oLO77ObGNzaKdh8pMLqdZcshtkKuV84olNNXDfMc4FezBQ==}
     engines: {node: '>=10'}
@@ -2814,10 +2830,6 @@ packages:
   '@repeaterjs/repeater@3.1.0':
     resolution: {integrity: sha512-TaoVksZRSx2KWYYpyLQtMQXXeS98VsgZImzW65xmiVgbYhXLk+aEsmzPLirqVuE4/XuUapH2iMtxUzaBNDzdSQ==}
 
-  '@rlanz/bus@0.2.0':
-    resolution: {integrity: sha512-qDT4MHFsPpsMBOaLFuV69wjt1j+6ey2rfSJ2yuNTc2DDn2jAKfNP4UZASLnrQE3WzX33uxKTFH4h0q0uMROZqg==}
-    engines: {node: '>=20.11.1'}
-
   '@rollup/rollup-android-arm-eabi@4.71.0':
     resolution: {integrity: sha512-/o11tu1olB3S19Qa7gB3lBCxBDgIAftYh1B1xenF0U9yyOKPxnyDhKLnIFFfukovL4v+mgeERFgXngDwfJBrUw==}
     cpu: [arm]
@@ -3148,6 +3160,9 @@ packages:
   '@smithy/smithy-client@4.10.2':
     resolution: {integrity: sha512-D5z79xQWpgrGpAHb054Fn2CCTQZpog7JELbVQ6XAvXs5MNKWf28U9gzSBlJkOyMl9LA1TZEjRtwvGXfP0Sl90g==}
     engines: {node: '>=18.0.0'}
+    deprecated: |-
+      Deprecated due to a bug in custom logger data redaction. Upgrade to the latest version. If you used a custom logger with
+        this version, review your logs and rotate any credentials or other secrets. See https://github.com/aws/aws-sdk-js-v3/issues/8393.
 
   '@smithy/types@4.11.0':
     resolution: {integrity: sha512-mlrmL0DRDVe3mNrjTcVcZEgkFmufITfUAPBEA+AHYiIeYyJebso/He1qLbP3PssRe22KUzLRpQSdBPbXdgZ2VA==}
@@ -5511,6 +5526,9 @@ packages:
     resolution: {integrity: sha512-xUtoPkMggbz0MPyPiIWr1Kp4aeWJjDZ6SMvURhimjdZgsRuDplF5/s9hcgGhyXMhs+6vpnuoiZ2kFiu3FMnS8Q==}
     engines: {node: '>=18'}
 
+  error-causes@3.0.2:
+    resolution: {integrity: sha512-i0B8zq1dHL6mM85FGoxaJnVtx6LD5nL2v0hlpGdntg5FOSyzQ46c9lmz5qx0xRS2+PWHGOHcYxGIBC5Le2dRMw==}
+
   error-ex@1.3.4:
     resolution: {integrity: sha512-sqQamAnR14VgCr1A618A3sGrygcpK+HEbenA/HiEAkkUwcZIIB/tgWqHFxWgOyDh4nB4JCRimh79dR5Ywc9MDQ==}
 
@@ -6923,6 +6941,10 @@ packages:
   markdown-table@1.1.3:
     resolution: {integrity: sha512-1RUZVgQlpJSPWYbFSpmudq5nHY1doEIv89gBtF0s4gW1GF2XorxcA/70M5vq7rLv0a6mhOUccRsqkwhwLCIQ2Q==}
 
+  matchit@1.1.0:
+    resolution: {integrity: sha512-+nGYoOlfHmxe5BW5tE0EMJppXEwdSf8uBA1GTZC7Q77kbT35+VKLYJMzVNWCHSsga1ps1tPYFtFyvxvKzWVmMA==}
+    engines: {node: '>=6'}
+
   math-intrinsics@1.1.0:
     resolution: {integrity: sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g==}
     engines: {node: '>= 0.4'}
@@ -7160,6 +7182,7 @@ packages:
 
   node-abort-controller@3.1.1:
     resolution: {integrity: sha512-AGK2yQKIjRuqnc6VkX2Xj5d+QW8xZ87pa1UK6yA6ouUyuxfHuMP6umE5QK7UmTeOAymo+Zx1Fxiuw9rVx8taHQ==}
+    deprecated: This package is no longer needed on supported Node.js versions. Node.js 16+ includes AbortController and AbortSignal as built-in globals. All Node.js versions requiring this polyfill are end-of-life. Use the built-in globals instead.
 
   node-addon-api@2.0.2:
     resolution: {integrity: sha512-Ntyt4AIXyaLIuMHF6IOoTakB3K+RWxwtsHNRxllEoA6vPwP9o4866g6YWDLUdnucilZhmkxiHwHr11gAENw+QA==}
@@ -9735,15 +9758,13 @@ snapshots:
       '@poppinss/colors': 4.1.6
       string-width: 7.2.0
 
-  '@adonisjs/transmit@0.5.2(@adonisjs/core@6.21.0(@adonisjs/assembler@7.8.2(typescript@5.8.3))(@vinejs/vine@3.0.1))(@adonisjs/redis@9.2.0(@adonisjs/core@6.21.0(@adonisjs/assembler@7.8.2(typescript@5.8.3))(@vinejs/vine@3.0.1)))':
+  '@adonisjs/transmit@3.0.3(@adonisjs/core@6.21.0(@adonisjs/assembler@7.8.2(typescript@5.8.3))(@vinejs/vine@3.0.1))(ioredis@5.11.1)':
     dependencies:
       '@adonisjs/core': 6.21.0(@adonisjs/assembler@7.8.2(typescript@5.8.3))(@vinejs/vine@3.0.1)
-      '@poppinss/matchit': 3.2.0
-      '@poppinss/utils': 6.11.0
-      '@rlanz/bus': 0.2.0
-      emittery: 1.2.1
-    optionalDependencies:
-      '@adonisjs/redis': 9.2.0(@adonisjs/core@6.21.0(@adonisjs/assembler@7.8.2(typescript@5.8.3))(@vinejs/vine@3.0.1))
+      '@boringnode/transmit': 0.4.4(ioredis@5.11.1)
+    transitivePeerDependencies:
+      - ioredis
+      - mqtt
 
   '@adonisjs/tsconfig@1.4.1': {}
 
@@ -10219,6 +10240,24 @@ snapshots:
   '@bcoe/v8-coverage@1.0.2': {}
 
   '@borewit/text-codec@0.2.3': {}
+
+  '@boringnode/bus@0.10.0(ioredis@5.11.1)':
+    dependencies:
+      '@paralleldrive/cuid2': 3.3.0
+      '@poppinss/utils': 7.2.0
+      object-hash: 3.0.0
+    optionalDependencies:
+      ioredis: 5.11.1
+
+  '@boringnode/transmit@0.4.4(ioredis@5.11.1)':
+    dependencies:
+      '@boringnode/bus': 0.10.0(ioredis@5.11.1)
+      '@poppinss/utils': 7.2.0
+      emittery: 1.2.1
+      matchit: 1.1.0
+    transitivePeerDependencies:
+      - ioredis
+      - mqtt
 
   '@bytecodealliance/preview2-shim@0.17.0': {}
 
@@ -11787,6 +11826,12 @@ snapshots:
     dependencies:
       '@noble/hashes': 1.8.2
 
+  '@paralleldrive/cuid2@3.3.0':
+    dependencies:
+      '@noble/hashes': 2.5.0
+      bignumber.js: 9.3.1
+      error-causes: 3.0.2
+
   '@phc/format@1.0.0': {}
 
   '@phosphor-icons/webcomponents@2.1.5':
@@ -12570,12 +12615,6 @@ snapshots:
       - zod
 
   '@repeaterjs/repeater@3.1.0': {}
-
-  '@rlanz/bus@0.2.0':
-    dependencies:
-      '@paralleldrive/cuid2': 2.3.1
-      '@poppinss/utils': 6.11.0
-      object-hash: 3.0.0
 
   '@rollup/rollup-android-arm-eabi@4.71.0':
     optional: true
@@ -15714,6 +15753,8 @@ snapshots:
 
   environment@1.1.0: {}
 
+  error-causes@3.0.2: {}
+
   error-ex@1.3.4:
     dependencies:
       is-arrayish: 0.2.1
@@ -17345,6 +17386,10 @@ snapshots:
   make-error@1.3.6: {}
 
   markdown-table@1.1.3: {}
+
+  matchit@1.1.0:
+    dependencies:
+      '@arr/every': 1.0.1
 
   math-intrinsics@1.1.0: {}
 
