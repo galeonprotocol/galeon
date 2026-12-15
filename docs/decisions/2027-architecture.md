@@ -41,7 +41,7 @@ Chosen:
 
 ### 4. Network
 
-**Base, with native USDC, is the primary network**, pending a small USDC transfer and peso cash-out test. All components read the network from one chain profile, so a second network is configuration. Arbitrum One is the fallback.
+**Base, with native USDC, is the primary network.** Cashing out to pesos has not been tested yet. That test comes before any pilot. All components read the network from one chain profile, so a second network is configuration. Arbitrum One is the fallback.
 
 Reasons, from network data on 4 Dec 2026:
 
@@ -119,12 +119,12 @@ The Groth16 keys were disposable, used only for these measurements, and are not 
 
 ### Not done yet
 
-| Run                     | What it will show                                                                                                    | Issue                                                     |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Phone proving           | Two Android phones (3 GB and 4 GB RAM), both proof systems, five proofs in a row; pass mark written before measuring | [#28](https://github.com/galeonprotocol/galeon/issues/28) |
-| Minimal vault on a fork | Deposit, single-input withdrawal and public exit with the BLS12-381 circuits                                         | [#27](https://github.com/galeonprotocol/galeon/issues/27) |
-| Peso cash-out           | A small USDC transfer on Base to a Colombian exchange, paid out in pesos                                             | [#25](https://github.com/galeonprotocol/galeon/issues/25) |
-| Migration drill         | Notes moved between two vaults with different proof systems, then one vault closed and exited without proofs         | To be opened                                              |
+| Run                     | What it will show                                                                                                          | Issue                                                     |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Phone proving           | Two Android phones (3 GB and 4 GB RAM), both proof systems, five proofs in a row; pass mark written before measuring       | [#28](https://github.com/galeonprotocol/galeon/issues/28) |
+| Minimal vault on a fork | Deposit, single-input withdrawal and public exit with the BLS12-381 circuits                                               | [#27](https://github.com/galeonprotocol/galeon/issues/27) |
+| Peso cash-out           | A small USDC transfer on Base to a Colombian exchange, paid out in pesos. Required before any pilot, not for this decision | [#25](https://github.com/galeonprotocol/galeon/issues/25) |
+| Migration drill         | Notes moved between two vaults with different proof systems, then one vault closed and exited without proofs               | To be opened                                              |
 
 ## Risks
 
