@@ -14,7 +14,7 @@ development. Linked workspaces have their own rows.
 | `@galeon/eslint-config`      | MIT              |      138 | 105 |          0 |       0 |
 | `@galeon/indexer`            | MIT              |      467 | 337 |          0 |      57 |
 | `@galeon/pool`               | Apache-2.0       |      246 | 163 |          9 |      27 |
-| `@galeon/protocol-contracts` | UNKNOWN          |        0 |   0 |          0 |       0 |
+| `@galeon/protocol-contracts` | GPL-3.0-or-later |        0 |   0 |          0 |       0 |
 | `@galeon/stealth`            | MIT              |      388 | 208 |          0 |     116 |
 | `@galeon/types`              | MIT              |      148 |  54 |          0 |      84 |
 | `@galeon/web`                | MIT              |      619 | 431 |         10 |      79 |
