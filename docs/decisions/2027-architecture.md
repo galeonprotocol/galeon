@@ -89,15 +89,15 @@ New Galeon software is **GPL-3.0-or-later**, because the circuits and the prover
 
 ## Feasibility runs
 
-None of these runs used a vault contract, a public network, a phone or real funds. The verifier contracts ran on a local test chain. The scripts and exact commands will be published with the final version of this record.
+None of these runs used a vault contract, a public network, a phone or real funds. The verifier contracts ran on a local test chain. The scripts, commands and source pins are in [`research/2027`](../../research/2027/README.md).
 
 ### Completed on 15 Dec 2026
 
-**Note format ([#26](https://github.com/galeonprotocol/galeon/issues/26)).** Node 22.20.0 and snarkjs 0.8.0 on a Mac, with synthetic data and the original BN254 circuits. All 62 checks passed in 10.2 s:
+**Note format ([#26](https://github.com/galeonprotocol/galeon/issues/26)).** Node 22.20.0 and snarkjs 0.8.0 on a Mac, with synthetic data and the original BN254 circuits. All 62 checks passed in about 10 s:
 
 - two separate deposits of equal value, then two partial withdrawals with change;
 - a wallet restored from the seed phrase in a fresh process, which then produced a valid proof to spend the remaining change;
-- proof of where a withdrawal came from, checked by a separate verifier program before and after the restore;
+- proof of where a withdrawal came from, checked by a separate verifier process that shares the hashing and log code before and after the restore;
 - altered proofs, wrong recipients, missing history and tampered messages rejected.
 
 Proof of source covers funds the same owner deposited. Payments received inside the pool return "unsupported".
@@ -106,16 +106,16 @@ This tests the wallet format, which must be run again with the BLS12-381 circuit
 
 **BLS12-381 proofs.** Deposit, single-input withdrawal and public exit all produced valid proofs with both systems, and local verifiers rejected altered ones. Figures are for the single-input withdrawal on an M4 Max laptop:
 
-|                              | Groth16     | PLONK                                               |
-| ---------------------------- | ----------- | --------------------------------------------------- |
-| Proving in JavaScript (Node) | 0.68 s      | 13.65 s                                             |
-| Proving with a native prover | 0.14 s      | 0.46 s                                              |
-| Proving key                  | 25.8 MB     | 175.1 MB (6.7 MB with our experimental compression) |
-| Local verifier transaction   | 272,338 gas | 327,682 gas                                         |
+|                              | Groth16     | PLONK       |
+| ---------------------------- | ----------- | ----------- |
+| Proving in JavaScript (Node) | 0.63 s      | 13.51 s     |
+| Proving with a native prover | 0.14 s      | 0.46 s      |
+| Proving key                  | 25.8 MB     | 175.1 MB    |
+| Local verifier transaction   | 272,350 gas | 331,818 gas |
 
 The Groth16 keys were disposable, used only for these measurements, and are not part of the design. PLONK used [Midnight's public setup](https://github.com/midnightntwrk/midnight-trusted-setup).
 
-**Exit without proofs.** A JavaScript model, with no contract, paid each note to its owner once, even when someone else submitted a copied request. It refused altered, repeated and already spent notes.
+**Exit without proofs.** A JavaScript model, with no contract, paid each note to its owner once, whoever submits the request. It refused altered, repeated and already spent notes.
 
 ### Not done yet
 
