@@ -1,0 +1,6 @@
+{
+  "name": "@galeon/protocol-contracts",
+  "version": "0.0.0",
+  "private": true,
+  "galeonCleanRoom": true
+}

@@ -6,6 +6,7 @@ export default [
   // Global ignores
   {
     ignores: [
+      'packages/0xbow/**',
       '**/node_modules/**',
       '**/dist/**',
       '**/build/**',

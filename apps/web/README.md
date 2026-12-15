@@ -1,5 +1,7 @@
 # @galeon/web
 
+> **Experimental · Mantle prototype.** Maintained for regression testing. Excluded from new protocol releases.
+
 Next.js frontend for Galeon - private payments on Mantle.
 
 ## Features

@@ -1,5 +1,7 @@
 # Galeon API
 
+> **Experimental · Mantle prototype.** Maintained for regression testing. Excluded from new protocol releases.
+
 AdonisJS 6 backend for Galeon - handles authentication, port management, receipts, and collections.
 
 ## Quick Start
