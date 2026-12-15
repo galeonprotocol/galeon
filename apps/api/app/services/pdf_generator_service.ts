@@ -1,5 +1,7 @@
-// @ts-expect-error - pdfmake has complex module structure in v0.3.0
+// @ts-expect-error - pdfmake 0.3 ships no types for its internal modules
 import printerModule from 'pdfmake/js/Printer.js'
+// @ts-expect-error - pdfmake 0.3 ships no types for its internal modules
+import urlResolverModule from 'pdfmake/js/URLResolver.js'
 import pdfmakeSingleton from 'pdfmake'
 // @ts-expect-error - standard fonts module
 import helveticaFonts from 'pdfmake/build/standard-fonts/Helvetica.js'
@@ -7,9 +9,19 @@ import type { TaxSummaryReport } from '#services/compliance_service'
 
 // pdfmake 0.3.0 has double-wrapped exports
 const PdfPrinter = printerModule.default
+const URLResolver = urlResolverModule.default
 const pdfmake = pdfmakeSingleton as unknown as {
   virtualfs: { writeFileSync: (path: string, data: string) => void }
-  urlResolver: () => unknown
+}
+
+/**
+ * Resolver for remote resources referenced in documents. Reports never load
+ * external URLs, so every URL is refused (see pdfmake CVE-2026-26801).
+ */
+function createUrlResolver(): unknown {
+  const resolver = new URLResolver(pdfmake.virtualfs)
+  resolver.setUrlAccessPolicy(() => false)
+  return resolver
 }
 
 // pdfmake type definitions
@@ -221,7 +233,7 @@ export default class PdfGeneratorService {
     registerFonts()
 
     // Create printer with Helvetica fonts and pdfmake's virtual file system
-    this.printer = new PdfPrinter(helveticaFonts.fonts, pdfmake.virtualfs, pdfmake.urlResolver())
+    this.printer = new PdfPrinter(helveticaFonts.fonts, pdfmake.virtualfs, createUrlResolver())
   }
 
   /**
