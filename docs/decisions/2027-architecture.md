@@ -64,6 +64,27 @@ Testnet only. The first alpha enables three operations: deposit, single-input wi
 
 The Mantle deployment stays as an experimental prototype. It is not maintained, and nothing is migrated from it. The old merge-deposit circuit is excluded from any reviewed release.
 
+### 8. Proof curve (open)
+
+The v2 circuits and keys in decision 1 use the BN254 curve. On 6 Dec 2026 the Ethereum Foundation [warned](https://blog.ethereum.org/2026/12/06/bn254-security-warning) that BN254 "should now be treated as insecure, including against classical, non-quantum attackers", and named Privacy Pools among the systems that use it. No practical attack has been published. The risk is forged withdrawals. It does not expose past payments.
+
+Until this is settled:
+
+- Nothing with real value runs on BN254. Testnet work continues with test assets.
+- The verifier, hash constants, proof artifacts and prover stay replaceable, so the curve can change without rewriting the wallet or services.
+- The proof evidence gathered on BN254 will not carry over to another curve.
+
+Options:
+
+| Option                                   | What it needs                                                                                                                                                                                          |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Follow the upstream change               | 0xbow [says](https://x.com/0xbowio/status/2129629596723151160) it is moving v2 to stronger cryptography. No curve or date found as of 15 Dec 2026.                                                     |
+| Move the circuits to BLS12-381 ourselves | Adapted circuits and hash constants, new keys from a public ceremony, an independent circuit review, and new phone and gas measurements. Decision 1 (unchanged circuits, published keys) would change. |
+
+On 15 Dec 2026 the BLS12-381 pairing precompile ([EIP-2537](https://eips.ethereum.org/EIPS/eip-2537)) answered on Base and Arbitrum, mainnet and testnet, and snarkjs 0.8.0 [exports verifiers for it](https://github.com/iden3/snarkjs/pull/646). Reviewers of the migration [describe](https://blog.zksecurity.xyz/posts/migrating-from-bn254/) BLS12-381 as acceptable for the immediate term, with hash-based proofs as the longer-term direction.
+
+We prefer to follow upstream if its plan is public and reviewed in time. Target for this decision: February 2027.
+
 ## Feasibility runs
 
 Each run will be attached here with its commit, command and results.
@@ -76,14 +97,15 @@ Each run will be attached here with its commit, command and results.
 
 ## Risks
 
-| Risk                                                                                                       | Response                                                                                  |
-| ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Every contract is new, with no audited base                                                                | Independent review before any real funds                                                  |
-| Phone proving is not yet measured                                                                          | Proving behind one interface, so a native prover can replace it                           |
-| Tree capacity is fixed by the circuits (4,194,304 state leaves; 262,144 approved deposits; 262,144 owners) | Limits are published, and the contracts refuse inserts past them                          |
-| Whether peso off-ramps accept USDC that comes from a pool contract is unknown                              | Tested before any pilot with real users                                                   |
-| Network halts and upgrade keys                                                                             | Queue and retry in the wallet and relayer; the chain profile keeps a second network ready |
-| Circuit assurance comes from upstream                                                                      | No independent circuit review by Galeon yet; tracked in the risk register                 |
+| Risk                                                                                                       | Response                                                                                                |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Every contract is new, with no audited base                                                                | Independent review before any real funds                                                                |
+| Phone proving is not yet measured                                                                          | Proving behind one interface, so a native prover can replace it                                         |
+| Tree capacity is fixed by the circuits (4,194,304 state leaves; 262,144 approved deposits; 262,144 owners) | Limits are published, and the contracts refuse inserts past them                                        |
+| Whether peso off-ramps accept USDC that comes from a pool contract is unknown                              | Tested before any pilot with real users                                                                 |
+| Network halts and upgrade keys                                                                             | Queue and retry in the wallet and relayer; the chain profile keeps a second network ready               |
+| The BN254 curve used by the circuits should be treated as insecure                                         | Test assets only, replaceable proof components, and a curve decision before any real funds (decision 8) |
+| Circuit assurance comes from upstream                                                                      | No independent circuit review by Galeon yet; tracked in the risk register                               |
 
 ## Not decided here
 
