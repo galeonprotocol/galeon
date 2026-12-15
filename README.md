@@ -35,8 +35,8 @@ This is the proposed 2027 design. Its new contracts are not written yet, and not
 
 - **On the phone:** one recovery phrase derives every key. Notes, history and proofs never leave the device.
 - **Off-chain services:** the relayer, the association set provider (ASP) service and the indexer are open source and self-hostable, and rebuild their state from public chain data. None of them holds user keys or note data.
-- **On-chain:** a vault holds pooled USDC and verifies proofs for the [Privacy Pools v2](https://github.com/0xbow-io) circuits, used unchanged. Upgrades wait 48 hours in public on testnet, and the first vault with real funds has no upgrade authority.
-- **Exits:** a public exit returns funds to the owner without the relayer or the ASP service.
+- **On-chain:** a vault holds pooled USDC and verifies proofs for the [Privacy Pools v2](https://github.com/0xbow-io) circuit logic, moved to the BLS12-381 curve. Vaults can't be upgraded: a new proof system means a new vault, and users move when they choose.
+- **Exits:** a public exit returns funds to the owner without the relayer or the ASP service. It needs a valid proof, and a temporary pause can delay it. If proofs are switched off for good, owners can exit without one.
 
 ### Repository layout (2025 prototype)
 
@@ -320,8 +320,8 @@ Open-source, privacy-preserving payment infrastructure. Users receive at stealth
 
 **Roadmap (planned):**
 
-1. New USDC vault contracts on a test network, around the unchanged Privacy Pools v2 circuits
-2. A wallet that runs on low-cost phones, with one recovery phrase in Spanish and keys that stay on the device
+1. New USDC vault contracts on a test network, around the Privacy Pools v2 circuit logic on the BLS12-381 curve
+2. A wallet that runs on low-end devices, with one recovery phrase in Spanish and keys that stay on the device
 3. Real deposit screening, replacing the prototype's automatic approval
 4. A standalone verifier, so a recipient can prove one payment to someone they choose
 5. An independent security and privacy review before any real funds
