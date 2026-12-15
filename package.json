@@ -17,16 +17,16 @@
     "prepare": "husky"
   },
   "devDependencies": {
-    "@commitlint/cli": "^19.6.1",
-    "@commitlint/config-conventional": "^19.6.0",
+    "@commitlint/cli": "^19.8.1",
+    "@commitlint/config-conventional": "^19.8.1",
     "@galeon/eslint-config": "workspace:*",
-    "eslint": "^9.18.0",
+    "eslint": "^9.39.5",
     "husky": "^9.1.7",
-    "lint-staged": "^15.3.0",
-    "prettier": "^3.4.2",
-    "prettier-plugin-tailwindcss": "^0.6.9",
-    "turbo": "^2.3.3",
-    "typescript": "^5.7.2"
+    "lint-staged": "^15.5.2",
+    "prettier": "~3.7.4",
+    "prettier-plugin-tailwindcss": "^0.6.14",
+    "turbo": "^2.11.14",
+    "typescript": "^5.9.3"
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx,mjs,cjs}": [
