@@ -1541,7 +1541,7 @@
 {"id":"pathval@2.0.1","license":"MIT","flags":["MIT"],"prod":[],"dev":["@galeon/indexer","@galeon/stealth"]}
 {"id":"pbkdf2@3.1.5","license":"MIT","flags":["MIT"],"prod":[],"dev":["@galeon/contracts"]}
 {"id":"pdfkit@0.17.2","license":"MIT","flags":["MIT"],"prod":["@galeon/api"],"dev":[]}
-{"id":"pdfmake@0.3.0","license":"MIT","flags":["MIT"],"prod":["@galeon/api"],"dev":[]}
+{"id":"pdfmake@0.3.6","license":"MIT","flags":["MIT"],"prod":["@galeon/api"],"dev":[]}
 {"id":"pg-cloudflare@1.4.1","license":"MIT","flags":["MIT"],"prod":["@galeon/api","@galeon/indexer"],"dev":[]}
 {"id":"pg-connection-string@2.14.1","license":"MIT","flags":["MIT"],"prod":["@galeon/api","@galeon/indexer"],"dev":[]}
 {"id":"pg-connection-string@2.6.2","license":"MIT","flags":["MIT"],"prod":["@galeon/api","@galeon/indexer"],"dev":[]}
