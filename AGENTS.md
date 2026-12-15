@@ -13,7 +13,7 @@
 - Follow the isolated checkout in [CONTRIBUTING.md](CONTRIBUTING.md). Keep the upstream submodule uninitialized. Never inspect upstream contracts, design material, SDK commentary on contract behavior or prototype code for a new implementation.
 - Only the designated contract author may write contract code, including interfaces, tests and stubs. Use a fresh, restricted session with approved inputs only. If exposed to other material, stop and report it privately.
 - Check provenance for authored files. Keep generated exports reproducible. Use real proofs on value paths, including negative tests. Never reuse prototype deployments or artifacts.
-- Keep licensing and toolchain choices open until explicitly approved.
+- Follow [LICENSING.md](LICENSING.md). Keep toolchain choices open until explicitly approved.
 
 ## Working conventions
 

@@ -2,7 +2,7 @@
   "name": "@galeon/indexer",
   "version": "0.0.1",
   "private": true,
-  "license": "Apache-2.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "ponder dev",

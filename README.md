@@ -305,10 +305,10 @@ PONDER_RPC_URL_5000=https://rpc.mantle.xyz
 
 ## License
 
-Galeon's own code is licensed under [Apache-2.0](LICENSE). The generated Groth16
-verifiers are GPL-3.0, documentation is CC BY 4.0, and code from
-[0xbow](https://github.com/0xbow-io) keeps its Apache-2.0 notice. See
-[LICENSING.md](LICENSING.md) for the full breakdown.
+New Galeon software is licensed under [GPL-3.0-or-later](LICENSE). The Mantle
+prototype keeps its MIT and Apache-2.0 licenses, its generated Groth16 verifiers
+are GPL-3.0, and documentation is CC BY 4.0. See [LICENSING.md](LICENSING.md) for
+the full breakdown.
 
 ## What Galeon Is
 

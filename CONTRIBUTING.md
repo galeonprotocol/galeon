@@ -30,7 +30,8 @@ Branch from current `main` using `type/short-description`. Use Conventional Comm
 with lowercase type and scope and a header of at most 72 characters. Use your own
 Git identity. Omit tool credits and co-author trailers. Sign off each commit
 (`git commit -s`) to certify the [Developer Certificate of Origin](https://developercertificate.org/).
-Contributions are licensed as described in [LICENSING.md](LICENSING.md).
+You license each contribution under the terms of the part it changes, as listed in
+[LICENSING.md](LICENSING.md). Identify copied material and keep its notices.
 
 Every PR requires the other engineer's approval. Leave review suggestions for
 the author to push, then review the final revision. Resolve all conversations.
