@@ -1,1 +1,26 @@
+#!/usr/bin/env sh
+# Stop secrets and private files before they enter a commit. The pre-push
+# hook and CI check again; this catches mistakes while they are still easy
+# to undo.
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+
+blocked='(^|/)outputs/|\.(xlsx|xls|docx|doc|pptx|ppt)$|(^|/)docs/applications/|(^|/)(BUDGET|ONE-PAGER)\.md$|APPLICATION\.md$|SUBMISSION-FORM\.md$|(^|/)\.env(\..+)?$'
+hits=$(printf '%s\n' "$staged" | grep -E "$blocked" | grep -vE '(^|/)\.env\.example$' || true)
+if [ -n "$hits" ]; then
+  echo "pre-commit: these files must not be committed to this public repo:" >&2
+  printf '%s\n' "$hits" | sed 's/^/  /' >&2
+  echo "Unstage them with git restore --staged <file>. Private documents belong in the private ops repo." >&2
+  exit 1
+fi
+
+command -v gitleaks >/dev/null 2>&1 || {
+  echo 'pre-commit: install Gitleaks with brew install gitleaks.' >&2
+  exit 1
+}
+gitleaks git --pre-commit --staged --no-banner --redact=100 --ignore-gitleaks-allow --log-level warn . || {
+  echo 'pre-commit: a possible secret is staged. Remove it, then commit again.' >&2
+  exit 1
+}
+
 pnpm lint-staged

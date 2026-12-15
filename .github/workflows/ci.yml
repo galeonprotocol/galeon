@@ -6,64 +6,117 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  proofs:
+    name: Repository guards
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install Gitleaks
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o gitleaks.tar.gz
+          echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz' | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - run: sh scripts/scan-secrets.sh --self-test
+      - run: sh scripts/scan-secrets.sh "$BASE_SHA" "$HEAD_SHA"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      - run: node --test scripts/*.test.mjs
+      - run: node scripts/check-provenance.mjs
+      - run: node scripts/check-proofs.mjs verifiers
+      - run: node scripts/check-proofs.mjs artifacts
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
+      - run: pnpm exec turbo run lint --filter='!@galeon/api' --filter='!@galeon/web' --filter='!@galeon/indexer' --filter='!@galeon/contracts' --filter='!@galeon/pool'
       - run: pnpm format:check
 
   typecheck:
     name: Typecheck
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm typecheck
+      - run: |
+          for task in build typecheck; do
+            pnpm exec turbo run "$task" --filter='!@galeon/api' --filter='!@galeon/web' --filter='!@galeon/indexer' --filter='!@galeon/contracts' --filter='!@galeon/pool'
+          done
 
   test-stealth:
     name: Test Stealth Package
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @galeon/stealth build
-      - run: pnpm --filter @galeon/stealth test
+      - run: pnpm --filter @galeon/stealth --fail-if-no-match test:coverage
+      - run: node scripts/coverage.mjs packages/stealth >> "$GITHUB_STEP_SUMMARY"
 
-  test-api:
-    name: Test API
+  legacy-build:
+    name: Legacy Mantle / lint, build and typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          for task in lint build typecheck; do
+            pnpm exec turbo run "$task" --filter=@galeon/api --filter=@galeon/web --filter=@galeon/indexer --filter=@galeon/contracts --filter=@galeon/pool
+          done
+
+  legacy-api:
+    name: Legacy Mantle / API
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -106,11 +159,11 @@ jobs:
       ALLOWED_CHAIN_IDS: 5003,5000
       RPC_URL: https://rpc.sepolia.mantle.xyz
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: 'pnpm'
@@ -118,33 +171,36 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @galeon/config build
       - run: pnpm --filter @galeon/stealth build
-      - run: pnpm --filter @galeon/api test
+      - run: pnpm --filter @galeon/api --fail-if-no-match test:coverage
+      - run: node scripts/coverage.mjs apps/api >> "$GITHUB_STEP_SUMMARY"
 
-  test-contracts:
-    name: Test Contracts
+  legacy-contracts:
+    name: Legacy Mantle / Contracts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter contracts test
+      - run: pnpm --filter @galeon/contracts --fail-if-no-match test
+      - run: pnpm --filter @galeon/contracts --fail-if-no-match test:coverage
+      - run: node scripts/coverage.mjs packages/contracts >> "$GITHUB_STEP_SUMMARY"
 
-  test-indexer:
-    name: Test Indexer
+  legacy-indexer:
+    name: Legacy Mantle / Indexer
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: 'pnpm'
@@ -152,4 +208,33 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @galeon/config build
       - run: pnpm --filter @galeon/stealth build
-      - run: pnpm --filter @galeon/indexer test
+      - run: pnpm --filter @galeon/indexer --fail-if-no-match test:coverage
+      - run: node scripts/coverage.mjs apps/indexer >> "$GITHUB_STEP_SUMMARY"
+
+  gate:
+    name: CI gate
+    needs:
+      [
+        proofs,
+        lint,
+        typecheck,
+        test-stealth,
+        legacy-build,
+        legacy-api,
+        legacy-contracts,
+        legacy-indexer,
+      ]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: node scripts/ci-gate.mjs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          NEEDS: ${{ toJSON(needs) }}

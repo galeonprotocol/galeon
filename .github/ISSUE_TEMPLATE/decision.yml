@@ -1,0 +1,22 @@
+name: Decision record
+description: Propose a public technical decision.
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question and public constraints
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Alternatives and trade-offs
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed choice and consequences
+      description: Include the evidence needed to revisit the choice. Link the record PR when ready.
+    validations:
+      required: true

@@ -99,6 +99,18 @@ pnpm test         # Run tests
 
 ## Packages
 
+| Workspace                                              | Status                                      |
+| ------------------------------------------------------ | ------------------------------------------- |
+| [Protocol contracts](./packages/protocol-contracts)    | Independent implementation workspace, empty |
+| [Contracts](./packages/contracts)                      | Experimental Mantle prototype               |
+| [API](./apps/api)                                      | Experimental Mantle prototype               |
+| [Indexer](./apps/indexer)                              | Experimental Mantle prototype               |
+| [Web](./apps/web)                                      | Experimental Mantle prototype               |
+| `packages/pool`, `packages/config`, `packages/stealth` | Prototype dependencies, review before reuse |
+| `packages/types`, `packages/eslint-config`             | Shared types and tooling                    |
+
+The deployments and proof files described below belong to the experimental prototype.
+
 ### [@galeon/stealth](./packages/stealth)
 
 Core stealth address library implementing EIP-5564 and EIP-6538:
@@ -293,16 +305,10 @@ PONDER_RPC_URL_5000=https://rpc.mantle.xyz
 
 ## License
 
-| Package              | License    | Notes                                                                                                     |
-| -------------------- | ---------- | --------------------------------------------------------------------------------------------------------- |
-| `apps/web`           | MIT        | Galeon frontend                                                                                           |
-| `apps/api`           | MIT        | Galeon backend                                                                                            |
-| `apps/indexer`       | MIT        | Galeon indexer                                                                                            |
-| `packages/stealth`   | MIT        | Stealth address library                                                                                   |
-| `packages/pool`      | Apache-2.0 | Privacy Pool SDK, includes code from [0xbow](https://github.com/0xbow-io)                                 |
-| `packages/contracts` | Apache-2.0 | Smart contracts, includes code from [0xbow](https://github.com/0xbow-io); generated verifiers are GPL-3.0 |
-
-All components are licensed for commercial use. See individual package LICENSE files for details.
+New Galeon software is licensed under [GPL-3.0-or-later](LICENSE). The Mantle
+prototype keeps its MIT and Apache-2.0 licenses, its generated Groth16 verifiers
+are GPL-3.0, and documentation is CC BY 4.0. See [LICENSING.md](LICENSING.md) for
+the full breakdown.
 
 ## What Galeon Is
 

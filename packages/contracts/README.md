@@ -1,5 +1,7 @@
 # @galeon/contracts
 
+> **Experimental · Mantle prototype.** Maintained for regression testing. Excluded from new protocol releases.
+
 Solidity smart contracts for private payments using EIP-5564 stealth addresses on Mantle.
 
 ## Overview
