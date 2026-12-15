@@ -73,7 +73,7 @@
     "ethers": "^6.17.0",
     "ioredis": "^5.11.1",
     "luxon": "^3.7.2",
-    "pdfmake": "0.3.0",
+    "pdfmake": "0.3.6",
     "pg": "^8.23.1",
     "poseidon-lite": "0.3.0",
     "reflect-metadata": "^0.2.2",
