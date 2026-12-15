@@ -85,6 +85,10 @@ On 15 Dec 2026 the BLS12-381 pairing precompile ([EIP-2537](https://eips.ethereu
 
 We prefer to follow upstream if its plan is public and reviewed in time. Target for this decision: February 2027.
 
+### 9. Licence
+
+New Galeon software is **GPL-3.0-or-later**, because the circuits and the prover we build on are GPL. Documentation and designs are CC BY 4.0. The 2025 prototype keeps the licences it was published with, and third-party code keeps its own. The change is in review in [#37](https://github.com/galeonprotocol/galeon/pull/37).
+
 ## Feasibility runs
 
 Each run will be attached here with its commit, command and results.
@@ -109,5 +113,4 @@ Each run will be attached here with its commit, command and results.
 
 ## Not decided here
 
-- The licence for Galeon's own code. It will be recorded here before the first contract commit.
 - Exact limits and thresholds. These are set in the interface document.

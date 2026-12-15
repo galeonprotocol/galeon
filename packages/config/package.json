@@ -33,11 +33,11 @@
   },
   "dependencies": {
     "@galeon/eslint-config": "workspace:*",
-    "viem": "^2.30.2"
+    "viem": "^2.58.13"
   },
   "devDependencies": {
-    "@types/node": "^22.10.2",
-    "tsup": "^8.3.5",
-    "typescript": "^5.7.2"
+    "@types/node": "^22.20.8",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3"
   }
 }
