@@ -28,7 +28,9 @@ record and matching comment within the first ten lines.
 
 Branch from current `main` using `type/short-description`. Use Conventional Commits
 with lowercase type and scope and a header of at most 72 characters. Use your own
-Git identity. Omit tool credits and co-author trailers.
+Git identity. Omit tool credits and co-author trailers. Sign off each commit
+(`git commit -s`) to certify the [Developer Certificate of Origin](https://developercertificate.org/).
+Contributions are licensed as described in [LICENSING.md](LICENSING.md).
 
 Every PR requires the other engineer's approval. Leave review suggestions for
 the author to push, then review the final revision. Resolve all conversations.

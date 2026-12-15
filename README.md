@@ -305,16 +305,10 @@ PONDER_RPC_URL_5000=https://rpc.mantle.xyz
 
 ## License
 
-| Package              | License    | Notes                                                                                                     |
-| -------------------- | ---------- | --------------------------------------------------------------------------------------------------------- |
-| `apps/web`           | MIT        | Galeon frontend                                                                                           |
-| `apps/api`           | MIT        | Galeon backend                                                                                            |
-| `apps/indexer`       | MIT        | Galeon indexer                                                                                            |
-| `packages/stealth`   | MIT        | Stealth address library                                                                                   |
-| `packages/pool`      | Apache-2.0 | Privacy Pool SDK, includes code from [0xbow](https://github.com/0xbow-io)                                 |
-| `packages/contracts` | Apache-2.0 | Smart contracts, includes code from [0xbow](https://github.com/0xbow-io); generated verifiers are GPL-3.0 |
-
-All components are licensed for commercial use. See individual package LICENSE files for details.
+Galeon's own code is licensed under [Apache-2.0](LICENSE). The generated Groth16
+verifiers are GPL-3.0, documentation is CC BY 4.0, and code from
+[0xbow](https://github.com/0xbow-io) keeps its Apache-2.0 notice. See
+[LICENSING.md](LICENSING.md) for the full breakdown.
 
 ## What Galeon Is
 
