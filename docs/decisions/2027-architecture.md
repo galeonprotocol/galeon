@@ -1,7 +1,7 @@
 # Decision record: Galeon 2027 architecture
 
 - Status: **Draft, proposed.** The proof system and vault design (decisions 1, 2 and 8) are still in review.
-- Date: 4 Dec 2026, updated 15 Dec 2026. Target for the final version: 19 Dec 2026.
+- Date: 4 Dec 2026, updated 16 Dec 2026. Target for the final version: 19 Dec 2026.
 - Tracking: [#25](https://github.com/galeonprotocol/galeon/issues/25) (this record), [#26](https://github.com/galeonprotocol/galeon/issues/26), [#27](https://github.com/galeonprotocol/galeon/issues/27) and [#28](https://github.com/galeonprotocol/galeon/issues/28) (feasibility runs)
 
 ## Context
@@ -77,7 +77,7 @@ On 6 Dec 2026 the Ethereum Foundation [warned](https://blog.ethereum.org/2026/12
 | **Move the circuits to BLS12-381 now** | **Chosen.** It needs adapted circuits and hash constants, new keys, and an independent review.                                                                                                                            |
 | Start with hash-based proofs           | Later. We found no private, reviewed option that runs on a phone and can be checked affordably on Base.                                                                                                                   |
 
-**From this decision on, BN254 is not used in the new system, not even for tests.** The earlier BN254 results below will be repeated. BLS12-381 is not a permanent answer either: it does not resist quantum computers, and reviewers of similar migrations [describe](https://blog.zksecurity.xyz/posts/migrating-from-bn254/) it as acceptable for the immediate term, and urge planning a larger migration. So the proof system has to be replaceable from the first version, and decision 2 is built around that.
+**From this decision on, BN254 is not used in the new system, not even for tests.** The note format check first ran on BN254 and has been repeated on BLS12-381. BLS12-381 is not a permanent answer either: it does not resist quantum computers, and reviewers of similar migrations [describe](https://blog.zksecurity.xyz/posts/migrating-from-bn254/) it as acceptable for the immediate term, and urge planning a larger migration. So the proof system has to be replaceable from the first version, and decision 2 is built around that.
 
 The [BLS12-381 precompile](https://eips.ethereum.org/EIPS/eip-2537) answered on Base and Arbitrum, mainnet and testnet, on 15 Dec 2026.
 
@@ -91,18 +91,19 @@ New Galeon software is **GPL-3.0-or-later**, because the circuits and the prover
 
 None of these runs used a vault contract, a public network, a phone or real funds. The verifier contracts ran on a local test chain. The scripts, commands and source pins are in [`research/2027`](../../research/2027/README.md).
 
-### Completed on 15 Dec 2026
+### Completed on 15 and 16 Dec 2026
 
-**Note format ([#26](https://github.com/galeonprotocol/galeon/issues/26)).** Node 22.20.0 and snarkjs 0.8.0 on a Mac, with synthetic data and the original BN254 circuits. All 62 checks passed in about 10 s:
+**Note format ([#26](https://github.com/galeonprotocol/galeon/issues/26)).** Node 22.20.0 and snarkjs 0.8.0 on a Mac, with synthetic data, the BLS12-381 circuits and Groth16 proofs. All 64 checks passed on 16 Dec 2026, in about 13 s:
 
 - two separate deposits of equal value, then two partial withdrawals with change;
 - a wallet restored from the seed phrase in a fresh process, which then produced a valid proof to spend the remaining change;
 - proof of where a withdrawal came from, checked by a separate verifier process that shares the hashing and log code before and after the restore;
-- altered proofs, wrong recipients, missing history and tampered messages rejected.
+- altered proofs, wrong recipients, missing history and tampered messages rejected;
+- different owners and keys for each vault version, from the same seed phrase.
 
 Proof of source covers funds the same owner deposited. Payments received inside the pool return "unsupported".
 
-This tests the wallet format, which must be run again with the BLS12-381 circuits before it is frozen.
+This tests the wallet format against simulated transactions. The format is frozen only once the contract interface is agreed.
 
 **BLS12-381 proofs.** Deposit, single-input withdrawal and public exit all produced valid proofs with both systems, and local verifiers rejected altered ones. Figures are for the single-input withdrawal on an M4 Max laptop:
 

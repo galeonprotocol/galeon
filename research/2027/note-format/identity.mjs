@@ -13,14 +13,15 @@ export function bound(name, x) {
   check(Number.isInteger(x) && x >= 0 && x <= bounds[name], 'search limit reached')
   return x
 }
-export async function identity(phrase, index = 0, rotation = 0) {
+export async function identity(phrase, index = 0, rotation = 0, version = profile.version) {
   check(validateMnemonic(phrase, wordlist), 'phrase')
   bound('owner', index)
   const seed = mnemonicToSeedSync(phrase)
-  const path = "m/44'/60'/0'/0/" + index
+  // Each vault version has its own owners and keys, so opening a note in one vault exposes no other.
+  const path = `m/44'/60'/${1000n + version}'/0/${index}`
   const node = HDKey.fromMasterSeed(seed).derive(path)
   const owner = address(node.publicKey)
-  const salt = Buffer.concat([Buffer.from('GALEON/PPv2/'), uint(profile.deployment, 8)])
+  const salt = Buffer.concat([Buffer.from('GALEON/PPv2/'), uint(version, 8)])
   const app = hkdf(sha256, seed, salt, Buffer.from('galeon-app-v1'), 32)
   const derive = (tag, size, ...parts) =>
     hkdf(sha256, app, uint(index, 4), Buffer.concat([Buffer.from(tag + '\0'), ...parts]), size)

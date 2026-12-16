@@ -13,7 +13,7 @@ export const profile = {
   processor: 104n,
   keystore: 105n,
   birthday: 1,
-  deployment: 1n,
+  version: 1n,
   feeTo: 106n,
 }
 export const hex = (b) => Buffer.from(b).toString('hex')

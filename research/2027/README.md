@@ -8,19 +8,25 @@ Scripts behind the [2027 architecture decision record](../../docs/decisions/2027
 
 - macOS or Linux with `curl` and `tar`
 - Node.js 22.12 or later
-- For `bls12-381` only: [circom](https://docs.circom.io/) 2.2.3, and [Anvil](https://getfoundry.sh/) for the gas figures
+- [circom](https://docs.circom.io/) 2.2.3
+- [Anvil](https://getfoundry.sh/), only for the gas figures
 
 Every download is checked against a pinned SHA-256. The folders are not part of the pnpm workspace, so use `npm` inside each one.
 
 ## Note format
 
+It uses the circuits and keys built in `bls12-381`, so build those first:
+
 ```sh
-cd research/2027/note-format
+cd research/2027/bls12-381
+npm ci --ignore-scripts
+npm run build
+cd ../note-format
 npm ci --ignore-scripts
 npm test
 ```
 
-It runs 62 checks with the original BN254 circuits and their published keys: two deposits, two partial withdrawals with change, a restore from the seed phrase in a new process, proof of source before and after it, and rejected forgeries. It has to be repeated with the BLS12-381 circuits before the format is frozen.
+It runs 64 checks with the BLS12-381 circuits and Groth16 proofs: two deposits, two partial withdrawals with change, a restore from the seed phrase in a new process, proof of source before and after it, and rejected forgeries. It also checks that a new vault version shares no key with the old one. The format is not frozen yet.
 
 The events, registrations, transfers and finality are simulated. Proof of source covers funds the same owner deposited. Payments received inside the pool return `unsupported`.
 
@@ -33,7 +39,7 @@ npm test
 npm run gas
 ```
 
-- **`build.mjs`** compiles the circuits with BLS12-381 hash constants and creates the keys. It took five and a half minutes on an M4 Max and needs about 650 MB of disk.
+- **`build.mjs`** compiles the circuits with BLS12-381 hash constants and creates the keys. It took about six and a half minutes on an M4 Max and needs about 650 MB of disk.
 - **`prove.mjs`** makes six proofs per circuit and proof system, verifies them, and checks that altered signals and proofs are rejected. Set `RAPIDSNARK` to the path of a [rapidsnark](https://github.com/iden3/rapidsnark) 0.1.0 prover to time native proving too.
 - **`gas.mjs`** runs the verifiers that snarkjs generates on a local Anvil chain.
 - **`exit.mjs`** is a JavaScript model of the exit without proofs: who gets paid, what is refused, and what happens when a forged note exists.
@@ -63,6 +69,6 @@ The scripts are GPL-3.0-or-later. Nothing from upstream is copied here; the scri
 
 | Source                                                                                                                 | Used for                 | Licence                      |
 | ---------------------------------------------------------------------------------------------------------------------- | ------------------------ | ---------------------------- |
-| [Privacy Pools v2](https://github.com/0xbow-io/privacy-pools-v2-monorepo/releases/tag/v1.0.0) circuit release `v1.0.0` | Circuits, and BN254 keys | GPL-3.0-or-later             |
+| [Privacy Pools v2](https://github.com/0xbow-io/privacy-pools-v2-monorepo/releases/tag/v1.0.0) circuit release `v1.0.0` | Circuits                 | GPL-3.0-or-later             |
 | [circomlib pull request 176](https://github.com/iden3/circomlib/pull/176) at `4fef2e31`                                | BLS12-381 hash constants | LGPL-3.0                     |
 | [Midnight trusted setup](https://github.com/midnightntwrk/midnight-trusted-setup), enough for circuits up to 2^16 rows | PLONK setup              | To be confirmed for the data |

@@ -8,6 +8,8 @@ import bls from 'poseidon-bls12381'
 export const here = fileURLToPath(new URL('.', import.meta.url))
 export const work = here + '.work/'
 export const shapes = ['deposit', 'transact_1x1', 'ragequit']
+// Needed only by the note format check, so it gets Groth16 keys and no timings.
+export const noteShapes = ['transact_1x5']
 export const systems = ['groth16', 'plonk']
 export const modulus =
   52435875175126190479447740508185965837690552500527637822603658699938581184513n

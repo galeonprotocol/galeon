@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Circuit-specific arithmetic and encodings. Never reduce wire inputs.
-import { poseidon1, poseidon2, poseidon3, poseidon4 } from 'poseidon-lite'
+import bls from 'poseidon-bls12381'
 import { LeanIMT } from '@zk-kit/lean-imt'
 
-const poseidon = [null, poseidon1, poseidon2, poseidon3, poseidon4]
 export const modulus =
-  21888242871839275222246405745257275088548364400416034343698204186575808495617n
+  52435875175126190479447740508185965837690552500527637822603658699938581184513n
 export const width = 32
-export const proofCurve = 'bn128'
-export const decimalDigits = 77
-const tag = 3791694183000795315792098099581407680958131641292811872617553086713867485913n
+export const proofCurve = 'bls12381'
+export const decimalDigits = 115 // proof points use the 381-bit base field
 
 export function check(test, reason) {
   if (!test) throw new Error(reason)
@@ -19,7 +17,8 @@ export function field(x) {
   return x
 }
 export const reduce = (bytes) => BigInt('0x' + Buffer.from(bytes).toString('hex')) % modulus
-export const H = (...args) => poseidon[args.length](args.map(field))
+export const H = (...args) => bls['poseidon' + args.length](args.map(field))
+const tag = H(BigInt('0x' + Buffer.from('privacy_pools_note').toString('hex')))
 export const pre = (n) => H(H(n.owner, n.secret), n.token, n.value, 0n)
 export const commitment = (n) => H(pre(n), n.label)
 export const stateLeaf = (e) => H(tag, e.cm, e.time)

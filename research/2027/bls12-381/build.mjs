@@ -2,7 +2,7 @@
 // Compiles the Privacy Pools v2 circuits for BLS12-381 and makes throwaway keys.
 import { randomBytes } from 'node:crypto'
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { download, here, noteTag, once, run, sha256, shapes, work } from './common.mjs'
+import { download, here, noteShapes, noteTag, once, run, sha256, shapes, work } from './common.mjs'
 import { convert } from './setup.mjs'
 
 const release = 'https://github.com/0xbow-io/privacy-pools-v2-monorepo/releases/download/v1.0.0/'
@@ -14,6 +14,7 @@ const bn254Tag = '37916941830007953157920980995814076809581316412928118726175530
 const expected = {
   deposit: '7a713e453900fc34e1de8ee8e4c5dd63469825d49a887724efb5e1d97763056f',
   transact_1x1: 'f3a5fdd79453d46bb15301d01a2180f23870b99886d1197068893d25abc385d1',
+  transact_1x5: '67cf0ac075f5ded7e86040f49813e787d38534d7c4db7f17d26665aff301a10b',
   ragequit: '33a612b1bdd0af8079fce2adf753304eeace509d5c1604c66edea7b80de6cb72',
 }
 const snark = here + 'node_modules/.bin/snarkjs'
@@ -71,8 +72,11 @@ function keys(shape) {
   const file = (name) => `${base}.${name}.zkey`
   quiet(snark, ['groth16', 'setup', base + '.r1cs', work + 'groth16.ptau', file('zero')])
   quiet(snark, ['zkey', 'contribute', file('zero'), file('groth16'), '--name=x', entropy])
-  quiet(snark, ['plonk', 'setup', base + '.r1cs', work + 'plonk.ptau', file('plonk')])
-  for (const system of ['groth16', 'plonk']) {
+  const systems = shapes.includes(shape) ? ['groth16', 'plonk'] : ['groth16']
+  if (systems.includes('plonk')) {
+    quiet(snark, ['plonk', 'setup', base + '.r1cs', work + 'plonk.ptau', file('plonk')])
+  }
+  for (const system of systems) {
     const stem = `${base}.${system}`
     quiet(snark, ['zkey', 'export', 'verificationkey', stem + '.zkey', stem + '.vkey.json'])
   }
@@ -83,7 +87,7 @@ if (version !== 'circom compiler 2.2.3') throw new Error('needs circom 2.2.3, fo
 mkdirSync(work, { recursive: true })
 step('circuit sources and BLS12-381 hash constants')
 sources()
-for (const shape of shapes) {
+for (const shape of [...shapes, ...noteShapes]) {
   step('compile ' + shape)
   compile(shape)
 }
@@ -91,7 +95,7 @@ step('throwaway powers of tau for Groth16 (slow)')
 await once('groth16.ptau', localPowers)
 step("Midnight's public setup for PLONK")
 await once('plonk.ptau', convert)
-for (const shape of shapes) {
+for (const shape of [...shapes, ...noteShapes]) {
   step('keys for ' + shape)
   keys(shape)
 }

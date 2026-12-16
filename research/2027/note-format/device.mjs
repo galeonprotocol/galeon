@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { scenario, spend } from './model.mjs'
-import { check } from './field.mjs'
+import { H, check, modulus } from './field.mjs'
 import { same, hex, profile, raw, digest } from './public.mjs'
 import { open, seal } from './envelope.mjs'
 import { snapshot, validateHistory } from './history.mjs'
@@ -40,6 +40,15 @@ async function wireTests(log, w, n) {
   const mirror = structuredClone(log)
   mirror[e.height - 1].data.wires[0] = hex(changed)
   return mirror
+}
+async function versionTests(phrase, w) {
+  const next = await identity(phrase, 0, w.rotation, profile.version + 1n)
+  const differ = ['owner', 'nkh', 'pub', 'auth'].every(
+    (k) => next.registration[k] !== w.registration[k]
+  )
+  check(differ && next.secret('SELF', 0) !== w.secret('SELF', 0), 'versions share a key')
+  passed.push('a new vault version shares no key with the old one')
+  await rejects('value at the field modulus', 'noncanonical field', () => H(modulus))
 }
 async function limitTests(phrase, w) {
   for (const [name, max] of Object.entries(bounds)) {
@@ -100,6 +109,7 @@ async function before(phrase, challenge) {
   const { log, original, rotated: w } = s
   const checkpoint = snapshot(log)
   const mirror = await wireTests(log, w, original[0])
+  await versionTests(phrase, w)
   await limitTests(phrase, w)
   await rejects('second-source disagreement', 'envelope mismatch', () =>
     restore(phrase, log, mirror, checkpoint)
