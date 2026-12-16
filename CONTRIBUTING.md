@@ -2,7 +2,7 @@
 
 ## Isolated checkout
 
-Use Node 22, pnpm 10.6.1 and [Gitleaks 8.30.1](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1) on your path. Use a full clone for the history checks.
+Use Node 22, pnpm 10.6.1 and [Gitleaks](https://github.com/gitleaks/gitleaks/releases) 8.30.1 or later in major version 8. CI pins 8.30.1. Use a full clone for the history checks.
 
 ```sh
 git clone --no-recurse-submodules https://github.com/galeonprotocol/galeon.git galeon-clean
@@ -66,8 +66,9 @@ The suite migrates and truncates tables. Run `pnpm --filter @galeon/api test:cov
 The install enables local hooks. The pre-commit hook blocks private files,
 `.env` files and staged secrets, then formats staged files. The commit-msg hook
 checks Conventional Commits and rejects AI attribution lines. The pre-push hook
-checks outgoing commits and blocked paths. Install the pinned scanner before
-pushing. After dependency changes, regenerate the
+checks outgoing commits and blocked paths. Install the scanner with
+`brew install gitleaks` or use a compatible release. For a shallow clone, run
+`git fetch --unshallow`. After dependency changes, regenerate the
 [inventory](docs/dependencies.md) with `pnpm inventory` and review the
 metadata and unknowns. Review circuit dependencies and the
 submodule pin separately from routine updates.
