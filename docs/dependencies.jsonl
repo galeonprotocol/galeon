@@ -4,7 +4,7 @@
 {"component":"@galeon/eslint-config","license":"MIT","flags":["MIT"]}
 {"component":"@galeon/indexer","license":"MIT","flags":["MIT"]}
 {"component":"@galeon/pool","license":"Apache-2.0","flags":[]}
-{"component":"@galeon/protocol-contracts","license":"UNKNOWN","flags":["unknown"]}
+{"component":"@galeon/protocol-contracts","license":"GPL-3.0-or-later","flags":["GPL-family"]}
 {"component":"@galeon/stealth","license":"MIT","flags":["MIT"]}
 {"component":"@galeon/types","license":"MIT","flags":["MIT"]}
 {"component":"@galeon/web","license":"MIT","flags":["MIT"]}
