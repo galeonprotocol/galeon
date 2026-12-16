@@ -192,11 +192,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/stealth
       hono:
-        specifier: ^4.13.27
-        version: 4.13.27
+        specifier: ^5.0.2
+        version: 5.0.2
       ponder:
         specifier: ^0.15.18
-        version: 0.15.18(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(bufferutil@4.1.0)(hono@4.13.27)(knex@3.3.0(pg@8.23.1))(lightningcss@1.33.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(viem@2.58.13(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@3.25.76))(zod@3.25.76)
+        version: 0.15.18(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(bufferutil@4.1.0)(hono@5.0.2)(knex@3.3.0(pg@8.23.1))(lightningcss@1.33.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(viem@2.58.13(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@3.25.76))(zod@3.25.76)
       viem:
         specifier: ^2.58.13
         version: 2.58.13(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@3.25.76)
@@ -3323,6 +3323,9 @@ packages:
   '@smithy/smithy-client@4.10.2':
     resolution: {integrity: sha512-D5z79xQWpgrGpAHb054Fn2CCTQZpog7JELbVQ6XAvXs5MNKWf28U9gzSBlJkOyMl9LA1TZEjRtwvGXfP0Sl90g==}
     engines: {node: '>=18.0.0'}
+    deprecated: |-
+      Deprecated due to a bug in custom logger data redaction. Upgrade to the latest version. If you used a custom logger with
+        this version, review your logs and rotate any credentials or other secrets. See https://github.com/aws/aws-sdk-js-v3/issues/8393.
 
   '@smithy/types@4.11.0':
     resolution: {integrity: sha512-mlrmL0DRDVe3mNrjTcVcZEgkFmufITfUAPBEA+AHYiIeYyJebso/He1qLbP3PssRe22KUzLRpQSdBPbXdgZ2VA==}
@@ -6376,9 +6379,9 @@ packages:
   hmac-drbg@1.0.1:
     resolution: {integrity: sha512-Tti3gMqLdZfhOQY1Mzf/AanLiqh1WTiJgEj26ZuYQ9fbkLomzGchCws4FyrSd4VkpBfiNhaE1On+lOz894jvXg==}
 
-  hono@4.13.27:
-    resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
-    engines: {node: '>=16.9.0'}
+  hono@5.0.2:
+    resolution: {integrity: sha512-vaAqPgcBs82Oe037YZbFX8gzufCZ6iUQWuRRbAdOI1Gw2CWXaJ0Ytdi0BAFyiKfMn6t7HimkOWtpldE9ne547w==}
+    engines: {node: '>=22.12.0'}
 
   hoopy@0.1.4:
     resolution: {integrity: sha512-HRcs+2mr52W0K+x8RzcLzuPPmVIKMSv97RGHy0Ea9y/mpcaK+xTrjICA04KAHi4GRzxliNqNJEFYWHghy3rSfQ==}
@@ -7317,6 +7320,7 @@ packages:
 
   node-abort-controller@3.1.1:
     resolution: {integrity: sha512-AGK2yQKIjRuqnc6VkX2Xj5d+QW8xZ87pa1UK6yA6ouUyuxfHuMP6umE5QK7UmTeOAymo+Zx1Fxiuw9rVx8taHQ==}
+    deprecated: This package is no longer needed on supported Node.js versions. Node.js 16+ includes AbortController and AbortSignal as built-in globals. All Node.js versions requiring this polyfill are end-of-life. Use the built-in globals instead.
 
   node-addon-api@2.0.2:
     resolution: {integrity: sha512-Ntyt4AIXyaLIuMHF6IOoTakB3K+RWxwtsHNRxllEoA6vPwP9o4866g6YWDLUdnucilZhmkxiHwHr11gAENw+QA==}
@@ -9484,6 +9488,18 @@ packages:
       utf-8-validate:
         optional: true
 
+  ws@8.23.3:
+    resolution: {integrity: sha512-ezVYJPCegmCKBHT601xMRCmEkPIfkpOPwDjbAtrqG2JTYl5BlJgC5EUDoHRCq81oSMoqA0Tr0S4pns1xtL+PSg==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
   xml-naming@0.3.1:
     resolution: {integrity: sha512-EJ9yNAfjrIz2z7chbVlj4CD3HkPxXNPD6U6LzhKEfIFlRmEHtl7CN6C0qdPGL4hplTuj2wePPgIZN8aklE/2Og==}
     engines: {node: '>=16.0.0'}
@@ -11154,7 +11170,7 @@ snapshots:
       '@ethersproject/transactions': 5.8.0
       '@ethersproject/web': 5.8.0
       bech32: 1.1.4
-      ws: 8.23.2(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      ws: 8.23.3(bufferutil@4.1.0)(utf-8-validate@5.0.10)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -11341,9 +11357,9 @@ snapshots:
       '@repeaterjs/repeater': 3.1.0
       tslib: 2.9.1
 
-  '@hono/node-server@1.19.20(hono@4.13.27)':
+  '@hono/node-server@1.19.20(hono@5.0.2)':
     dependencies:
-      hono: 4.13.27
+      hono: 5.0.2
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -16953,7 +16969,7 @@ snapshots:
       minimalistic-assert: 1.0.1
       minimalistic-crypto-utils: 1.0.1
 
-  hono@4.13.27: {}
+  hono@5.0.2: {}
 
   hoopy@0.1.4: {}
 
@@ -18338,7 +18354,7 @@ snapshots:
 
   pngjs@5.0.0: {}
 
-  ponder@0.15.18(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(bufferutil@4.1.0)(hono@4.13.27)(knex@3.3.0(pg@8.23.1))(lightningcss@1.33.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(viem@2.58.13(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@3.25.76))(zod@3.25.76):
+  ponder@0.15.18(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(bufferutil@4.1.0)(hono@5.0.2)(knex@3.3.0(pg@8.23.1))(lightningcss@1.33.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(viem@2.58.13(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@3.25.76))(zod@3.25.76):
     dependencies:
       '@babel/code-frame': 7.29.17
       '@commander-js/extra-typings': 12.1.0(commander@12.1.0)
@@ -18346,7 +18362,7 @@ snapshots:
       '@escape.tech/graphql-armor-max-aliases': 2.6.3
       '@escape.tech/graphql-armor-max-depth': 2.4.3
       '@escape.tech/graphql-armor-max-tokens': 2.5.2
-      '@hono/node-server': 1.19.20(hono@4.13.27)
+      '@hono/node-server': 1.19.20(hono@5.0.2)
       '@ponder/utils': 0.2.17(typescript@5.9.3)(viem@2.58.13(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@3.25.76))
       abitype: 0.10.3(typescript@5.9.3)(zod@3.25.76)
       ansi-escapes: 7.3.0
@@ -18359,7 +18375,7 @@ snapshots:
       glob: 10.5.0
       graphql: 16.8.2
       graphql-yoga: 5.17.1(graphql@16.8.2)
-      hono: 4.13.27
+      hono: 5.0.2
       http-terminator: 3.2.0
       kysely: 0.26.3
       pg: 8.23.1
@@ -20096,6 +20112,11 @@ snapshots:
       utf-8-validate: 5.0.10
 
   ws@8.23.2(bufferutil@4.1.0)(utf-8-validate@5.0.10):
+    optionalDependencies:
+      bufferutil: 4.1.0
+      utf-8-validate: 5.0.10
+
+  ws@8.23.3(bufferutil@4.1.0)(utf-8-validate@5.0.10):
     optionalDependencies:
       bufferutil: 4.1.0
       utf-8-validate: 5.0.10
