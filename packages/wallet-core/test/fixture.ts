@@ -179,9 +179,10 @@ export async function spend(
   w: WalletKeys,
   input: Note,
   payouts: readonly Payout[],
-  secretOf?: (i: number) => bigint
+  secretOf?: (i: number) => bigint,
+  adjust: (outputs: Note[]) => Note[] = (x) => x
 ): Promise<Note[]> {
-  const outputs = planOutputs(w, input, payouts, secretOf)
+  const outputs = adjust(planOutputs(w, input, payouts, secretOf))
   const c = chain.config
   const cms = outputs.map(commitment)
   const envelopes = await Promise.all(

@@ -58,7 +58,7 @@ export {
   type ScanResult,
   type SetAsideEnvelope,
   type WalletSummary,
-  requireVerified,
+  requireSourceProvable,
   scan,
   summarize,
 } from './scan.js'

@@ -24,8 +24,10 @@ export interface EnvelopeAt {
 }
 
 /**
- * Whether a note's history checks out against public events. An unverified note opens its
- * commitment and can be spent, but must never support a proof of source.
+ * Whether a note's history checks out against public events. For the owner's own deposits
+ * and change it covers the deposit, the source and the change links. For a note received
+ * from someone else it covers only that its origin deposit exists. An unverified note opens
+ * its commitment and can be spent, but must never support a proof of source.
  */
 export type Provenance =
   | { readonly verified: true }
@@ -35,6 +37,8 @@ export interface FoundNote {
   readonly note: Note
   readonly at: EnvelopeAt
   readonly provenance: Provenance
+  /** True if this note, or a note its change chain starts from, came from someone else. */
+  readonly received: boolean
 }
 
 /** An envelope the wallet can't use. The reason is a fixed code and holds no contents. */
@@ -53,9 +57,15 @@ export interface ScanResult {
 type Outcome =
   | { readonly kind: 'foreign' }
   | { readonly kind: 'set aside'; readonly reason: string }
-  | { readonly kind: 'note'; readonly note: Note; readonly provenance: Provenance }
+  | {
+      readonly kind: 'note'
+      readonly note: Note
+      readonly provenance: Provenance
+      readonly received: boolean
+    }
 
-const reasonOf = (err: unknown): string => (err instanceof WalletError ? err.reason : 'malformed')
+/** Reasons an envelope's contents can raise. Any other error is thrown, not set aside. */
+const ENVELOPE_REASONS = new Set(['length', 'version', 'noncanonical field'])
 
 /** Checks that a note's claimed deposit and source match public events. */
 function historyReason(log: readonly WalletEvent[], keys: WalletKeys, n: Note): string | null {
@@ -88,11 +98,19 @@ async function classify(
     const note = decodeNote(pt, keys.owner)
     if (commitment(note) !== cm) return { kind: 'set aside', reason: 'note opening' }
     if (note.token !== keys.config.token) return { kind: 'set aside', reason: 'token' }
-    const reason = lineageReason(keys.config, note, role) ?? historyReason(log, keys, note)
+    // A note from someone else starts a new history: it cannot claim a source.
+    const received = role === 'transfer' && note.parent === 0n
+    const claimsSource = received && !sameSource(note.source, NO_SOURCE)
+    const reason =
+      lineageReason(keys.config, note, role) ??
+      (claimsSource ? 'source' : historyReason(log, keys, note))
     const provenance: Provenance = reason ? { verified: false, reason } : { verified: true }
-    return { kind: 'note', note, provenance }
+    return { kind: 'note', note, provenance, received }
   } catch (err) {
-    return { kind: 'set aside', reason: reasonOf(err) }
+    if (err instanceof WalletError && ENVELOPE_REASONS.has(err.reason)) {
+      return { kind: 'set aside', reason: err.reason }
+    }
+    throw err
   }
 }
 
@@ -108,8 +126,7 @@ export async function scan(keys: WalletKeys, log: readonly WalletEvent[]): Promi
       const out = await classify(log, keys, e, slot)
       if (out.kind === 'set aside') setAside.push({ at, reason: out.reason })
       if (out.kind !== 'note') continue
-      const provenance = linked(out, e, byCommitment, nk)
-      const f = { note: out.note, at, provenance }
+      const f = { note: out.note, at, ...linked(out, e, byCommitment, nk) }
       found.push(f)
       byCommitment.set(e.outputs[slot].cm, f)
     }
@@ -117,27 +134,39 @@ export async function scan(keys: WalletKeys, log: readonly WalletEvent[]): Promi
   return { found, notes: found.map((f) => f.note), setAside }
 }
 
-/** Change is verified only if it spends a verified note of this wallet in the same event. */
+/**
+ * Change is verified only if it spends a verified note of this wallet in the same event and
+ * keeps that note's source. It is received if the note it spends was.
+ */
 function linked(
-  out: { readonly note: Note; readonly provenance: Provenance },
+  out: { readonly note: Note; readonly provenance: Provenance; readonly received: boolean },
   e: OperationEvent,
   byCommitment: ReadonlyMap<bigint, FoundNote>,
   nk: bigint
-): Provenance {
-  const { note, provenance } = out
-  if (!provenance.verified || note.parent === 0n) return provenance
+): Pick<FoundNote, 'provenance' | 'received'> {
+  const { note, provenance, received } = out
+  if (note.parent === 0n) return { provenance, received }
   const parent = byCommitment.get(note.parent)
   const spendsParent = e.kind !== 'deposit' && e.nullifier === nullifier(nk, note.parent)
-  if (!parent || !spendsParent) return { verified: false, reason: 'parent' }
-  return parent.provenance
+  const chained = parent && spendsParent ? parent.received : true
+  if (!provenance.verified) return { provenance, received: chained }
+  if (!parent || !spendsParent) return { provenance: unverified('parent'), received: chained }
+  if (!sameSource(note.source, parent.note.source)) {
+    return { provenance: unverified('source'), received: chained }
+  }
+  return { provenance: parent.provenance, received: chained }
 }
 
+const unverified = (reason: string): Provenance => ({ verified: false, reason })
+
 /**
- * Returns the note only if its history was verified. Anything that builds a proof of source
- * must call this first: an unverified note can be spent but never supports one.
+ * Returns the note only if it may support a proof of source: its history is verified and
+ * it is the owner's own deposit or change of one. Anything that builds a proof of source
+ * must call this first. Unverified and received notes can be spent but never support one.
  */
-export function requireVerified(f: FoundNote): Note {
+export function requireSourceProvable(f: FoundNote): Note {
   check(f.provenance.verified, 'unverified provenance')
+  check(!f.received, 'received note')
   return f.note
 }
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Encrypted note envelopes. Layout: version (1) | enc (32) | nonce (32) | ciphertext.
+import { DecapError, DeserializeError, OpenError } from '@hpke/core'
 import { concatBytes, fromHex, randomBytes, toBigInt, toHex, uint, utf8ToBytes } from './bytes.js'
 import { type VaultConfig, depositId, domain, vaultConfig } from './config.js'
 import { kem, suite } from './envelope-suite.js'
@@ -121,7 +122,8 @@ export interface OpenTarget {
 
 /**
  * Decrypts an envelope whose header was checked. Returns `null` when it does not decrypt
- * for this viewing key, binding and slot: the envelope belongs to someone else.
+ * for this viewing key, binding and slot: the envelope belongs to someone else. Errors that
+ * are not caused by the envelope, such as an unusable key or missing Web Crypto, are thrown.
  */
 export async function decryptEnvelope(
   config: VaultConfig,
@@ -135,8 +137,12 @@ export async function decryptEnvelope(
   const data = aad(c, at.role, at.slot, at.commitment, b.subarray(0, HEADER))
   try {
     return new Uint8Array(await suite.open(params, b.subarray(HEADER), data))
-  } catch {
-    return null
+  } catch (err) {
+    // Only a failure caused by this envelope means it is not ours. Anything else is thrown.
+    const notOurs =
+      err instanceof OpenError || err instanceof DecapError || err instanceof DeserializeError
+    if (notOurs) return null
+    throw err
   }
 }
 

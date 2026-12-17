@@ -49,7 +49,9 @@ One envelope never stops a scan.
 
 - An envelope that does not decrypt for the wallet belongs to someone else and is skipped.
 - A note that opens its on-chain commitment for the wallet's owner is kept and counts in the balance. If its deposit, source or change history does not match public events, its provenance is unverified, with a reason. Change from an unverified note stays unverified.
-- An unverified note can be spent but must never support a proof of source. `requireVerified` enforces this.
+- A note received from someone else starts a new history. Verified then means only that its origin deposit exists. If it claims a source it is unverified, with reason `source`.
+- Unverified notes, received notes and change from either can be spent but must never support a proof of source. `requireSourceProvable` enforces this.
+- Only failures caused by an envelope count as "not ours" or "set aside". Any other error, such as an unusable viewing key or missing Web Crypto, is thrown.
 - Envelopes the wallet can't use (wrong length or version, a value at or above the modulus, a note that does not open its commitment, another token) are set aside with their event position, output slot and a reason code. They never count in the balance. Reasons are fixed codes and never include envelope contents.
 - `seal` checks only the commitment opening for `transfer` envelopes, so change keeps its input's history fields. `deposit` and `asp` envelopes are checked in full.
 
@@ -59,6 +61,7 @@ One envelope never stops a scan.
 - Fees, routes and settlement checks, which depend on the vault interface.
 - Proof of source and the evidence packages from the research script.
 - Account recovery, contracts and any UI.
+- Indexed lookups for scanning. Each note searches every deposit and receipt, so scan time grows with the square of the number of deposits (about 0.7 s for 300 own deposits on a laptop).
 
 ## Scripts
 

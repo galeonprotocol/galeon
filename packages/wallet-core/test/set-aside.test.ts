@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The scan sets aside envelopes it can't use and keeps going.
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   type Note,
   type WalletKeys,
   MODULUS,
   NO_SOURCE,
   MemoryEventSource,
+  WalletError,
   commitment,
   deriveKeys,
   domain,
   planDeposit,
-  requireVerified,
+  requireSourceProvable,
   restore,
   scan,
   seal,
@@ -127,6 +128,15 @@ const UNUSABLE: Record<string, Unusable> = {
   },
 }
 
+async function unusableKey(chain: Chain): Promise<null> {
+  const n = falseHistory(7n)
+  const cm = commitment(n)
+  const wire = await encrypt(w.registration.pub, plaintext(n), cm)
+  chain.rawDeposit(cm, 7n, wire.slice(0, 2) + '00'.repeat(32) + wire.slice(66))
+  return null
+}
+UNUSABLE['unusable one-use key'] = unusableKey
+
 const H1 = (x: bigint): bigint =>
   commitment({ owner: 1n, secret: x, token: 1n, value: 1n, label: 1n })
 
@@ -234,9 +244,9 @@ describe('unverified notes', () => {
     expect(row?.provenance).toEqual({ verified: false, reason: 'lineage' })
     expect(summarize(w, chain.log, found).balance).toBe(2n * UNIT + 700n)
     for (const f of found.filter((x) => !x.provenance.verified)) {
-      expect(await rejection(() => requireVerified(f))).toBe('unverified provenance')
+      expect(await rejection(() => requireSourceProvable(f))).toBe('unverified provenance')
     }
-    expect(requireVerified(found[0])).toEqual(found[0].note)
+    expect(requireSourceProvable(found[0])).toEqual(found[0].note)
   })
 
   it('keeps change of a verified note verified', async () => {
@@ -246,5 +256,76 @@ describe('unverified notes', () => {
     expect(found.find((f) => f.note.secret === change.secret)?.provenance).toEqual({
       verified: true,
     })
+  })
+})
+
+describe('received notes', () => {
+  async function received(claimSource: boolean) {
+    const chain = new Chain()
+    const asp = await makeAsp()
+    chain.register(w)
+    chain.register(other)
+    const r = chain.receipt(700n, UNIT)
+    const paid = await deposit(chain, other, asp, UNIT, 0n, r)
+    const keepSource = (outs: Note[]) => outs.map((n) => ({ ...n, source: paid.source }))
+    const adjust = claimSource ? keepSource : undefined
+    const [note] = await spend(
+      chain,
+      other,
+      paid,
+      [{ owner: w.owner, value: 600n }],
+      undefined,
+      adjust
+    )
+    return { chain, note }
+  }
+
+  it('are verified only as far as their origin deposit, and never support a proof of source', async () => {
+    const { chain, note } = await received(false)
+    const [f] = (await scan(w, chain.log)).found
+    expect(f.note).toEqual(note)
+    expect(f).toMatchObject({ provenance: { verified: true }, received: true })
+    expect(await rejection(() => requireSourceProvable(f))).toBe('received note')
+  })
+
+  it('are unverified when they claim a source', async () => {
+    const { chain } = await received(true)
+    const [f] = (await scan(w, chain.log)).found
+    expect(f).toMatchObject({ provenance: { verified: false, reason: 'source' }, received: true })
+    expect(summarize(w, chain.log, [f]).balance).toBe(600n)
+  })
+
+  it('pass the received flag to change', async () => {
+    const { chain, note } = await received(false)
+    await spend(chain, w, note, [{ owner: w.owner, value: 100n }])
+    const { found } = await scan(w, chain.log)
+    expect(found.map((f) => f.received)).toEqual([true, true])
+    expect(found[1].provenance).toEqual({ verified: true })
+    expect(await rejection(() => requireSourceProvable(found[1]))).toBe('received note')
+  })
+
+  it('leave own deposits and their change provable', async () => {
+    const { chain, first } = await sandwich(async () => {})
+    await spend(chain, w, first, [{ owner: w.owner, value: 1n }])
+    const { found } = await scan(w, chain.log)
+    expect(found.every((f) => !f.received)).toBe(true)
+    for (const f of found) expect(requireSourceProvable(f)).toEqual(f.note)
+  })
+})
+
+describe('errors not caused by an envelope', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('are thrown instead of reading as an empty wallet', async () => {
+    const { chain } = await sandwich(async () => {})
+    const failures = [new TypeError('crypto unavailable'), new WalletError('sender round trip')]
+    for (const failure of failures) {
+      vi.spyOn(suite, 'open').mockRejectedValue(failure)
+      await expect(scan(w, chain.log)).rejects.toBe(failure)
+      vi.restoreAllMocks()
+    }
+    expect((await scan(w, chain.log)).notes).toHaveLength(2)
   })
 })
