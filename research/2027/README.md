@@ -26,7 +26,7 @@ npm ci --ignore-scripts
 npm test
 ```
 
-It runs 64 checks with the BLS12-381 circuits and Groth16 proofs: two deposits, two partial withdrawals with change, a restore from the seed phrase in a new process, proof of source before and after it, and rejected forgeries. It also checks that a new vault version shares no key with the old one. The format is not frozen yet.
+It runs 66 checks with the BLS12-381 circuits and Groth16 proofs: two deposits, two partial withdrawals with change, a restore from the seed phrase in a new process, proof of source before and after it, and rejected forgeries. It also checks that a new vault version shares no key with the old one, and that a wallet sets aside envelopes it can't use and restores the rest. The format is not frozen yet.
 
 The events, registrations, transfers and finality are simulated. Proof of source covers funds the same owner deposited. Payments received inside the pool return `unsupported`.
 

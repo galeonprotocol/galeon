@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { secp256k1 } from '@noble/curves/secp256k1.js'
-import { H, check, commitment } from './field.mjs'
+import { H, check, commitment, pre } from './field.mjs'
 import {
   operations,
   spends,
@@ -13,7 +13,7 @@ import {
   hex,
   depositId,
 } from './public.mjs'
-import { open } from './envelope.mjs'
+import { read, none } from './envelope.mjs'
 import { identity, bounds } from './identity.mjs'
 import { opening } from './prove.mjs'
 import { reconcile } from './history.mjs'
@@ -35,39 +35,38 @@ export async function recover(phrase, log) {
   check(found.length > 0, 'search limit reached')
   return found
 }
-export async function scan(w, log) {
+const unusable = ['note opening', 'noncanonical field', 'length', 'version']
+// One envelope never stops a scan. Those the owner can't use are listed in `aside`.
+export async function scan(w, log, aside = []) {
   const notes = []
   for (const e of operations(log)) {
     for (const [i, out] of e.outputs.entries()) {
       const role = e.kind === 'deposit' ? 'deposit' : 'transfer'
-      let n
       try {
-        n = await open(e.data.wires[i], w, role, i, out.cm)
+        notes.push(await read(e.data.wires[i], w, role, i, out.cm))
       } catch (err) {
-        if (err.message === 'authentication') continue
-        throw err
+        if (unusable.includes(err.message)) aside.push({ at: row(e), slot: i, reason: err.message })
+        else if (err.message !== 'authentication') throw err
       }
-      const dep = unique(
-        log.filter((x) => x.kind === 'deposit' && depositId(x.data.cm) === n.id),
-        'origin'
-      )
-      if (n.source.tx !== '00'.repeat(32)) {
-        const source = unique(
-          log.filter((x) => x.kind === 'receipt' && same(ref(x), n.source)),
-          'source'
-        )
-        check(
-          source.height < dep.height &&
-            source.to === dep.credit.from &&
-            source.token === n.token &&
-            source.amount === dep.credit.amount,
-          'receipt mismatch'
-        )
-      }
-      notes.push(n)
     }
   }
   return notes
+}
+// Whether the history a note claims matches the log. A note can be spent without it, not proven.
+export function verified(log, n) {
+  const deposits = log.filter((x) => x.kind === 'deposit' && depositId(x.data.cm) === n.id)
+  if (deposits.length !== 1 || n.id !== depositId(H(n.origin, n.label))) return false
+  const [dep] = deposits
+  if (dep.data.cm === commitment(n) && (pre(n) !== n.origin || n.parent !== 0n)) return false
+  if (same(n.source, none)) return true
+  const sources = log.filter((x) => x.kind === 'receipt' && same(ref(x), n.source))
+  return (
+    sources.length === 1 &&
+    sources[0].height < dep.height &&
+    sources[0].to === dep.credit.from &&
+    sources[0].token === n.token &&
+    sources[0].amount === dep.credit.amount
+  )
 }
 export function summary(w, log, notes) {
   const rows = notes.map((n) => {
@@ -85,6 +84,7 @@ export function summary(w, log, notes) {
       id: n.id,
       origin: n.origin,
       source: n.source,
+      verified: verified(log, n),
     }
   })
   const balance = rows.reduce((sum, n) => (n.spent ? sum : sum + n.value), 0n)
@@ -93,7 +93,12 @@ export function summary(w, log, notes) {
 export async function restore(phrase, log, mirror, checkpoint) {
   reconcile(log, mirror, checkpoint)
   const wallets = await recover(phrase, log)
-  return Promise.all(wallets.map(async (w) => ({ w, notes: await scan(w, log) })))
+  return Promise.all(
+    wallets.map(async (w) => {
+      const aside = []
+      return { w, notes: await scan(w, log, aside), aside }
+    })
+  )
 }
 export const spentBy = (log, w, n) => spends(log).find((e) => e.nf === H(w.nk, commitment(n)))
 export async function step(log, w, n) {
@@ -111,6 +116,7 @@ export function sign(w, body) {
 }
 export async function evidence(log, w, notes, selected, challenge) {
   if (!spentBy(log, w, selected)) throw new Error('unspent')
+  if (!verified(log, selected)) return 'unsupported'
   const history = []
   let n = selected
   while (n && history.length < notes.length) {

@@ -2,7 +2,6 @@
 // Read-only replay of the finalized fixture. Each operation is a single transaction.
 import { field, keyLeaf, stateLeaf, leafSet, check } from './field.mjs'
 import { keys, leaves, spends, operations, profile as p, same, digest, context } from './public.mjs'
-import { header } from './envelope.mjs'
 
 export function trees(log) {
   const admitted = log.filter((e) => e.kind === 'admit').map((e) => e.leaf)
@@ -67,10 +66,8 @@ function expected(e, prior) {
     cms = e.outputs.map((o) => o.cm)
   const count = { deposit: 1, v2_1x1: 1, v2_1x5: 5 }[e.kind]
   check(count && cms.length === count && d.wires.length === count, 'output count')
-  d.wires.forEach(header)
   const ctx = context(e.kind, d)
   if (e.kind === 'deposit') {
-    header(d.asp)
     check(d.token === p.token && d.value > 0n && d.cm === cms[0], 'deposit intent')
     check(
       same(e.credit, { from: d.funder, to: p.vault, token: p.token, amount: d.value }),

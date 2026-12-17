@@ -51,7 +51,7 @@ function deliver(log, n, role, slot) {
   )
   return seal(n, role, slot, commitment(n), k.pub)
 }
-async function deposit(log, w, asp, value, counter, receipt) {
+export async function deposit(log, w, asp, value, counter, receipt, send = deliver) {
   const source = receipt ? ref(receipt) : none
   const n = {
     owner: w.owner,
@@ -80,7 +80,7 @@ async function deposit(log, w, asp, value, counter, receipt) {
     fee: 0n,
     deadline: 1900000000n,
     processor: p.processor,
-    wires: [await deliver(log, n, 'deposit', 0)],
+    wires: [await send(log, n, 'deposit', 0)],
     asp: cipher,
   }
   const zk = await prove('deposit', {
@@ -99,7 +99,7 @@ async function deposit(log, w, asp, value, counter, receipt) {
   emit(log, 'admit', { leaf: H(opened.label) })
   return n
 }
-export async function spend(log, w, input, payouts, to = 0n) {
+export async function spend(log, w, input, payouts, to = 0n, send = deliver) {
   const nf = H(w.nk, commitment(input))
   const outputs = payouts.map(([recipient, value], i) => {
     const self = recipient.owner === w.owner
@@ -114,7 +114,7 @@ export async function spend(log, w, input, payouts, to = 0n) {
       source: self ? input.source : none,
     }
   })
-  const wires = await Promise.all(outputs.map((n, i) => deliver(log, n, 'transfer', i)))
+  const wires = await Promise.all(outputs.map((n, i) => send(log, n, 'transfer', i)))
   const gross = input.value - outputs.reduce((sum, n) => sum + n.value, 0n)
   const fee = gross ? 1000n : 0n
   const data = {
@@ -168,5 +168,5 @@ export async function scenario(phrase) {
   const [sent] = await spend(log, a, grants[0], [[forward, unit]])
   await spend(log, forward, sent, [[forward, 500000n]], 703n)
   await spend(log, b, grants[1], [[b, 0n]], 704n)
-  return { log, rotated, original: [...own, first, last], others, grants, sent }
+  return { log, asp, rotated, original: [...own, first, last], others, grants, sent }
 }

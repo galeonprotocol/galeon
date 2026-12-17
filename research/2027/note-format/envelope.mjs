@@ -76,31 +76,45 @@ function validate(n, role, cm) {
   }
   return n
 }
-export async function seal(n, role, slot, cm, registered) {
+export async function encrypt(n, role, slot, cm, registered) {
   check(registered?.length === 64 && num(raw(registered)) !== 0n, 'unregistered')
   const recipientPublicKey = await kem.deserializePublicKey(raw(registered))
   const sender = await suite.createSenderContext({ recipientPublicKey, info })
   const header = Buffer.concat([uint(1, 1), Buffer.from(sender.enc), randomBytes(32)])
-  const bytes = encode(n)
-  validate({ ...decode(bytes), owner: n.owner }, role, cm)
-  const ct = await sender.seal(bytes, aad(profile, role, slot, cm, header))
+  const ct = await sender.seal(encode(n), aad(profile, role, slot, cm, header))
   const wire = Buffer.concat([header, Buffer.from(ct)])
   check(wire.length === size, 'length')
   return hex(wire)
+}
+export async function seal(n, role, slot, cm, registered) {
+  const sent = { ...decode(encode(n)), owner: n.owner }
+  // A received note with a false history must stay spendable, so its change is not refused here.
+  if (role === 'transfer') check(commitment(sent) === cm, 'note opening')
+  else validate(sent, role, cm)
+  return encrypt(n, role, slot, cm, registered)
 }
 export function header(wire) {
   check(typeof wire === 'string' && wire.length === 2 * size && /^[0-9a-f]+$/.test(wire), 'length')
   check(wire.startsWith('01'), 'version')
 }
-export async function open(wire, who, role, slot, cm, p = profile) {
+async function decrypt(wire, who, role, slot, cm, p) {
   header(wire)
   const b = raw(wire)
   const params = { recipientKey: who.view, info, enc: b.subarray(1, 33) }
   try {
     const pt = await suite.open(params, b.subarray(65), aad(p, role, slot, cm, b.subarray(0, 65)))
-    return validate({ ...decode(Buffer.from(pt)), owner: who.owner }, role, cm)
+    return { ...decode(Buffer.from(pt)), owner: who.owner }
   } catch (err) {
     if (err instanceof OpenError || err instanceof DecapError) throw new Error('authentication')
     throw err
   }
+}
+export async function open(wire, who, role, slot, cm, p = profile) {
+  return validate(await decrypt(wire, who, role, slot, cm, p), role, cm)
+}
+// Checks only that the owner can spend the note. What it says about its history is checked later.
+export async function read(wire, who, role, slot, cm) {
+  const n = await decrypt(wire, who, role, slot, cm, profile)
+  check(n.token === profile.token && commitment(n) === cm, 'note opening')
+  return n
 }

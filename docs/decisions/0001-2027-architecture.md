@@ -115,13 +115,14 @@ None of these runs used a vault contract, a public network, a phone or real fund
 
 ### Completed on 15 and 16 Dec 2026
 
-**Note format ([#26](https://github.com/galeonprotocol/galeon/issues/26)).** Node 22.20.0 and snarkjs 0.8.0 on a Mac, with synthetic data, the BLS12-381 circuits and Groth16 proofs. All 64 checks passed on 16 Dec 2026, in about 13 s:
+**Note format ([#26](https://github.com/galeonprotocol/galeon/issues/26)).** Node 22.20.0 and snarkjs 0.8.0 on a Mac, with synthetic data, the BLS12-381 circuits and Groth16 proofs. All 66 checks passed on 16 Dec 2026, in about 15 s:
 
 - two separate deposits of equal value, then two partial withdrawals with change;
 - a wallet restored from the seed phrase in a fresh process, which then produced a valid proof to spend the remaining change;
 - proof of where a withdrawal came from, checked by a separate verifier process that shares the hashing and log code before and after the restore;
 - altered proofs, wrong recipients, missing history and tampered messages rejected;
-- different owners and keys for each vault version, from the same seed phrase.
+- different owners and keys for each vault version, from the same seed phrase;
+- a wallet that sets aside envelopes it can't use and restores the rest.
 
 Proof of source covers funds the same owner deposited. Payments received inside the pool return "unsupported".
 

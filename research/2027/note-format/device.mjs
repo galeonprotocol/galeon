@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { scenario, spend } from './model.mjs'
-import { H, check, modulus } from './field.mjs'
+import { deposit, scenario, spend } from './model.mjs'
+import { H, check, commitment, modulus } from './field.mjs'
 import { same, hex, profile, raw, digest } from './public.mjs'
-import { open, seal } from './envelope.mjs'
+import { encrypt, open, seal } from './envelope.mjs'
 import { snapshot, validateHistory } from './history.mjs'
 import { identity, bound, bounds, grantSecret } from './identity.mjs'
 import { scan, recover, restore, summary, evidence, step, bodyFor, sign } from './wallet.mjs'
@@ -40,6 +40,56 @@ async function wireTests(log, w, n) {
   const mirror = structuredClone(log)
   mirror[e.height - 1].data.wires[0] = hex(changed)
   return mirror
+}
+// Envelopes any sender could post to this wallet. None may hide its other notes.
+async function asideTests(phrase, s, challenge) {
+  const log = structuredClone(s.log)
+  const w = s.rotated,
+    sender = s.others[0]
+  const to = (change) => (_, n, role, slot) =>
+    encrypt(change(n), role, slot, commitment(n), w.registration.pub)
+  const cut =
+    (edit) =>
+    async (...args) =>
+      edit(await to((n) => n)(...args))
+  const sends = [
+    to((n) => n),
+    to((n) => ({ ...n, secret: modulus })),
+    cut((wire) => wire.slice(2)),
+    cut((wire) => '02' + wire.slice(2)),
+    cut((wire) => '01' + '00'.repeat(32) + wire.slice(66)),
+  ]
+  for (const [i, send] of sends.entries())
+    await deposit(log, sender, s.asp, 5000n, i + 1, undefined, send)
+  const input = await deposit(log, sender, s.asp, 5000n, sends.length + 1)
+  const wrong = to((n) => ({ ...n, id: '11'.repeat(32) }))
+  await spend(log, sender, input, [[w, 5000n]], 0n, wrong)
+  const [got] = await restore(phrase, log, structuredClone(log), snapshot(log))
+  const state = summary(w, log, got.notes)
+  const good = summary(w, s.log, s.original)
+  check(same(got.notes.slice(0, 4), s.original), 'notes lost')
+  check(state.balance === good.balance + 5000n, 'balance')
+  check(
+    same(
+      got.aside.map((x) => x.reason),
+      ['note opening', 'noncanonical field', 'length', 'version']
+    ),
+    'aside reasons'
+  )
+  passed.push('unusable envelopes set aside, notes and balance restored')
+  const unverified = got.notes[4]
+  check(
+    same(
+      state.rows.map((x) => x.verified),
+      [true, true, true, true, false]
+    ),
+    'verified'
+  )
+  await spend(log, w, unverified, [[w, 0n]], 706n)
+  validateHistory(log)
+  const proof = await evidence(log, w, got.notes, unverified, challenge)
+  check(proof === 'unsupported', 'unverified evidence')
+  passed.push('note with a false history spent, but not proven')
 }
 async function versionTests(phrase, w) {
   const next = await identity(phrase, 0, w.rotation, profile.version + 1n)
@@ -110,6 +160,7 @@ async function before(phrase, challenge) {
   const checkpoint = snapshot(log)
   const mirror = await wireTests(log, w, original[0])
   await versionTests(phrase, w)
+  await asideTests(phrase, s, challenge)
   await limitTests(phrase, w)
   await rejects('second-source disagreement', 'envelope mismatch', () =>
     restore(phrase, log, mirror, checkpoint)
