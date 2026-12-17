@@ -8,6 +8,6 @@
 
 ## Next
 
-- Prove with the BLS12-381 circuit builds behind the `Prover` interface.
+- A prover for the BLS12-381 circuit builds behind the `Prover` interface, with a full restore and spend.
 - An event source for the vault, once its interface is agreed.
 - Inputs for `transact_1x5`.

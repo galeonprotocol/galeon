@@ -6,6 +6,7 @@ const jobs = [
   'lint',
   'typecheck',
   'test-stealth',
+  'test-wallet-core',
   'proofs',
   'legacy-build',
   'legacy-api',
