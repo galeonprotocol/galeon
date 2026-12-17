@@ -4,6 +4,9 @@ Galeon is the speaker: use "we" or "Galeon". Explain what it is, why it matters
 and how it works, then end with one clear next step, such as a link to try, read
 or comment on.
 
+For the site, posts, announcements and presentations, follow [voice.md](voice.md), then
+check the draft against [patterns.md](patterns.md).
+
 Check the current status in the [README](../../../../README.md) before
 describing what Galeon does. Keep the prototype, the proposed design and shipped
 work apart. Don't invent users, quotes or scenes. If you use a hypothetical
