@@ -341,31 +341,31 @@ describe('errors not caused by an envelope', () => {
   })
 })
 
-describe('deposit makers', () => {
-  async function made(depositor: bigint, withReceipt: boolean) {
+describe('who funded a deposit', () => {
+  async function made(funder: bigint, withReceipt: boolean) {
     const chain = new Chain()
     const asp = await makeAsp()
     chain.register(w)
     const r = withReceipt ? chain.receipt(900n, UNIT) : undefined
-    const note = await deposit(chain, w, asp, UNIT, 0n, r, depositor)
+    const note = await deposit(chain, w, asp, UNIT, 0n, r, funder)
     return { chain, note }
   }
 
-  it('count a deposit the owner address submitted as the wallet own', async () => {
+  it("count a deposit the owner address funded as the wallet's own", async () => {
     const { chain } = await made(w.owner, false)
     const [f] = (await scan(w, chain.log)).found
     expect(f).toMatchObject({ provenance: { verified: true }, received: false })
     expect(requireSourceProvable(f)).toEqual(f.note)
   })
 
-  it('count a deposit from a listed account as the wallet own, with its source', async () => {
+  it("count a deposit from a listed account as the wallet's own, with its source", async () => {
     const { chain } = await made(900n, true)
     const [f] = (await scan(w, chain.log, { accounts: [900n] })).found
     expect(f).toMatchObject({ provenance: { verified: true }, received: false })
     expect(requireSourceProvable(f)).toEqual(f.note)
   })
 
-  it('treat a deposit someone else submitted as received', async () => {
+  it('treat a deposit someone else funded as received', async () => {
     const plain = (await scan(w, (await made(77n, false)).chain.log)).found[0]
     expect(plain).toMatchObject({ provenance: { verified: true }, received: true })
     expect(await rejection(() => requireSourceProvable(plain))).toBe('received note')
@@ -378,7 +378,7 @@ describe('deposit makers', () => {
     expect(summarize(w, chain.log, [claimed]).balance).toBe(UNIT)
   })
 
-  it('pass the received flag to change of a deposit someone else submitted', async () => {
+  it('pass the received flag to change of a deposit someone else funded', async () => {
     const { chain, note } = await made(77n, false)
     await spend(chain, w, note, [{ owner: w.owner, value: 1n }])
     const { found } = await scan(w, chain.log)

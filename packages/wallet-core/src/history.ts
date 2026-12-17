@@ -130,7 +130,7 @@ function expectedSignals(c: VaultConfig, e: OperationEvent, prior: Trees): bigin
   check(count && cms.length === count && e.envelopes.length === count, 'output count')
   if (e.kind === 'deposit') {
     const account = (x: bigint): boolean => typeof x === 'bigint' && x >= 0n && x < 1n << 160n
-    const ok = e.token === c.token && e.value > 0n && account(e.depositor) && account(e.funder)
+    const ok = e.token === c.token && e.value > 0n && account(e.funder)
     check(ok, 'deposit intent')
     return [cms[0], e.token, e.value, e.context]
   }

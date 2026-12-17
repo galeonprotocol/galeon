@@ -46,7 +46,7 @@ export interface FoundNote {
   readonly provenance: Provenance
   /**
    * True if this note, or the note its change chain starts from, came from someone else:
-   * a transfer from another owner, or a deposit none of the wallet's accounts submitted.
+   * a transfer from another owner, or a deposit none of the wallet's accounts funded.
    */
   readonly received: boolean
 }
@@ -102,10 +102,10 @@ interface ScanContext {
 
 /**
  * A note is received unless it is change, or a deposit one of the wallet's own accounts
- * submitted. A received note starts a new history: it cannot claim a source.
+ * funded. A received note starts a new history: it cannot claim a source.
  */
 function isReceived(cx: ScanContext, e: OperationEvent, note: Note): boolean {
-  if (e.kind === 'deposit') return !cx.own.has(e.depositor)
+  if (e.kind === 'deposit') return !cx.own.has(e.funder)
   return note.parent === 0n
 }
 
@@ -139,7 +139,7 @@ async function classify(cx: ScanContext, e: OperationEvent, slot: number): Promi
 export interface ScanOptions {
   /**
    * Other accounts the caller controls, such as the account it deposits from. Deposits
-   * these accounts or the owner address submitted count as the wallet's own.
+   * these accounts or the owner address funded count as the wallet's own.
    */
   readonly accounts?: readonly bigint[]
 }
