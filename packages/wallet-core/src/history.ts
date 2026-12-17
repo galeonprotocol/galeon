@@ -2,7 +2,6 @@
 // Read-only replay of finalized public events.
 import { type VaultConfig, vaultConfig } from './config.js'
 import { check } from './errors.js'
-import { checkHeader } from './envelope.js'
 import {
   type KeyEvent,
   type OperationEvent,
@@ -80,7 +79,10 @@ interface ReplayState {
   readonly commitments: Set<bigint>
 }
 
-/** Replays `log` and rejects anything a finalized vault history cannot contain. */
+/**
+ * Replays `log` and rejects anything a finalized vault history cannot contain. Envelope
+ * contents are not read here: the scan sets aside envelopes it can't use.
+ */
 export function validateHistory(config: VaultConfig, log: readonly WalletEvent[]): void {
   const c = vaultConfig(config)
   const s: ReplayState = {
@@ -126,9 +128,7 @@ function expectedSignals(c: VaultConfig, e: OperationEvent, prior: Trees): bigin
   const cms = e.outputs.map((o) => o.cm)
   const count = OUTPUTS[e.kind]
   check(count && cms.length === count && e.envelopes.length === count, 'output count')
-  e.envelopes.forEach((w) => checkHeader(w))
   if (e.kind === 'deposit') {
-    checkHeader(e.aspEnvelope)
     check(e.token === c.token && e.value > 0n, 'deposit intent')
     return [cms[0], e.token, e.value, e.context]
   }

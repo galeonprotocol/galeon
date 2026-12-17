@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The scan sets aside envelopes it can't use and keeps going.
+import { beforeAll, describe, expect, it } from 'vitest'
+import {
+  type Note,
+  type WalletKeys,
+  MODULUS,
+  NO_SOURCE,
+  MemoryEventSource,
+  commitment,
+  deriveKeys,
+  domain,
+  planDeposit,
+  requireVerified,
+  restore,
+  scan,
+  seal,
+  snapshot,
+  summarize,
+  viewingKem,
+} from '../src/index.js'
+import { concatBytes, fromHex, randomBytes, toHex, uint } from '../src/bytes.js'
+import { suite } from '../src/envelope-suite.js'
+import { CONFIG, Chain, PHRASE, UNIT, deposit, makeAsp, spend } from './fixture.js'
+import { rejection } from './helpers.js'
+
+let w: WalletKeys
+let other: WalletKeys
+
+beforeAll(async () => {
+  w = await deriveKeys(PHRASE, CONFIG)
+  other = await deriveKeys(PHRASE, CONFIG, { index: 1 })
+})
+
+/** Plaintext layout of an envelope, with any field value. */
+function plaintext(n: Note): Uint8Array {
+  return concatBytes(
+    uint(n.secret, 32),
+    uint(n.value, 16),
+    uint(n.token, 20),
+    uint(n.label, 32),
+    uint(n.origin, 32),
+    fromHex(n.id),
+    fromHex(n.source.tx),
+    uint(n.source.index, 4),
+    uint(n.parent, 32)
+  )
+}
+
+/** Encrypts any plaintext to `pub` for a deposit output at slot 0 of commitment `cm`. */
+async function encrypt(pub: string, plain: Uint8Array, cm: bigint): Promise<string> {
+  const recipientPublicKey = await viewingKem.deserializePublicKey(fromHex(pub))
+  const info = new TextEncoder().encode('Galeon/v1')
+  const sender = await suite.createSenderContext({ recipientPublicKey, info })
+  const header = concatBytes(uint(1, 1), new Uint8Array(sender.enc), randomBytes(32))
+  const aad = concatBytes(domain(CONFIG), uint(0, 1), uint(0, 2), uint(cm), header)
+  return toHex(concatBytes(header, new Uint8Array(await sender.seal(plain, aad))))
+}
+
+const random = (): bigint => BigInt('0x' + toHex(randomBytes(31)))
+
+/** A note that opens a commitment for `w` but whose history fields are false. */
+function falseHistory(value: bigint, token = CONFIG.token): Note {
+  const label = random()
+  return {
+    owner: w.owner,
+    secret: random(),
+    token,
+    value,
+    label,
+    origin: random(),
+    id: '00'.repeat(32),
+    source: NO_SOURCE,
+    parent: 0n,
+  }
+}
+
+type Unusable = (chain: Chain) => Promise<string | null>
+
+/** Each adds one envelope and returns the reason it should be set aside with, or null. */
+const UNUSABLE: Record<string, Unusable> = {
+  foreign: async (chain) => {
+    const plan = planDeposit(other, 5n, random())
+    const pub = other.registration.pub
+    const wire = await seal(CONFIG, plan.note, {
+      role: 'deposit',
+      slot: 0,
+      commitment: plan.commitment,
+      pub,
+    })
+    chain.rawDeposit(plan.commitment, 5n, wire)
+    return null
+  },
+  short: async (chain) => {
+    chain.rawDeposit(H1(random()), 1n, '01' + '00'.repeat(10))
+    return 'length'
+  },
+  'not hex': async (chain) => {
+    chain.rawDeposit(H1(random()), 1n, 'zz'.repeat(313))
+    return 'length'
+  },
+  'unknown version': async (chain) => {
+    const n = falseHistory(3n)
+    const cm = commitment(n)
+    const wire = await encrypt(w.registration.pub, plaintext(n), cm)
+    chain.rawDeposit(cm, 3n, '02' + wire.slice(2))
+    return 'version'
+  },
+  'does not open': async (chain) => {
+    const n = falseHistory(4n)
+    const cm = H1(random())
+    chain.rawDeposit(cm, 4n, await encrypt(w.registration.pub, plaintext(n), cm))
+    return 'note opening'
+  },
+  'value at the modulus': async (chain) => {
+    const plain = plaintext(falseHistory(5n))
+    plain.set(uint(MODULUS, 32), 0)
+    const cm = H1(random())
+    chain.rawDeposit(cm, 5n, await encrypt(w.registration.pub, plain, cm))
+    return 'noncanonical field'
+  },
+  'other token': async (chain) => {
+    const n = falseHistory(6n, CONFIG.token + 1n)
+    const cm = commitment(n)
+    chain.rawDeposit(cm, 6n, await encrypt(w.registration.pub, plaintext(n), cm))
+    return 'token'
+  },
+}
+
+const H1 = (x: bigint): bigint =>
+  commitment({ owner: 1n, secret: x, token: 1n, value: 1n, label: 1n })
+
+/** Good note, then `body`, then another good note. */
+async function sandwich(body: (chain: Chain) => Promise<void>) {
+  const chain = new Chain()
+  const asp = await makeAsp()
+  chain.register(w)
+  chain.register(other)
+  const first = await deposit(chain, w, asp, UNIT, 0n)
+  await body(chain)
+  const last = await deposit(chain, w, asp, UNIT, 1n)
+  return { chain, first, last }
+}
+
+describe('envelopes the wallet cannot use', () => {
+  for (const [name, add] of Object.entries(UNUSABLE)) {
+    it(`${name}: both good notes and the balance survive`, async () => {
+      let expected: string | null = null
+      const { chain, first, last } = await sandwich(async (c) => {
+        expected = await add(c)
+      })
+      const result = await scan(w, chain.log)
+      expect(result.notes).toEqual([first, last])
+      expect(result.setAside.map((x) => x.reason)).toEqual(expected ? [expected] : [])
+      expect(summarize(w, chain.log, result.found).balance).toBe(2n * UNIT)
+      if (expected) expect(result.setAside[0].at).toMatchObject({ height: 5, slot: 0 })
+    })
+  }
+
+  it('keeps a real note with false history as unverified and counts it', async () => {
+    const n = falseHistory(777n)
+    const { chain, first, last } = await sandwich(async (c) => {
+      c.rawDeposit(
+        commitment(n),
+        777n,
+        await encrypt(w.registration.pub, plaintext(n), commitment(n)),
+        n.label
+      )
+    })
+    const { found, setAside } = await scan(w, chain.log)
+    expect(setAside).toEqual([])
+    expect(found.map((f) => f.note)).toEqual([first, n, last])
+    expect(found.map((f) => f.provenance)).toEqual([
+      { verified: true },
+      { verified: false, reason: 'lineage' },
+      { verified: true },
+    ])
+    expect(summarize(w, chain.log, found).balance).toBe(2n * UNIT + 777n)
+  })
+
+  it('restores fully from a log with many envelopes it cannot use', async () => {
+    const kinds = Object.values(UNUSABLE)
+    const reasons: string[] = []
+    const { chain, first, last } = await sandwich(async (c) => {
+      for (let i = 0; i < 42; i++) {
+        const reason = await kinds[i % kinds.length](c)
+        if (reason) reasons.push(reason)
+      }
+    })
+    const log = chain.log
+    const src = new MemoryEventSource(log)
+    const [wallet] = await restore({
+      phrase: PHRASE,
+      config: CONFIG,
+      primary: src,
+      secondary: new MemoryEventSource(structuredClone(log)),
+      from: 1,
+      to: 10_000,
+      checkpoint: snapshot(log),
+    })
+    expect(wallet.notes).toEqual([first, last])
+    expect(wallet.summary.balance).toBe(2n * UNIT)
+    expect(wallet.setAside.map((x) => x.reason)).toEqual(reasons)
+  })
+
+  it('puts no envelope contents in a set-aside reason', async () => {
+    const n = falseHistory(8n)
+    const { chain } = await sandwich(async (c) => {
+      await UNUSABLE['does not open'](c)
+      const cm = H1(random())
+      c.rawDeposit(cm, 8n, await encrypt(w.registration.pub, plaintext(n), cm))
+    })
+    const { setAside } = await scan(w, chain.log)
+    const text = JSON.stringify(setAside.map((x) => x.reason))
+    for (const secret of [n.secret, n.label, n.origin]) expect(text).not.toContain(String(secret))
+    expect(setAside.map((x) => x.reason)).toEqual(['note opening', 'note opening'])
+  })
+})
+
+describe('unverified notes', () => {
+  it('can be spent, keep unverified change and never support a proof of source', async () => {
+    const n = falseHistory(1000n)
+    const { chain } = await sandwich(async (c) => {
+      c.rawDeposit(
+        commitment(n),
+        1000n,
+        await encrypt(w.registration.pub, plaintext(n), commitment(n)),
+        n.label
+      )
+    })
+    const [change] = await spend(chain, w, n, [{ owner: w.owner, value: 700n }])
+    const { found } = await scan(w, chain.log)
+    const row = found.find((f) => f.note.secret === change.secret)
+    expect(row?.provenance).toEqual({ verified: false, reason: 'lineage' })
+    expect(summarize(w, chain.log, found).balance).toBe(2n * UNIT + 700n)
+    for (const f of found.filter((x) => !x.provenance.verified)) {
+      expect(await rejection(() => requireVerified(f))).toBe('unverified provenance')
+    }
+    expect(requireVerified(found[0])).toEqual(found[0].note)
+  })
+
+  it('keeps change of a verified note verified', async () => {
+    const { chain, first } = await sandwich(async () => {})
+    const [change] = await spend(chain, w, first, [{ owner: w.owner, value: 1n }])
+    const { found } = await scan(w, chain.log)
+    expect(found.find((f) => f.note.secret === change.secret)?.provenance).toEqual({
+      verified: true,
+    })
+  })
+})

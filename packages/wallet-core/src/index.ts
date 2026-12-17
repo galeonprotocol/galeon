@@ -42,12 +42,26 @@ export {
   seal,
   open,
   checkHeader,
+  decryptEnvelope,
+  decodeNote,
+  lineageReason,
 } from './envelope.js'
 export { kem as viewingKem } from './envelope-suite.js'
 export * from './events.js'
 export { type Snapshot, snapshot, reconcile, validateHistory } from './history.js'
 export { DEPTH, Trees, type MerklePath, stateLeaf, keyLeaf, merklePath, rootOf } from './trees.js'
-export { type NoteRow, type WalletSummary, scan, summarize } from './scan.js'
+export {
+  type EnvelopeAt,
+  type FoundNote,
+  type NoteRow,
+  type Provenance,
+  type ScanResult,
+  type SetAsideEnvelope,
+  type WalletSummary,
+  requireVerified,
+  scan,
+  summarize,
+} from './scan.js'
 export { type RestoreRequest, type RestoredWallet, recover, restore } from './restore.js'
 export {
   type CircuitName,

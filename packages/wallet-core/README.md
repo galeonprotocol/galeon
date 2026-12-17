@@ -41,7 +41,17 @@ Chain, vault, token and version are always passed in. Nothing is global.
 
 ## Restore
 
-`restore` reads the same height range from two event sources. It rejects a range that differs in length (`incomplete range`), a range that does not end at the trusted checkpoint (`snapshot mismatch`), sources that disagree on any envelope (`envelope mismatch`) and a history that does not replay. It then finds every owner index of the phrase and its latest rotation, and opens every envelope addressed to it.
+`restore` reads the same height range from two event sources. It rejects a range that differs in length (`incomplete range`), a range that does not end at the trusted checkpoint (`snapshot mismatch`), sources that disagree on any envelope (`envelope mismatch`) and a history that does not replay. It then finds every owner index of the phrase and its latest rotation, and scans for its notes. Envelope contents never make the history check fail.
+
+## Scan
+
+One envelope never stops a scan.
+
+- An envelope that does not decrypt for the wallet belongs to someone else and is skipped.
+- A note that opens its on-chain commitment for the wallet's owner is kept and counts in the balance. If its deposit, source or change history does not match public events, its provenance is unverified, with a reason. Change from an unverified note stays unverified.
+- An unverified note can be spent but must never support a proof of source. `requireVerified` enforces this.
+- Envelopes the wallet can't use (wrong length or version, a value at or above the modulus, a note that does not open its commitment, another token) are set aside with their event position, output slot and a reason code. They never count in the balance. Reasons are fixed codes and never include envelope contents.
+- `seal` checks only the commitment opening for `transfer` envelopes, so change keeps its input's history fields. `deposit` and `asp` envelopes are checked in full.
 
 ## Not included
 

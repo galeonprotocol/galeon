@@ -68,7 +68,7 @@ describe('restore', () => {
         .slice(0, 2)
         .map((e) => e.nullifier)
     )
-    const before = summarize(s.rotated, log, await scan(s.rotated, log))
+    const before = summarize(s.rotated, log, (await scan(s.rotated, log)).found)
     expect(summary.noteDigest).toBe(before.noteDigest)
     expect(checkpoint.count).toBe(spends(log).length)
   })
@@ -111,14 +111,14 @@ describe('scan', () => {
   it('decrypts payroll outputs, treasury change, forwarded and zero change', async () => {
     const [ngo, a, b, c, d, forward] = s.others
     for (const [i, person] of [a, b, c, d, ngo].entries()) {
-      expect(await scan(person, log)).toContainEqual(s.grants[i])
+      expect((await scan(person, log)).notes).toContainEqual(s.grants[i])
     }
-    const received = await scan(b, log)
+    const { notes: received } = await scan(b, log)
     expect(received.map((n) => n.value)).toEqual([UNIT, 0n])
-    const [sent] = await scan(forward, log)
+    const [sent] = (await scan(forward, log)).notes
     expect(sent).toEqual(s.sent)
     expect(sent.parent).toBe(0n)
-    const summary = summarize(a, log, await scan(a, log))
+    const summary = summarize(a, log, (await scan(a, log)).found)
     expect(summary.balance).toBe(0n)
   })
 
@@ -129,18 +129,30 @@ describe('scan', () => {
     expect(nullifier(s.others[0].nk, commitment(first))).not.toBe(nf)
   })
 
-  it('rejects a note whose deposit is missing', async () => {
+  it('keeps a note whose deposit is missing, as unverified', async () => {
     const without = log.filter((_, i) => i !== indexOf('deposit'))
-    expect(await rejection(() => scan(s.rotated, without))).toBe('origin')
+    const { found, setAside } = await scan(s.rotated, without)
+    expect(setAside).toEqual([])
+    const reasons = found.map((f) => (f.provenance.verified ? 'ok' : f.provenance.reason))
+    expect(reasons).toEqual(['ok', 'origin', 'origin'])
   })
 
-  it('rejects a note whose source receipt is missing or does not match', async () => {
+  it('keeps a note whose source receipt is missing or does not match, as unverified', async () => {
     const i = indexOf('receipt')
+    const reasons = async (events: WalletEvent[]) =>
+      (await scan(s.rotated, events)).found.map((f) =>
+        f.provenance.verified ? 'ok' : f.provenance.reason
+      )
     const without = log.filter((_, j) => j !== i)
-    expect(await rejection(() => scan(s.rotated, without))).toBe('source')
+    expect(await reasons(without)).toEqual(['source', 'ok', 'source', 'source'])
     for (const change of [{ amount: UNIT + 1n }, { to: 1n }, { token: 1n }, { height: 10_000 }]) {
-      const copy = edit(i, () => change)
-      expect(await rejection(() => scan(s.rotated, copy))).toBe('receipt mismatch')
+      const got = await reasons(edit(i, () => change))
+      expect(got).toEqual(['receipt mismatch', 'ok', 'receipt mismatch', 'receipt mismatch'])
     }
+  })
+
+  it('marks change verified only when its input was', async () => {
+    const { found } = await scan(s.rotated, log)
+    expect(found.every((f) => f.provenance.verified)).toBe(true)
   })
 })

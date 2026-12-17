@@ -76,12 +76,17 @@ describe('history', () => {
     expect(await reason(outputs)).toBe('output count')
   })
 
-  it('rejects a malformed envelope header', async () => {
+  it('does not read envelope contents', () => {
     const wrong = edit('transact_1x1', (e) => ({
       envelopes: (field(e, 'envelopes') as string[]).map((w) => '02' + w.slice(2)),
     }))
-    expect(await reason(wrong)).toBe('version')
-    expect(await reason(edit('deposit', () => ({ aspEnvelope: '01' })))).toBe('length')
+    expect(() => validateHistory(CONFIG, wrong)).not.toThrow()
+    expect(() =>
+      validateHistory(
+        CONFIG,
+        edit('deposit', () => ({ aspEnvelope: '01' }))
+      )
+    ).not.toThrow()
   })
 
   it('rejects a deposit with no value or another token', async () => {

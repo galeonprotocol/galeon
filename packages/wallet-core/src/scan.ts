@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { WalletError, check } from './errors.js'
+// Finds a wallet's notes. One envelope never stops a scan: those it can't use are set aside.
 import { depositId } from './config.js'
-import { open } from './envelope.js'
+import { type Role, checkHeader, decodeNote, decryptEnvelope, lineageReason } from './envelope.js'
+import { WalletError, check } from './errors.js'
 import {
   type DepositEvent,
+  type OperationEvent,
   type ReceiptEvent,
   type WalletEvent,
   operations,
@@ -13,51 +15,130 @@ import type { WalletKeys } from './keys.js'
 import { type Note, NO_SOURCE, commitment, nullifier, sameSource } from './notes.js'
 import { type Canonical, digest } from './transcript.js'
 
-function only<T>(items: T[], reason: string): T {
-  check(items.length === 1, reason)
-  return items[0]
+/** Where an envelope sits: its event and output slot. */
+export interface EnvelopeAt {
+  readonly height: number
+  readonly tx: string
+  readonly index: number
+  readonly slot: number
 }
 
-/** Checks that a note's claimed source funded the deposit it descends from. */
-function checkLineage(log: readonly WalletEvent[], keys: WalletKeys, n: Note): void {
+/**
+ * Whether a note's history checks out against public events. An unverified note opens its
+ * commitment and can be spent, but must never support a proof of source.
+ */
+export type Provenance =
+  | { readonly verified: true }
+  | { readonly verified: false; readonly reason: string }
+
+export interface FoundNote {
+  readonly note: Note
+  readonly at: EnvelopeAt
+  readonly provenance: Provenance
+}
+
+/** An envelope the wallet can't use. The reason is a fixed code and holds no contents. */
+export interface SetAsideEnvelope {
+  readonly at: EnvelopeAt
+  readonly reason: string
+}
+
+export interface ScanResult {
+  /** Spendable notes, verified or not, in event order. */
+  readonly found: readonly FoundNote[]
+  readonly notes: readonly Note[]
+  readonly setAside: readonly SetAsideEnvelope[]
+}
+
+type Outcome =
+  | { readonly kind: 'foreign' }
+  | { readonly kind: 'set aside'; readonly reason: string }
+  | { readonly kind: 'note'; readonly note: Note; readonly provenance: Provenance }
+
+const reasonOf = (err: unknown): string => (err instanceof WalletError ? err.reason : 'malformed')
+
+/** Checks that a note's claimed deposit and source match public events. */
+function historyReason(log: readonly WalletEvent[], keys: WalletKeys, n: Note): string | null {
   const c = keys.config
   const deposits = log.filter((x): x is DepositEvent => x.kind === 'deposit')
-  const dep = only(
-    deposits.filter((x) => depositId(c, x.outputs[0].cm) === n.id),
-    'origin'
-  )
-  if (sameSource(n.source, NO_SOURCE)) return
+  const dep = deposits.filter((x) => x.outputs[0] && depositId(c, x.outputs[0].cm) === n.id)
+  if (dep.length !== 1) return 'origin'
+  if (sameSource(n.source, NO_SOURCE)) return null
   const receipts = log.filter((x): x is ReceiptEvent => x.kind === 'receipt')
-  const source = only(
-    receipts.filter((x) => sameSource(x, n.source)),
-    'source'
-  )
-  const ok =
-    source.height < dep.height &&
-    source.to === dep.funder &&
-    source.token === n.token &&
-    source.amount === dep.value
-  check(ok, 'receipt mismatch')
+  const source = receipts.filter((x) => sameSource(x, n.source))
+  if (source.length !== 1) return 'source'
+  const [r, d] = [source[0], dep[0]]
+  const ok = r.height < d.height && r.to === d.funder && r.token === n.token && r.amount === d.value
+  return ok ? null : 'receipt mismatch'
 }
 
-/** Opens every envelope addressed to `keys` and checks each note's lineage. */
-export async function scan(keys: WalletKeys, log: readonly WalletEvent[]): Promise<Note[]> {
-  const notes: Note[] = []
+async function classify(
+  log: readonly WalletEvent[],
+  keys: WalletKeys,
+  e: OperationEvent,
+  slot: number
+): Promise<Outcome> {
+  const role: Role = e.kind === 'deposit' ? 'deposit' : 'transfer'
+  const cm = e.outputs[slot].cm
+  const wire = e.envelopes[slot]
+  try {
+    checkHeader(wire)
+    const pt = await decryptEnvelope(keys.config, wire, keys.view, { role, slot, commitment: cm })
+    if (!pt) return { kind: 'foreign' }
+    const note = decodeNote(pt, keys.owner)
+    if (commitment(note) !== cm) return { kind: 'set aside', reason: 'note opening' }
+    if (note.token !== keys.config.token) return { kind: 'set aside', reason: 'token' }
+    const reason = lineageReason(keys.config, note, role) ?? historyReason(log, keys, note)
+    const provenance: Provenance = reason ? { verified: false, reason } : { verified: true }
+    return { kind: 'note', note, provenance }
+  } catch (err) {
+    return { kind: 'set aside', reason: reasonOf(err) }
+  }
+}
+
+/** Opens every envelope addressed to `keys`. Envelopes for other keys are skipped silently. */
+export async function scan(keys: WalletKeys, log: readonly WalletEvent[]): Promise<ScanResult> {
+  const found: FoundNote[] = []
+  const setAside: SetAsideEnvelope[] = []
+  const byCommitment = new Map<bigint, FoundNote>()
+  const nk = keys.nk
   for (const e of operations(log)) {
-    const role = e.kind === 'deposit' ? 'deposit' : 'transfer'
-    for (const [slot, out] of e.outputs.entries()) {
-      let n: Note
-      try {
-        n = await open(keys.config, e.envelopes[slot], keys, { role, slot, commitment: out.cm })
-      } catch (err) {
-        if (err instanceof WalletError && err.reason === 'authentication') continue
-        throw err
-      }
-      checkLineage(log, keys, n)
-      notes.push(n)
+    for (let slot = 0; slot < e.outputs.length; slot++) {
+      const at = { height: e.height, tx: e.tx, index: e.index, slot }
+      const out = await classify(log, keys, e, slot)
+      if (out.kind === 'set aside') setAside.push({ at, reason: out.reason })
+      if (out.kind !== 'note') continue
+      const provenance = linked(out, e, byCommitment, nk)
+      const f = { note: out.note, at, provenance }
+      found.push(f)
+      byCommitment.set(e.outputs[slot].cm, f)
     }
   }
-  return notes
+  return { found, notes: found.map((f) => f.note), setAside }
+}
+
+/** Change is verified only if it spends a verified note of this wallet in the same event. */
+function linked(
+  out: { readonly note: Note; readonly provenance: Provenance },
+  e: OperationEvent,
+  byCommitment: ReadonlyMap<bigint, FoundNote>,
+  nk: bigint
+): Provenance {
+  const { note, provenance } = out
+  if (!provenance.verified || note.parent === 0n) return provenance
+  const parent = byCommitment.get(note.parent)
+  const spendsParent = e.kind !== 'deposit' && e.nullifier === nullifier(nk, note.parent)
+  if (!parent || !spendsParent) return { verified: false, reason: 'parent' }
+  return parent.provenance
+}
+
+/**
+ * Returns the note only if its history was verified. Anything that builds a proof of source
+ * must call this first: an unverified note can be spent but never supports one.
+ */
+export function requireVerified(f: FoundNote): Note {
+  check(f.provenance.verified, 'unverified provenance')
+  return f.note
 }
 
 export interface NoteRow {
@@ -65,11 +146,12 @@ export interface NoteRow {
   readonly nullifier: bigint
   readonly spent: boolean
   readonly note: Note
+  readonly provenance: Provenance
 }
 
 export interface WalletSummary {
   readonly rows: readonly NoteRow[]
-  /** Sum of unspent note values. */
+  /** Sum of unspent note values, verified or not. Set-aside envelopes never count. */
   readonly balance: bigint
   /** Nullifiers of this wallet's notes that appear in the log. */
   readonly spent: ReadonlySet<bigint>
@@ -83,17 +165,17 @@ const transcriptOf = (n: Note): Canonical => ({ ...n, source: { ...n.source } })
 export function summarize(
   keys: WalletKeys,
   log: readonly WalletEvent[],
-  notes: readonly Note[]
+  found: readonly FoundNote[]
 ): WalletSummary {
   const published = new Set(spends(log).map((e) => e.nullifier))
   const nk = keys.nk
-  const rows = notes.map((note) => {
+  const rows = found.map(({ note, provenance }) => {
     const cm = commitment(note)
     const nf = nullifier(nk, cm)
-    return { commitment: cm, nullifier: nf, spent: published.has(nf), note }
+    return { commitment: cm, nullifier: nf, spent: published.has(nf), note, provenance }
   })
   const balance = rows.reduce((sum, r) => (r.spent ? sum : sum + r.note.value), 0n)
   const spent = new Set(rows.filter((r) => r.spent).map((r) => r.nullifier))
-  const noteDigest = digest(notes.map(transcriptOf))
+  const noteDigest = digest(found.map((f) => transcriptOf(f.note)))
   return { rows, balance, spent, rotation: keys.rotation, noteDigest }
 }

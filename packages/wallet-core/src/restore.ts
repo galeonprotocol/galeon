@@ -6,7 +6,13 @@ import { type Snapshot, reconcile } from './history.js'
 import { BOUNDS, type WalletKeys, deriveKeys } from './keys.js'
 import type { Language } from './phrase.js'
 import type { Note } from './notes.js'
-import { type WalletSummary, scan, summarize } from './scan.js'
+import {
+  type FoundNote,
+  type SetAsideEnvelope,
+  type WalletSummary,
+  scan,
+  summarize,
+} from './scan.js'
 
 /**
  * Finds every owner index of the phrase that registered a key, at its latest rotation.
@@ -53,7 +59,10 @@ export interface RestoreRequest {
 
 export interface RestoredWallet {
   readonly keys: WalletKeys
-  readonly notes: Note[]
+  readonly notes: readonly Note[]
+  readonly found: readonly FoundNote[]
+  /** Envelopes this wallet could not use. They never count in the balance. */
+  readonly setAside: readonly SetAsideEnvelope[]
   readonly summary: WalletSummary
 }
 
@@ -68,8 +77,8 @@ export async function restore(req: RestoreRequest): Promise<RestoredWallet[]> {
   const wallets = await recover(req.phrase, c, log, req.language)
   return Promise.all(
     wallets.map(async (keys) => {
-      const notes = await scan(keys, log)
-      return { keys, notes, summary: summarize(keys, log, notes) }
+      const { found, notes, setAside } = await scan(keys, log)
+      return { keys, notes, found, setAside, summary: summarize(keys, log, found) }
     })
   )
 }

@@ -8,6 +8,7 @@ import {
   ENVELOPE_SIZE,
   MODULUS,
   aspPayload,
+  commitment,
   deriveKeys,
   domain,
   open,
@@ -113,6 +114,20 @@ describe('envelope', () => {
     expect(await to(changed, 'transfer')).toHaveLength(2 * ENVELOPE_SIZE)
   })
 
+  it('seals a transfer that opens its commitment, keeping the history fields as given', async () => {
+    const n = { ...plan.note, id: 'ab'.repeat(32), origin: 5n }
+    const target = {
+      role: 'transfer' as const,
+      slot: 0,
+      commitment: commitment(n),
+      pub: w.registration.pub,
+    }
+    expect(await seal(CONFIG, n, target)).toHaveLength(2 * ENVELOPE_SIZE)
+    const wrong = { ...target, commitment: target.commitment + 1n }
+    expect(await rejection(() => seal(CONFIG, n, wrong))).toBe('note opening')
+    expect(await rejection(() => seal(CONFIG, n, { ...target, role: 'deposit' }))).toBe('lineage')
+  })
+
   it('refuses an ASP payload that does not open the deposit', async () => {
     const payload = aspPayload(plan)
     const target = { ...at(0, 'asp'), pub: asp.pub }
@@ -143,7 +158,7 @@ describe('envelope plaintext', () => {
     const header = concatBytes(uint(1, 1), new Uint8Array(sender.enc), randomBytes(32))
     const plain = concatBytes(uint(MODULUS, 32), new Uint8Array(200))
     const aad = concatBytes(domain(CONFIG), uint(0, 1), uint(0, 2), uint(plan.commitment), header)
-    const forged = toHex(concatBytes(header, new Uint8Array(await sender.seal(plain, aad))))
-    expect(await rejection(() => open(CONFIG, forged, w, at()))).toBe('noncanonical field')
+    const crafted = toHex(concatBytes(header, new Uint8Array(await sender.seal(plain, aad))))
+    expect(await rejection(() => open(CONFIG, crafted, w, at()))).toBe('noncanonical field')
   })
 })

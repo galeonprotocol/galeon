@@ -114,6 +114,26 @@ export class Chain {
   context(): bigint {
     return H(BigInt(this.position().height))
   }
+
+  /** A deposit event for any commitment and envelope, with its label admitted if given. */
+  rawDeposit(cm: bigint, value: bigint, envelope: string, label?: bigint): DepositEvent {
+    const context = this.context()
+    const token = this.config.token
+    const outputs = [{ cm, time: this.position().time, leaf: outputLeaves(this.log).length }]
+    const e = this.emit<DepositEvent>({
+      kind: 'deposit',
+      funder: 1n,
+      token,
+      value,
+      context,
+      outputs,
+      envelopes: [envelope],
+      aspEnvelope: '',
+      publicSignals: [cm, token, value, context].map(String),
+    })
+    if (label !== undefined) this.emit<AdmitEvent>({ kind: 'admit', leaf: H(label) })
+    return e
+  }
 }
 
 export async function deposit(

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Encrypted note envelopes. Layout: version (1) | enc (32) | nonce (32) | ciphertext.
-import { DecapError, OpenError } from '@hpke/core'
 import { concatBytes, fromHex, randomBytes, toBigInt, toHex, uint, utf8ToBytes } from './bytes.js'
 import { type VaultConfig, depositId, domain, vaultConfig } from './config.js'
 import { kem, suite } from './envelope-suite.js'
-import { WalletError, check } from './errors.js'
+import { check } from './errors.js'
 import { FIELD_BYTES, H, field } from './field.js'
 import { type Note, commitment, precommitment } from './notes.js'
 
@@ -104,7 +103,10 @@ export async function seal(config: VaultConfig, n: Note, to: SealTarget): Promis
   const enc = new Uint8Array(sender.enc)
   const header = concatBytes(uint(ENVELOPE_VERSION, 1), enc, randomBytes(32))
   const bytes = encode(n)
-  validate(c, decode(bytes, n.owner), to.role, to.commitment)
+  const back = decode(bytes, n.owner)
+  // A transfer only has to open its commitment: change keeps its input's history as it is.
+  if (to.role === 'transfer') check(commitment(back) === to.commitment, 'note opening')
+  else validate(c, back, to.role, to.commitment)
   const ct = await sender.seal(bytes, aad(c, to.role, to.slot, to.commitment, header))
   const wire = concatBytes(header, new Uint8Array(ct))
   check(wire.length === ENVELOPE_SIZE, 'length')
@@ -117,6 +119,43 @@ export interface OpenTarget {
   readonly commitment: bigint
 }
 
+/**
+ * Decrypts an envelope whose header was checked. Returns `null` when it does not decrypt
+ * for this viewing key, binding and slot: the envelope belongs to someone else.
+ */
+export async function decryptEnvelope(
+  config: VaultConfig,
+  wire: string,
+  view: CryptoKeyPair,
+  at: OpenTarget
+): Promise<Uint8Array | null> {
+  const c = vaultConfig(config)
+  const b = fromHex(wire)
+  const params = { recipientKey: view, info: INFO, enc: b.subarray(1, 33) }
+  const data = aad(c, at.role, at.slot, at.commitment, b.subarray(0, HEADER))
+  try {
+    return new Uint8Array(await suite.open(params, b.subarray(HEADER), data))
+  } catch {
+    return null
+  }
+}
+
+/** Reads a decrypted plaintext. Rejects field elements at or above the modulus. */
+export function decodeNote(plaintext: Uint8Array, owner: bigint): Note {
+  check(plaintext.length === PLAIN, 'length')
+  return decode(plaintext, owner)
+}
+
+/** Lineage fields of a note that opens its commitment: `null` if consistent, else a reason. */
+export function lineageReason(config: VaultConfig, n: Note, role: Role): string | null {
+  const c = vaultConfig(config)
+  if (n.id !== depositId(c, H(n.origin, n.label))) return 'lineage'
+  if (role === 'deposit' && (precommitment(n) !== n.origin || n.parent !== 0n)) {
+    return 'deposit opening'
+  }
+  return null
+}
+
 /** Decrypts and validates an envelope. Any key, binding or tag failure is `authentication`. */
 export async function open(
   config: VaultConfig,
@@ -126,19 +165,7 @@ export async function open(
 ): Promise<Note> {
   const c = vaultConfig(config)
   checkHeader(wire)
-  const b = fromHex(wire)
-  const params = { recipientKey: who.view, info: INFO, enc: b.subarray(1, 33) }
-  let pt: ArrayBuffer
-  try {
-    pt = await suite.open(
-      params,
-      b.subarray(HEADER),
-      aad(c, at.role, at.slot, at.commitment, b.subarray(0, HEADER))
-    )
-  } catch (err) {
-    if (err instanceof OpenError || err instanceof DecapError)
-      throw new WalletError('authentication')
-    throw err
-  }
-  return validate(c, decode(new Uint8Array(pt), who.owner ?? 0n), at.role, at.commitment)
+  const pt = await decryptEnvelope(c, wire, who.view, at)
+  check(pt, 'authentication')
+  return validate(c, decodeNote(pt, who.owner ?? 0n), at.role, at.commitment)
 }
