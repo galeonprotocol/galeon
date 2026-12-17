@@ -8,6 +8,10 @@ updates:
       workspace:
         patterns: ['*']
         update-types: [minor, patch]
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+        update-types: [minor, patch]
     # Review circuit and proving inputs separately against the approved revision.
     ignore:
       - dependency-name: '@0xbow/*'
