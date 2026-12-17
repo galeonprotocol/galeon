@@ -1,6 +1,6 @@
 ---
 name: galeon-writing
-description: Galeon's writing guide. Use it when writing or editing a pull request title or description, issue, review comment, commit message, project board card, README or other doc, decision record, blog post or social post for Galeon. Also use it to check a draft before publishing.
+description: Galeon's writing guide. Use it when writing or editing a pull request title or description, issue, review comment, commit message, project board card, README or other doc, decision record, blog post or social post for Galeon. Also use it to check a draft before publishing, or to fix a text that sounds generic or AI-written.
 ---
 
 # Writing for Galeon
@@ -24,6 +24,8 @@ and an example.
 | Review comment or review summary               | [review-comment.md](references/review-comment.md) |
 | Card on the public board                       | [board-card.md](references/board-card.md)         |
 | README, guide, decision record, blog or social | [long-form.md](references/long-form.md)           |
+| Site copy and anything in Galeon's voice       | [voice.md](references/voice.md)                   |
+| A text that sounds generic                     | [patterns.md](references/patterns.md)             |
 
 For commit messages, follow [CONTRIBUTING.md](../../../CONTRIBUTING.md). The
 header says what the commit does. Add a body only when the reason isn't obvious
