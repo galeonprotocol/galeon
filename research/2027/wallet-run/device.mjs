@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// One phone. It runs in its own process, keeps nothing on disk and sends out only public data.
-// The single exception is the recovery phrase, which its owner writes down once.
+// One phone. It runs in its own process, leaves nothing on disk and sends out only public data.
+// The one exception is the recovery phrase, which its owner writes down.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -43,7 +43,6 @@ const ownNotes = async (log) => {
   return core.summarize(keys, log, found)
 }
 const unspent = async (log) => (await ownNotes(log)).rows.filter((r) => !r.spent)
-const ownPub = { pub: () => keys.registration.pub }
 
 const actions = {
   /** First use: creates the phrase and the registration. */
@@ -74,7 +73,7 @@ const actions = {
     const plan = core.planDeposit(keys, value, counter)
     const at = { slot: 0, commitment: plan.commitment }
     const envelopes = [
-      await core.seal(config, plan.note, { ...at, role: 'deposit', pub: ownPub.pub() }),
+      await core.seal(config, plan.note, { ...at, role: 'deposit', pub: keys.registration.pub }),
     ]
     const aspEnvelope = await core.seal(config, core.aspPayload(plan), {
       ...at,
@@ -95,7 +94,7 @@ const actions = {
     const payout = { owner: keys.owner, value: row.note.value - amount }
     const [change] = core.planOutputs(keys, row.note, [payout])
     const target = { role: 'transfer', slot: 0, commitment: core.commitment(change) }
-    const envelopes = [await core.seal(config, change, { ...target, pub: ownPub.pub() })]
+    const envelopes = [await core.seal(config, change, { ...target, pub: keys.registration.pub })]
     const call = { destination, amountOut: amount }
     const context = contextOf({ ...call, envelopes })
     const request = core.transactInputs(keys, log, row.note, change, context)
