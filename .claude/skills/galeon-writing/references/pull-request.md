@@ -5,9 +5,12 @@
 The title is a Conventional Commit header. It names the result.
 
 Open the description with one or two sentences on what changed, then why. Link
-the public issue or milestone if there is one. Add a short list only when the PR
-has separate changes a reviewer would look for one by one. If something is left
-out on purpose, or needs a closer look, say so in a sentence.
+the public issue or milestone if there is one. If something is left out on
+purpose, or needs a closer look, say so in a sentence.
+
+When the PR has several separate changes, put them in a short list, one line
+each, so a reviewer can check them one by one. Don't pack them into paragraphs.
+A single change needs no list.
 
 Then fill in the [template](../../../../.github/pull_request_template.md). Put
 the command and its result beside each check, and tick it only once it is done.
