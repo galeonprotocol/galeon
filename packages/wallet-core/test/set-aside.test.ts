@@ -328,4 +328,15 @@ describe('errors not caused by an envelope', () => {
     }
     expect((await scan(w, chain.log)).notes).toHaveLength(2)
   })
+
+  it('include a viewing key that cannot open anything', async () => {
+    const chain = new Chain()
+    chain.register(w)
+    await deposit(chain, w, await makeAsp(), UNIT, 0n)
+    const mixed = { publicKey: w.view.publicKey, privateKey: other.view.privateKey }
+    for (const view of [{} as CryptoKeyPair, mixed]) {
+      const broken = { config: w.config, owner: w.owner, nk: w.nk, view } as unknown as WalletKeys
+      await expect(scan(broken, chain.log)).rejects.toThrow('viewing key')
+    }
+  })
 })

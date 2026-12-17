@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Finds a wallet's notes. One envelope never stops a scan: those it can't use are set aside.
 import { depositId } from './config.js'
-import { type Role, checkHeader, decodeNote, decryptEnvelope, lineageReason } from './envelope.js'
+import {
+  type Role,
+  checkHeader,
+  checkViewingKey,
+  decodeNote,
+  decryptEnvelope,
+  lineageReason,
+} from './envelope.js'
 import { WalletError, check } from './errors.js'
 import {
   type DepositEvent,
@@ -120,6 +127,7 @@ export async function scan(keys: WalletKeys, log: readonly WalletEvent[]): Promi
   const setAside: SetAsideEnvelope[] = []
   const byCommitment = new Map<bigint, FoundNote>()
   const nk = keys.nk
+  await checkViewingKey(keys.view)
   for (const e of operations(log)) {
     for (let slot = 0; slot < e.outputs.length; slot++) {
       const at = { height: e.height, tx: e.tx, index: e.index, slot }

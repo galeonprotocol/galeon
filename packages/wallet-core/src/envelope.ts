@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Encrypted note envelopes. Layout: version (1) | enc (32) | nonce (32) | ciphertext.
-import { DecapError, DeserializeError, OpenError } from '@hpke/core'
+import { DecapError, DeserializeError, HpkeError, OpenError } from '@hpke/core'
 import { concatBytes, fromHex, randomBytes, toBigInt, toHex, uint, utf8ToBytes } from './bytes.js'
 import { type VaultConfig, depositId, domain, vaultConfig } from './config.js'
 import { kem, suite } from './envelope-suite.js'
@@ -144,6 +144,27 @@ export async function decryptEnvelope(
     if (notOurs) return null
     throw err
   }
+}
+
+/**
+ * Encrypts a test message to the key and opens it. The library reports an unusable key the
+ * same way as an envelope for someone else, so a scan checks its key before it starts.
+ */
+export async function checkViewingKey(view: CryptoKeyPair): Promise<void> {
+  const message = randomBytes(32)
+  let opened: Uint8Array | null = null
+  try {
+    const sender = await suite.createSenderContext({
+      recipientPublicKey: view.publicKey,
+      info: INFO,
+    })
+    const ct = await sender.seal(message)
+    const params = { recipientKey: view, info: INFO, enc: sender.enc }
+    opened = new Uint8Array(await suite.open(params, ct))
+  } catch (err) {
+    if (!(err instanceof HpkeError)) throw err
+  }
+  check(opened && toHex(opened) === toHex(message), 'viewing key')
 }
 
 /** Reads a decrypted plaintext. Rejects field elements at or above the modulus. */
