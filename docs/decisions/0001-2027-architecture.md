@@ -25,13 +25,14 @@ The next version has to keep repeated receipts and practical partial withdrawals
 
 ### 1. Upstream version
 
-| Option                                      | Assessment                                                                                                           |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Stay on Privacy Pools v1                    | Rejected. Value can't move between owners inside the pool, and a proof spends one note.                              |
-| Use Privacy Pools v2 as published           | Rejected. Its contracts are licensed BUSL-1.1, and its circuits and keys use BN254 (decision 8).                     |
-| **v2 circuit logic with our own contracts** | **Chosen.** The rules are already written and public. The cost is new contracts, with no audited base, and new keys. |
+| Option                                          | Assessment                                                                                                                                                                                                                                                                 |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stay on Privacy Pools v1                        | Rejected. Its contracts are openly licensed and upstream had them audited, but value can't move between owners inside the pool, and a proof spends one note.                                                                                                               |
+| Deploy the Privacy Pools v2 contracts ourselves | Rejected. Their [BUSL-1.1 licence](https://github.com/0xbow-io/privacy-pools-v2-monorepo/blob/v1.0.2/packages/contracts/LICENSE) doesn't allow a separate production deployment without 0xbow's authorisation, and the published circuits and keys use BN254 (decision 8). |
+| Build an app on 0xbow's own v2 deployment       | Not chosen. The licence allows it, and people would share a larger pool. But it runs on BN254 today, and upgrades and deposit approval would depend on another operator.                                                                                                   |
+| **v2 circuit logic with our own contracts**     | **Chosen.** The rules are already written and public. The cost is new contracts, with no audited base, and new keys.                                                                                                                                                       |
 
-Galeon builds on the **circuit logic of Privacy Pools v2** by 0xbow, tag `v1.0.2` (commit `1ee57b03`), **moved from the BN254 curve to BLS12-381** (decision 8). The rules the circuits enforce stay the same. The hash constants, proving keys and verifiers change, so the published ceremony keys can't be used.
+Galeon builds on the **circuit logic of Privacy Pools v2** by 0xbow, tag `v1.0.2` (commit [`1ee57b03`](https://github.com/0xbow-io/privacy-pools-v2-monorepo/commit/1ee57b03)), **moved from the BN254 curve to BLS12-381** (decision 8). The rules the circuits enforce stay the same. The hash constants, proving keys and verifiers change, so the published ceremony keys can't be used.
 
 ### 2. Contracts
 
@@ -47,17 +48,17 @@ Galeon writes **its own pool contracts** from the circuits. BUSL-1.1 does not fi
 
 A person who is paid many times has to collect every payment and withdraw any part of the total.
 
-| Option                                                        | Assessment                                                                                                                                   |
-| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Batching: several withdrawal proofs in one transaction        | Not in the first version. It saves transactions, not proving time, and shows the number of notes and their amounts together.                 |
-| `multiWithdraw`: one custom circuit that spends several notes | Rejected. The prototype's version was never finished, and v2 already has circuits with several inputs.                                       |
-| `mergeDeposit`: each new payment joins the previous balance   | Rejected. It needs a custom circuit outside a public ceremony and forces payments into a strict sequence, where one failure blocks the next. |
-| **v2 circuits: one note per payment, and one proof per note** | **Chosen.** Payments stay independent and no custom circuit is needed. The cost is one proof for each note spent.                            |
+| Option                                                        | Assessment                                                                                                                                                         |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Batching: several withdrawal proofs in one transaction        | Not in the first version. Upstream v1.3.0 and v2 both offer it. It saves transactions, not proving time, and shows the number of notes and their amounts together. |
+| `multiWithdraw`: one custom circuit that spends several notes | Rejected. An early version was never finished or deployed, and v2 already has circuits with several inputs.                                                        |
+| `mergeDeposit`: each new payment joins the previous balance   | Rejected. It needs a custom circuit outside a public ceremony and forces payments into a strict sequence, where one failure blocks the next.                       |
+| **v2 circuits: one note per payment, and one proof per note** | **Chosen.** Payments stay independent and no custom circuit is needed. The cost is one proof for each note spent.                                                  |
 
 How it works:
 
 - Each payment is deposited on its own, in any order. If one fails, the others are not affected.
-- Withdrawals use a single-input proof per note. A two-input proof is used only where the device has shown it can run it. On a laptop with the original BN254 circuits, it took 13.0 s against 9.8 s (M1 Pro, one thread). This has to be measured again on BLS12-381.
+- Withdrawals use a single-input proof per note. A two-input proof is used only where the device has shown it can run it. On a laptop with the original BN254 circuits, it took about 1.3 times as long as a single-input proof. This has to be measured again on BLS12-381.
 - Partial withdrawals keep the change inside the pool.
 
 ### 4. Network
@@ -68,12 +69,12 @@ Reasons, from data we read on 4 Dec 2026:
 
 - A relayed withdrawal of 589,000 gas, the size measured on the prototype, costs about $0.006 on Base and $0.018 on Arbitrum. That counts execution only, at 0.00624 and 0.02 gwei and with ETH at $1,551. The BLS12-381 figure will come from the minimal vault ([#27](https://github.com/galeonprotocol/galeon/issues/27)).
 - Native USDC supply is 4.14 billion on Base and 2.11 billion on Arbitrum, read from the token contracts.
-- More peso off-ramps in Colombia are reported to accept USDC on Base. Most of that comes from secondary sources, which is why the cash-out has to be tested.
+- More peso off-ramps in Colombia are reported to accept USDC on Base. At least one exchange lists both networks. Most of this comes from secondary sources, which is why the cash-out has to be tested.
 
 Costs we accept:
 
-- Base stopped producing blocks twice in June 2026, for about 116 and 20 minutes according to press reports. We found no report of one on Arbitrum One. The wallet and relayer queue and retry during a halt and tell the user.
-- Base can be upgraded with no delay, [according to ETHBEAT](https://ethbeat.org/layer2s/projects/base). [Arbitrum](https://ethbeat.org/layer2s/projects/arbitrum) has a delay, except for upgrades by its Security Council.
+- Base stopped producing blocks twice in June 2026, for about 116 and 20 minutes according to press reports. We found no report of a halt on Arbitrum One in 2026, though it [had one in December 2023](https://dedaub.com/blog/arbitrum-sequencer-outage/). The wallet and relayer queue and retry during a halt and tell the user.
+- Base can be upgraded with no delay once two parties approve it, [according to ETHBEAT](https://ethbeat.org/layer2s/projects/base). [Arbitrum](https://ethbeat.org/layer2s/projects/arbitrum) has a delay, except for upgrades by its Security Council.
 
 ### 5. Keys and recovery
 
@@ -81,7 +82,7 @@ One BIP-39 seed phrase is the only key root. No key is derived from a wallet sig
 
 ### 6. Phase 1 scope
 
-Testnet only. The first alpha enables three operations: deposit, single-input withdrawal and the public exit (ragequit). Other proof shapes come later.
+Testnet only. The first alpha enables three operations: deposit, single-input withdrawal and the public exit (ragequit). Each vault's operations are fixed when it is deployed, so adding a proof shape, such as the two-input one, means a new vault version.
 
 ### 7. The Mantle prototype
 
@@ -98,7 +99,7 @@ On 6 Dec 2026 the Ethereum Foundation [warned](https://blog.ethereum.org/2026/12
 | **Move the circuits to BLS12-381 now** | **Chosen.** It needs adapted circuits and hash constants, new keys, and an independent review.                                                                          |
 | Start with hash-based proofs           | Later. We found no private, reviewed option that runs on a phone and can be checked affordably on Base.                                                                 |
 
-**From this decision on, BN254 is not used in the new system, not even for tests.** The note format check first ran on BN254 and has been repeated on BLS12-381. BLS12-381 is not a permanent answer either: it does not resist quantum computers, and reviewers of similar migrations [describe](https://blog.zksecurity.xyz/posts/migrating-from-bn254/) it as acceptable for the immediate term, and urge planning a larger migration. So the proof system has to be replaceable from the first version, and decision 2 is built around that.
+**From this decision on, BN254 is not used in the new system, not even for tests.** The note format check first ran on BN254 and has been repeated on BLS12-381. BLS12-381 is not a permanent answer either. It does not resist quantum computers, and [a review of similar migrations](https://blog.zksecurity.xyz/posts/migrating-from-bn254/) also notes doubts about its long-term margin against classical attackers. That review calls it acceptable in the immediate term and urges planning a larger migration. So the proof system has to be replaceable from the first version, and decision 2 is built around that.
 
 The [BLS12-381 precompile](https://eips.ethereum.org/EIPS/eip-2537) answered on Base and Arbitrum, mainnet and testnet, on 15 Dec 2026.
 
@@ -145,7 +146,7 @@ The Groth16 keys were disposable, used only for these measurements, and are not 
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | Phone proving           | Target 9 Jan 2027. Two Android phones (3 GB and 4 GB RAM), both proof systems, five proofs in a row; pass mark written before measuring | [#28](https://github.com/galeonprotocol/galeon/issues/28) |
 | Minimal vault on a fork | Target 9 Jan 2027. Deposit, single-input withdrawal and public exit with the BLS12-381 circuits                                         | [#27](https://github.com/galeonprotocol/galeon/issues/27) |
-| Peso cash-out           | A small USDC transfer on Base to a Colombian exchange, paid out in pesos. Required before any pilot, not for this decision              | [#25](https://github.com/galeonprotocol/galeon/issues/25) |
+| Peso cash-out           | A small USDC transfer on Base to a Colombian exchange, paid out in pesos. Required before any pilot, not for this decision              | To be opened                                              |
 | Migration drill         | Notes moved between two vaults with different proof systems, then one vault closed and exited without proofs                            | To be opened                                              |
 
 ## Risks
@@ -157,7 +158,11 @@ The Groth16 keys were disposable, used only for these measurements, and are not 
 | Forged notes created before proofs are switched off can't be told apart from real ones, so a vault could end up short | A low cap per vault, monitoring, the temporary pause and the permanent switch. Exits are first come, first served |
 | The exit without proofs reveals that owner's past spending in that vault                                              | Emergency use only, explained in the wallet; separate keys per vault                                              |
 | Moving to a new vault can be linked by amount and timing                                                              | The wallet explains it before the user moves                                                                      |
-| A wrong or stolen guardian key can block exits for the length of a pause                                              | Short pause, automatic expiry and a cooldown                                                                      |
+| A wrong or stolen guardian key can block exits during a pause, and again after each cooldown                          | Short pause, automatic expiry and a cooldown                                                                      |
+| The signers switch proofs off by mistake or under pressure. It can't be undone                                        | Several signers are needed. Owners can still exit without proofs                                                  |
+| The deposit-approval service delays or withdraws an approval, which blocks normal withdrawals                         | The public exit doesn't need its approval                                                                         |
+| The issuer freezes the vault's USDC, which would stop every exit                                                      | We can't prevent it. A low cap per vault, and users are told                                                      |
+| A small pool hides little                                                                                             | The wallet says so, and we don't promise a privacy level we haven't measured                                      |
 | BLS12-381 may weaken sooner than expected, and does not resist quantum computers                                      | Replaceable proof system, regular reassessment, hash-based proofs as the long-term direction                      |
 | Phone proving is not yet measured                                                                                     | Proving behind one interface, so a native prover can replace it                                                   |
 | Tree capacity is fixed by the circuits (4,194,304 state leaves; 262,144 approved deposits; 262,144 owners)            | Limits are published, and the contracts refuse inserts past them                                                  |
