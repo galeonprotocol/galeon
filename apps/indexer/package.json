@@ -19,7 +19,7 @@
     "@galeon/eslint-config": "workspace:*",
     "@galeon/stealth": "workspace:*",
     "hono": "^4.13.27",
-    "ponder": "^0.15.18",
+    "ponder": "^0.18.10",
     "viem": "^2.58.13"
   },
   "devDependencies": {
