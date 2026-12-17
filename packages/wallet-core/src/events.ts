@@ -42,6 +42,9 @@ export interface ReceiptEvent extends EventPosition {
 
 export interface DepositEvent extends EventPosition {
   readonly kind: 'deposit'
+  /** Account that submitted the deposit, as the vault records it. */
+  readonly depositor: bigint
+  /** Account whose tokens paid for the deposit. It can differ from the depositor. */
   readonly funder: bigint
   readonly token: bigint
   readonly value: bigint

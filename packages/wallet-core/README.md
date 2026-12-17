@@ -49,6 +49,7 @@ One envelope never stops a scan.
 
 - An envelope that does not decrypt for the wallet belongs to someone else and is skipped.
 - A note that opens its on-chain commitment for the wallet's owner is kept and counts in the balance. If its deposit, source or change history does not match public events, its provenance is unverified, with a reason. Change from an unverified note stays unverified.
+- Deposit events carry the `depositor`, the account that submitted the deposit, separate from the `funder`, the account whose tokens paid for it. A deposit is the wallet's own only if its depositor is the owner address or one of the `accounts` passed to `scan` or `restore`, such as the account the user deposits from. A phrase alone cannot reveal those other accounts, so without them such deposits count as received.
 - A note received from someone else starts a new history. Verified then means only that its origin deposit exists. If it claims a source it is unverified, with reason `source`.
 - Unverified notes, received notes and change from either can be spent but must never support a proof of source. `requireSourceProvable` enforces this.
 - Only failures caused by an envelope count as "not ours" or "set aside". Any other error, such as an unusable viewing key or missing Web Crypto, is thrown.

@@ -92,6 +92,8 @@ describe('history', () => {
   it('rejects a deposit with no value or another token', async () => {
     expect(await reason(edit('deposit', () => ({ value: 0n })))).toBe('deposit intent')
     expect(await reason(edit('deposit', () => ({ token: 1n })))).toBe('deposit intent')
+    expect(await reason(edit('deposit', () => ({ depositor: 1n << 160n })))).toBe('deposit intent')
+    expect(await reason(edit('deposit', () => ({ funder: -1n })))).toBe('deposit intent')
   })
 
   it('rejects a reused nullifier', async () => {

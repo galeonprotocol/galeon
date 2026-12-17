@@ -55,6 +55,7 @@ export {
   type FoundNote,
   type NoteRow,
   type Provenance,
+  type ScanOptions,
   type ScanResult,
   type SetAsideEnvelope,
   type WalletSummary,

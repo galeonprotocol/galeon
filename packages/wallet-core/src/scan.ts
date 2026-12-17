@@ -44,7 +44,10 @@ export interface FoundNote {
   readonly note: Note
   readonly at: EnvelopeAt
   readonly provenance: Provenance
-  /** True if this note, or a note its change chain starts from, came from someone else. */
+  /**
+   * True if this note, or the note its change chain starts from, came from someone else:
+   * a transfer from another owner, or a deposit none of the wallet's accounts submitted.
+   */
   readonly received: boolean
 }
 
@@ -89,12 +92,25 @@ function historyReason(log: readonly WalletEvent[], keys: WalletKeys, n: Note): 
   return ok ? null : 'receipt mismatch'
 }
 
-async function classify(
-  log: readonly WalletEvent[],
-  keys: WalletKeys,
-  e: OperationEvent,
-  slot: number
-): Promise<Outcome> {
+/** What a scan compares envelopes against. */
+interface ScanContext {
+  readonly log: readonly WalletEvent[]
+  readonly keys: WalletKeys
+  /** Accounts whose deposits count as the wallet's own. */
+  readonly own: ReadonlySet<bigint>
+}
+
+/**
+ * A note is received unless it is change, or a deposit one of the wallet's own accounts
+ * submitted. A received note starts a new history: it cannot claim a source.
+ */
+function isReceived(cx: ScanContext, e: OperationEvent, note: Note): boolean {
+  if (e.kind === 'deposit') return !cx.own.has(e.depositor)
+  return note.parent === 0n
+}
+
+async function classify(cx: ScanContext, e: OperationEvent, slot: number): Promise<Outcome> {
+  const { keys } = cx
   const role: Role = e.kind === 'deposit' ? 'deposit' : 'transfer'
   const cm = e.outputs[slot].cm
   const wire = e.envelopes[slot]
@@ -105,12 +121,11 @@ async function classify(
     const note = decodeNote(pt, keys.owner)
     if (commitment(note) !== cm) return { kind: 'set aside', reason: 'note opening' }
     if (note.token !== keys.config.token) return { kind: 'set aside', reason: 'token' }
-    // A note from someone else starts a new history: it cannot claim a source.
-    const received = role === 'transfer' && note.parent === 0n
+    const received = isReceived(cx, e, note)
     const claimsSource = received && !sameSource(note.source, NO_SOURCE)
     const reason =
       lineageReason(keys.config, note, role) ??
-      (claimsSource ? 'source' : historyReason(log, keys, note))
+      (claimsSource ? 'source' : historyReason(cx.log, keys, note))
     const provenance: Provenance = reason ? { verified: false, reason } : { verified: true }
     return { kind: 'note', note, provenance, received }
   } catch (err) {
@@ -121,8 +136,21 @@ async function classify(
   }
 }
 
+export interface ScanOptions {
+  /**
+   * Other accounts the caller controls, such as the account it deposits from. Deposits
+   * these accounts or the owner address submitted count as the wallet's own.
+   */
+  readonly accounts?: readonly bigint[]
+}
+
 /** Opens every envelope addressed to `keys`. Envelopes for other keys are skipped silently. */
-export async function scan(keys: WalletKeys, log: readonly WalletEvent[]): Promise<ScanResult> {
+export async function scan(
+  keys: WalletKeys,
+  log: readonly WalletEvent[],
+  options: ScanOptions = {}
+): Promise<ScanResult> {
+  const cx = { log, keys, own: new Set([keys.owner, ...(options.accounts ?? [])]) }
   const found: FoundNote[] = []
   const setAside: SetAsideEnvelope[] = []
   const byCommitment = new Map<bigint, FoundNote>()
@@ -131,7 +159,7 @@ export async function scan(keys: WalletKeys, log: readonly WalletEvent[]): Promi
   for (const e of operations(log)) {
     for (let slot = 0; slot < e.outputs.length; slot++) {
       const at = { height: e.height, tx: e.tx, index: e.index, slot }
-      const out = await classify(log, keys, e, slot)
+      const out = await classify(cx, e, slot)
       if (out.kind === 'set aside') setAside.push({ at, reason: out.reason })
       if (out.kind !== 'note') continue
       const f = { note: out.note, at, ...linked(out, e, byCommitment, nk) }

@@ -13,7 +13,7 @@ import {
   spends,
   summarize,
 } from '../src/index.js'
-import { CONFIG, PHRASE, type Scenario, UNIT, scenario } from './fixture.js'
+import { CONFIG, FUNDING, PHRASE, type Scenario, UNIT, scenario } from './fixture.js'
 import { rejection } from './helpers.js'
 
 let s: Scenario
@@ -36,6 +36,7 @@ const run = (secondary: readonly WalletEvent[], cp: Snapshot = checkpoint, prima
     from: 1,
     to: 10_000,
     checkpoint: cp,
+    accounts: FUNDING,
   })
 
 /** Copy of the log with event `i` replaced by `change(event)`. */
@@ -68,7 +69,11 @@ describe('restore', () => {
         .slice(0, 2)
         .map((e) => e.nullifier)
     )
-    const before = summarize(s.rotated, log, (await scan(s.rotated, log)).found)
+    const before = summarize(
+      s.rotated,
+      log,
+      (await scan(s.rotated, log, { accounts: FUNDING })).found
+    )
     expect(summary.noteDigest).toBe(before.noteDigest)
     expect(checkpoint.count).toBe(spends(log).length)
   })
@@ -131,7 +136,7 @@ describe('scan', () => {
 
   it('keeps a note whose deposit is missing, as unverified', async () => {
     const without = log.filter((_, i) => i !== indexOf('deposit'))
-    const { found, setAside } = await scan(s.rotated, without)
+    const { found, setAside } = await scan(s.rotated, without, { accounts: FUNDING })
     expect(setAside).toEqual([])
     const reasons = found.map((f) => (f.provenance.verified ? 'ok' : f.provenance.reason))
     expect(reasons).toEqual(['ok', 'origin', 'origin'])
@@ -140,7 +145,7 @@ describe('scan', () => {
   it('keeps a note whose source receipt is missing or does not match, as unverified', async () => {
     const i = indexOf('receipt')
     const reasons = async (events: WalletEvent[]) =>
-      (await scan(s.rotated, events)).found.map((f) =>
+      (await scan(s.rotated, events, { accounts: FUNDING })).found.map((f) =>
         f.provenance.verified ? 'ok' : f.provenance.reason
       )
     const without = log.filter((_, j) => j !== i)
@@ -151,8 +156,18 @@ describe('scan', () => {
     }
   })
 
-  it('marks change verified only when its input was', async () => {
+  it('treats deposits from accounts it was not told about as received', async () => {
     const { found } = await scan(s.rotated, log)
-    expect(found.every((f) => f.provenance.verified)).toBe(true)
+    expect(found.map((f) => f.received)).toEqual([true, true, true, true])
+    const reasons = found.map((f) => (f.provenance.verified ? 'ok' : f.provenance.reason))
+    expect(reasons).toEqual(['source', 'source', 'source', 'source'])
+    const [wallet] = await run(log)
+    expect(wallet.found.every((f) => !f.received && f.provenance.verified)).toBe(true)
+    expect(wallet.summary.balance).toBe(summarize(s.rotated, log, found).balance)
+  })
+
+  it('marks change verified only when its input was', async () => {
+    const { found } = await scan(s.rotated, log, { accounts: FUNDING })
+    expect(found.every((f) => f.provenance.verified && !f.received)).toBe(true)
   })
 })

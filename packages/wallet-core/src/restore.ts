@@ -55,6 +55,8 @@ export interface RestoreRequest {
   readonly to: number
   /** Trusted state at `to`. */
   readonly checkpoint: Snapshot
+  /** Accounts besides the owner addresses whose deposits count as the wallet's own. */
+  readonly accounts?: readonly bigint[]
 }
 
 export interface RestoredWallet {
@@ -77,7 +79,7 @@ export async function restore(req: RestoreRequest): Promise<RestoredWallet[]> {
   const wallets = await recover(req.phrase, c, log, req.language)
   return Promise.all(
     wallets.map(async (keys) => {
-      const { found, notes, setAside } = await scan(keys, log)
+      const { found, notes, setAside } = await scan(keys, log, { accounts: req.accounts })
       return { keys, notes, found, setAside, summary: summarize(keys, log, found) }
     })
   )
