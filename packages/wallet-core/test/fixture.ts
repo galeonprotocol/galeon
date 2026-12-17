@@ -124,7 +124,6 @@ export class Chain {
     const outputs = [{ cm, time: this.position().time, leaf: outputLeaves(this.log).length }]
     const e = this.emit<DepositEvent>({
       kind: 'deposit',
-      depositor: 1n,
       funder: 1n,
       token,
       value,
@@ -146,7 +145,7 @@ export async function deposit(
   value: bigint,
   counter: bigint,
   receipt?: ReceiptEvent,
-  depositor?: bigint
+  funder?: bigint
 ): Promise<Note> {
   const source: NoteSource = receipt ? { tx: receipt.tx, index: receipt.index } : NO_SOURCE
   const plan = planDeposit(w, value, counter, source)
@@ -165,8 +164,7 @@ export async function deposit(
   const signals = depositInputs(plan, context).publicSignals
   chain.emit<DepositEvent>({
     kind: 'deposit',
-    depositor: depositor ?? receipt?.to ?? w.owner,
-    funder: receipt?.to ?? w.owner,
+    funder: funder ?? receipt?.to ?? w.owner,
     token: c.token,
     value,
     context,
