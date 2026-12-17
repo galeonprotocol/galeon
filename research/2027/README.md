@@ -1,6 +1,6 @@
 # 2027 feasibility runs
 
-Scripts behind the [2027 architecture decision record](../../docs/decisions/0001-2027-architecture.md). They answer two questions: does the planned note format support partial withdrawals, restore and proof of source, and do the Privacy Pools v2 circuits work on BLS12-381?
+Scripts behind the [2027 architecture decision record](../../docs/decisions/0001-2027-architecture.md). They answer three questions: does the planned note format support partial withdrawals, restore and proof of source, do the Privacy Pools v2 circuits work on BLS12-381, and can a lost wallet be restored from its phrase and spend again?
 
 **This is trial code. It has not been audited, and it must never hold real funds.** It uses synthetic data and has no vault contract. The keys it creates are disposable.
 
@@ -9,7 +9,7 @@ Scripts behind the [2027 architecture decision record](../../docs/decisions/0001
 - macOS or Linux with `curl` and `tar`
 - Node.js 22.12 or later
 - [circom](https://docs.circom.io/) 2.2.3
-- [Anvil](https://getfoundry.sh/), only for the gas figures
+- [Anvil](https://getfoundry.sh/), only for the gas figures and the full wallet run
 
 Every download is checked against a pinned SHA-256. The folders are not part of the pnpm workspace, so use `npm` inside each one.
 
@@ -62,6 +62,26 @@ Times are the median of five proofs after a warm-up and leave out building the w
 - **The hash constants are not reviewed.** They come from an [open circomlib pull request](https://github.com/iden3/circomlib/pull/176), pinned to one commit. `poseidon-bls12381` computes the same hashes in the test data, but a match does not prove the parameters are sound.
 - **The Groth16 keys come from one machine,** so whoever ran the script could forge proofs.
 - **PLONK uses [Midnight's public setup](https://github.com/midnightntwrk/midnight-trusted-setup).** The script checks the download and one pairing. It doesn't replay the ceremony checks.
+
+## Full wallet run
+
+It needs the circuits and keys from `bls12-381`, the wallet core package and Anvil:
+
+```sh
+cd research/2027/bls12-381
+npm ci --ignore-scripts
+npm run build
+cd ../../..
+pnpm install --frozen-lockfile
+pnpm --filter @galeon/wallet-core build
+cd research/2027/wallet-run
+npm ci --ignore-scripts
+npm test
+```
+
+One phone, in its own process, makes two deposits and a partial withdrawal, and is then lost. A second process gets only the recovery phrase and two copies of the public events. It restores the notes and the balance, spends a note and makes a public exit. Each step uses a real Groth16 proof, accepted by the generated verifier on a local Anvil chain. The run also checks that altered proofs, a reused proof and a changed destination are refused.
+
+The vault is simulated: its accounting, roots and spent set are checked in JavaScript, and no USDC moves. The proof context is a stand-in until the contract interface is agreed. It runs on a computer, not on a phone.
 
 ## Sources and licences
 

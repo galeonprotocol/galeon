@@ -8,6 +8,6 @@
 
 ## Next
 
-- A prover for the BLS12-381 circuit builds behind the `Prover` interface, with a full restore and spend.
+- A prover in the package for the BLS12-381 circuit builds. `research/2027/wallet-run` has a working one.
 - An event source for the vault, once its interface is agreed.
 - Inputs for `transact_1x5`.

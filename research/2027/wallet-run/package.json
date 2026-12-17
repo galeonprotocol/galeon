@@ -1,0 +1,20 @@
+{
+  "name": "galeon-wallet-run",
+  "version": "1.0.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "dependencies": {
+    "@scure/bip39": "2.5.0",
+    "snarkjs": "0.8.0"
+  },
+  "overrides": {
+    "tmp": "0.2.7"
+  }
+}
