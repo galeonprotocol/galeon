@@ -1,0 +1,66 @@
+# @galeon/wallet-core
+
+Wallet logic for the 2027 Galeon vault: keys from a seed phrase, notes, encrypted note envelopes, scan and restore from public events, and witness inputs for the Privacy Pools v2 circuits on BLS12-381.
+
+> **Prototype.** The note and envelope format is not final and may change without a migration path. This code has had no security review. The Poseidon constants for BLS12-381 have not been reviewed. Do not use it with real funds.
+
+It is a TypeScript port of the note format script in `research/2027/note-format`, moved to the BLS12-381 scalar field. It has no contract ABI, no RPC client and no prover.
+
+## Use
+
+```ts
+import { deriveKeys, planDeposit, seal, restore, MemoryEventSource } from '@galeon/wallet-core'
+
+const config = { chain: 31337n, vault: 101n, token: 102n, version: 1n }
+const keys = await deriveKeys(phrase, config, { index: 0, rotation: 0 })
+const plan = planDeposit(keys, 1_000_000n, 0n)
+```
+
+Chain, vault, token and version are always passed in. Nothing is global.
+
+## Modules
+
+| Module               | Contents                                                                                                         |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `field`              | Field modulus, canonical checks (wire values are rejected, never reduced), Poseidon, note tag                    |
+| `config`             | Vault configuration, the chain and vault domain, deposit ids                                                     |
+| `phrase`, `keys`     | Spanish and English phrases, owner address, nullifying, revocation and viewing keys, note secrets, search limits |
+| `notes`              | Commitment, nullifier, deposit plans, change and payout outputs                                                  |
+| `envelope`           | HPKE envelopes: seal, open and every rejection                                                                   |
+| `events`             | Neutral event shapes, the `EventSource` interface and an in-memory source                                        |
+| `history`, `trees`   | Replay of finalized events, the keystore, association set and state trees, snapshots                             |
+| `scan`, `restore`    | Note discovery, balance and spent set, owner and rotation recovery, two-source restore                           |
+| `circuits`, `prover` | Inputs and expected public signals for `deposit`, `transact_1x1` and `ragequit`; the `Prover` interface          |
+
+## Derivation
+
+- Owner key: BIP-32 path `m/44'/60'/(1000 + version)'/0/index`.
+- Application key: HKDF-SHA256 of the BIP-39 seed with salt `GALEON/PPv2/` followed by the version as 8 bytes, and info `galeon-app-v1`.
+- Owner indexes 0 to 3, revocation rotations 0 to 15 and grant programs 0 to 15.
+- Secret keys stay in private fields. They are left out of JSON, structured clones and console output. The seed and phrase are not kept.
+
+## Restore
+
+`restore` reads the same height range from two event sources. It rejects a range that differs in length (`incomplete range`), a range that does not end at the trusted checkpoint (`snapshot mismatch`), sources that disagree on any envelope (`envelope mismatch`) and a history that does not replay. It then finds every owner index of the phrase and its latest rotation, and opens every envelope addressed to it.
+
+## Not included
+
+- Proving and verification. Callers supply a `Prover`; `proveRequest` checks the public signals it returns.
+- Fees, routes and settlement checks, which depend on the vault interface.
+- Proof of source and the evidence packages from the research script.
+- Account recovery, contracts and any UI.
+
+## Scripts
+
+```sh
+pnpm --filter @galeon/wallet-core build
+pnpm --filter @galeon/wallet-core typecheck
+pnpm --filter @galeon/wallet-core lint
+pnpm --filter @galeon/wallet-core test
+```
+
+The tests use a public test phrase, never for real funds: `ábaco` eleven times, then `abierto`.
+
+## License
+
+GPL-3.0-or-later.

@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { beforeAll, describe, expect, it } from 'vitest'
+import { type WalletEvent, snapshot, validateHistory } from '../src/index.js'
+import { CONFIG, scenario } from './fixture.js'
+import { rejection } from './helpers.js'
+
+let log: WalletEvent[]
+
+beforeAll(async () => {
+  log = (await scenario()).chain.log
+})
+
+function edit(kind: WalletEvent['kind'], change: (e: WalletEvent) => object, nth = 0) {
+  const copy = structuredClone(log)
+  const i = copy.map((e, j) => [e, j] as const).filter(([e]) => e.kind === kind)[nth][1]
+  copy[i] = { ...copy[i], ...change(copy[i]) } as WalletEvent
+  return copy
+}
+const reason = (copy: WalletEvent[]) => rejection(() => validateHistory(CONFIG, copy))
+const field = <K extends string>(e: WalletEvent, k: K) => (e as unknown as Record<K, unknown>)[k]
+
+describe('history', () => {
+  it('replays the simulated history', () => {
+    expect(() => validateHistory(CONFIG, log)).not.toThrow()
+    expect(snapshot(log).roots).toHaveLength(3)
+  })
+
+  it('rejects unfinalized, foreign or out-of-order events', async () => {
+    expect(await reason(edit('transact_1x1', () => ({ final: false })))).toBe('noncanonical event')
+    for (const k of ['chain', 'vault', 'version'] as const) {
+      const copy = edit('deposit', (e) => ({ [k]: e[k] + 1n }))
+      expect(await reason(copy)).toBe('noncanonical event')
+    }
+    expect(await reason(edit('receipt', () => ({ height: 0 })))).toBe('noncanonical event')
+    expect(await reason(edit('key', () => ({ tx: 'xyz' })))).toBe('noncanonical event')
+    const swapped = structuredClone(log)
+    ;[swapped[0], swapped[1]] = [swapped[1], swapped[0]]
+    expect(await reason(swapped)).toBe('noncanonical event')
+  })
+
+  it('rejects a duplicate transaction', async () => {
+    const copy = edit('receipt', () => ({ tx: log[0].tx, index: log[0].index }))
+    expect(await reason(copy)).toBe('duplicate transaction')
+  })
+
+  it('rejects a key record that replaces the nullifying or viewing key', async () => {
+    const rotation = log.filter((e) => e.kind === 'key').length - 1
+    expect(await reason(edit('key', () => ({ nkh: 1n }), rotation))).toBe('key replacement')
+    const pub = 'ab'.repeat(32)
+    expect(await reason(edit('key', () => ({ pub }), rotation))).toBe('key replacement')
+  })
+
+  it('rejects public signals that do not match the replayed trees', async () => {
+    const wrongRoot = edit('transact_1x1', (e) => {
+      const signals = [...(field(e, 'publicSignals') as string[])]
+      signals[3] = '1'
+      return { publicSignals: signals }
+    })
+    expect(await reason(wrongRoot)).toBe('public signals')
+    const context = edit('deposit', (e) => ({ context: (field(e, 'context') as bigint) + 1n }))
+    expect(await reason(context)).toBe('public signals')
+    const amount = edit('transact_1x1', (e) => ({
+      amountOut: (field(e, 'amountOut') as bigint) + 1n,
+    }))
+    expect(await reason(amount)).toBe('public signals')
+    const admit = edit('admit', () => ({ leaf: 1n }))
+    expect(await reason(admit)).toBe('public signals')
+  })
+
+  it('rejects a missing envelope or output', async () => {
+    const wires = edit('transact_1x5', (e) => ({
+      envelopes: (field(e, 'envelopes') as string[]).slice(1),
+    }))
+    expect(await reason(wires)).toBe('output count')
+    const outputs = edit('deposit', () => ({ outputs: [] }))
+    expect(await reason(outputs)).toBe('output count')
+  })
+
+  it('rejects a malformed envelope header', async () => {
+    const wrong = edit('transact_1x1', (e) => ({
+      envelopes: (field(e, 'envelopes') as string[]).map((w) => '02' + w.slice(2)),
+    }))
+    expect(await reason(wrong)).toBe('version')
+    expect(await reason(edit('deposit', () => ({ aspEnvelope: '01' })))).toBe('length')
+  })
+
+  it('rejects a deposit with no value or another token', async () => {
+    expect(await reason(edit('deposit', () => ({ value: 0n })))).toBe('deposit intent')
+    expect(await reason(edit('deposit', () => ({ token: 1n })))).toBe('deposit intent')
+  })
+
+  it('rejects a reused nullifier', async () => {
+    const first = log.find((e) => e.kind === 'transact_1x1') as WalletEvent
+    const copy = edit(
+      'transact_1x1',
+      (e) => ({
+        nullifier: field(first, 'nullifier'),
+        publicSignals: [
+          String(field(first, 'nullifier')),
+          ...(field(e, 'publicSignals') as string[]).slice(1),
+        ],
+      }),
+      1
+    )
+    expect(await reason(copy)).toBe('duplicate attribution')
+  })
+
+  it('rejects outputs out of order or with another time', async () => {
+    const order = edit('transact_1x1', (e) => ({
+      outputs: (field(e, 'outputs') as { leaf: number }[]).map((o) => ({ ...o, leaf: o.leaf + 1 })),
+    }))
+    expect(await reason(order)).toBe('leaf order')
+    const time = edit('deposit', (e) => ({
+      outputs: (field(e, 'outputs') as { time: bigint }[]).map((o) => ({
+        ...o,
+        time: o.time + 1n,
+      })),
+    }))
+    expect(await reason(time)).toBe('leaf order')
+  })
+
+  it('rejects an unknown event kind', async () => {
+    expect(await reason(edit('admit', () => ({ kind: 'mint' })))).toBe('event kind')
+  })
+})
