@@ -4,7 +4,7 @@
 
 Galeon protects both sides of a payment: who receives and where the money goes next, with compliance built in.
 
-> **Status (December 2026).** Research and prototype stage. The 2025 prototype contracts remain deployed on Mantle mainnet as an experiment; they are not maintained and nothing will be migrated from them. The hosted backend is paused. **Galeon's code has not been audited.** The 2027 design is a proposal, with Base as the proposed primary network: see the [draft decision record](docs/decisions/2027-architecture.md). Website: [galeon.finance](https://www.galeon.finance).
+> **Status (December 2026).** Research and prototype stage. The 2025 prototype contracts remain deployed on Mantle mainnet as an experiment; they are not maintained and nothing will be migrated from them. The hosted backend is paused. **Galeon's code has not been audited.** The 2027 design is decided but not built, with Base as its primary network: see the [decision record](docs/decisions/0001-2027-architecture.md). Website: [galeon.finance](https://www.galeon.finance).
 
 ## Overview
 
@@ -25,13 +25,13 @@ Galeon gives users financial privacy without sacrificing compliance — whether 
 - **Port System**: Create named payment endpoints ("Donations", "Invoices") with unique keys
 - **Shipwreck**: Generate compliance reports to prove specific transactions when needed
 - **On-Chain Receipts**: Anchor payment metadata for verifiable records
-- **EVM networks**: The prototype is on Mantle; the 2027 design proposes Base first and is meant to run on other EVM networks
+- **EVM networks**: The prototype is on Mantle; the 2027 design uses Base first and is meant to run on other EVM networks
 
 ## Architecture
 
 ![Galeon 2027 architecture: the wallet on the phone holds every key and builds proofs; open-source relayer, ASP service and indexer run off-chain; the vault, keystore, payout adapter and governance run on Base.](docs/architecture-2027.svg)
 
-This is the proposed 2027 design. Its new contracts are not written yet, and nothing in it is deployed or audited. The code in this repository is the 2025 prototype, which differs from it.
+This is the 2027 design. Its new contracts are not written yet, and nothing in it is deployed or audited. The code in this repository is the 2025 prototype, which differs from it.
 
 - **On the phone:** one recovery phrase derives every key. Notes, history and proofs never leave the device.
 - **Off-chain services:** the relayer, the association set provider (ASP) service and the indexer are open source and self-hostable, and rebuild their state from public chain data. None of them holds user keys or note data.

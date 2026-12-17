@@ -1,8 +1,9 @@
-# Decision record: Galeon 2027 architecture
+# 0001 — Galeon 2027 architecture
 
-- Status: **Draft, proposed.** The proof system and vault design (decisions 1, 2 and 8) are still in review.
-- Date: 4 Dec 2026, updated 16 Dec 2026. Target for the final version: 19 Dec 2026.
-- Tracking: [#25](https://github.com/galeonprotocol/galeon/issues/25) (this record), [#26](https://github.com/galeonprotocol/galeon/issues/26), [#27](https://github.com/galeonprotocol/galeon/issues/27) and [#28](https://github.com/galeonprotocol/galeon/issues/28) (feasibility runs)
+- Status: **Accepted.** The design is decided. Nothing in it is deployed or audited.
+- Date: 16 Dec 2026, first drafted on 4 Dec 2026
+- Issue and review: [#25](https://github.com/galeonprotocol/galeon/issues/25) and [#29](https://github.com/galeonprotocol/galeon/pull/29). Feasibility runs: [#26](https://github.com/galeonprotocol/galeon/issues/26), [#27](https://github.com/galeonprotocol/galeon/issues/27) and [#28](https://github.com/galeonprotocol/galeon/issues/28)
+- Supersedes: nothing
 
 ## Context
 
@@ -10,17 +11,31 @@ The 2025 prototype combined stealth receive addresses (EIP-5564 and EIP-6538) wi
 
 The next version has to keep repeated receipts and practical partial withdrawals, recover a wallet from its seed phrase alone, ship under an open licence, and run on testnet before any real funds.
 
+## Summary
+
+| Question          | Decision                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------ |
+| Upstream version  | Privacy Pools v2 circuit logic, with our own contracts                                     |
+| Multipayment path | One deposit per payment and one proof per note. Change stays in the pool. No merge circuit |
+| Primary network   | Base with native USDC. Arbitrum One is the fallback                                        |
+| Proof system      | BLS12-381, never BN254. Each vault version can use a different one                         |
+| Not decided yet   | Groth16 or PLONK, which waits for the phone run                                            |
+
 ## Decisions
 
 ### 1. Upstream version
 
-Galeon builds on the **circuit logic of Privacy Pools v2** by 0xbow, tag `v1.0.2` (commit `1ee57b03`), **moved from the BN254 curve to BLS12-381** (decision 8). The rules the circuits enforce stay the same. The hash constants, proving keys and verifiers change, so the published ceremony keys can't be used.
+| Option                                      | Assessment                                                                                                           |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Stay on Privacy Pools v1                    | Rejected. Value can't move between owners inside the pool, and a proof spends one note.                              |
+| Use Privacy Pools v2 as published           | Rejected. Its contracts are licensed BUSL-1.1, and its circuits and keys use BN254 (decision 8).                     |
+| **v2 circuit logic with our own contracts** | **Chosen.** The rules are already written and public. The cost is new contracts, with no audited base, and new keys. |
 
-v2 lets value move between owners inside the pool and lets one proof spend two notes.
+Galeon builds on the **circuit logic of Privacy Pools v2** by 0xbow, tag `v1.0.2` (commit `1ee57b03`), **moved from the BN254 curve to BLS12-381** (decision 8). The rules the circuits enforce stay the same. The hash constants, proving keys and verifiers change, so the published ceremony keys can't be used.
 
 ### 2. Contracts
 
-Galeon writes **its own pool contracts** from the circuits. The upstream v2 contracts are licensed BUSL-1.1, which does not fit an open-source release. The circuits are GPL-3.0-or-later and the SDK is MIT.
+Galeon writes **its own pool contracts** from the circuits. BUSL-1.1 does not fit an open-source release. The v2 circuits are GPL-3.0-or-later.
 
 - **One vault per version.** Each has its own proof system, key registry, user keys and cap. None can be upgraded, not even on testnet. A new proof system means a new vault, and users move when they choose.
 - **No role can add a verifier or move funds.**
@@ -30,29 +45,35 @@ Galeon writes **its own pool contracts** from the circuits. The upstream v2 cont
 
 ### 3. Multipayment path
 
-We compared four options: batching several proofs in one transaction, a multi-withdraw call, the prototype's merge-deposit circuit, and the v2 circuits.
+A person who is paid many times has to collect every payment and withdraw any part of the total.
 
-Chosen:
+| Option                                                        | Assessment                                                                                                                                   |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Batching: several withdrawal proofs in one transaction        | Not in the first version. It saves transactions, not proving time, and shows the number of notes and their amounts together.                 |
+| `multiWithdraw`: one custom circuit that spends several notes | Rejected. The prototype's version was never finished, and v2 already has circuits with several inputs.                                       |
+| `mergeDeposit`: each new payment joins the previous balance   | Rejected. It needs a custom circuit outside a public ceremony and forces payments into a strict sequence, where one failure blocks the next. |
+| **v2 circuits: one note per payment, and one proof per note** | **Chosen.** Payments stay independent and no custom circuit is needed. The cost is one proof for each note spent.                            |
 
-- Each payment is deposited on its own, in any order. A failed or abandoned run loses nothing.
+How it works:
+
+- Each payment is deposited on its own, in any order. If one fails, the others are not affected.
 - Withdrawals use a single-input proof per note. A two-input proof is used only where the device has shown it can run it. On a laptop with the original BN254 circuits, it took 13.0 s against 9.8 s (M1 Pro, one thread). This has to be measured again on BLS12-381.
 - Partial withdrawals keep the change inside the pool.
-- No merge circuit. It needed a custom circuit outside a public ceremony and forced payments into a strict sequence.
 
 ### 4. Network
 
 **Base, with native USDC, is the primary network.** Cashing out to pesos has not been tested yet. That test comes before any pilot. All components read the network from one chain profile, so a second network is configuration. Arbitrum One is the fallback.
 
-Reasons, from network data on 4 Dec 2026:
+Reasons, from data we read on 4 Dec 2026:
 
-- About $0.006 per proof transaction on Base, against about $0.018 on Arbitrum. Calculated for BN254 proofs, to be updated for BLS12-381.
-- Larger native USDC supply.
-- More peso off-ramp listings in Colombia.
+- A relayed withdrawal of 589,000 gas, the size measured on the prototype, costs about $0.006 on Base and $0.018 on Arbitrum. That counts execution only, at 0.00624 and 0.02 gwei and with ETH at $1,551. The BLS12-381 figure will come from the minimal vault ([#27](https://github.com/galeonprotocol/galeon/issues/27)).
+- Native USDC supply is 4.14 billion on Base and 2.11 billion on Arbitrum, read from the token contracts.
+- More peso off-ramps in Colombia are reported to accept USDC on Base. Most of that comes from secondary sources, which is why the cash-out has to be tested.
 
 Costs we accept:
 
-- Base had two sequencer halts in June 2026, so the wallet and relayer queue and retry during a halt and tell the user.
-- Base chain upgrades take effect with no delay.
+- Base stopped producing blocks twice in June 2026, for about 116 and 20 minutes according to press reports. We found no report of one on Arbitrum One. The wallet and relayer queue and retry during a halt and tell the user.
+- Base can be upgraded with no delay, [according to ETHBEAT](https://ethbeat.org/layer2s/projects/base). [Arbitrum](https://ethbeat.org/layer2s/projects/arbitrum) has a delay, except for upgrades by its Security Council.
 
 ### 5. Keys and recovery
 
@@ -70,12 +91,12 @@ The Mantle deployment stays as an experimental prototype. It is not maintained, 
 
 On 6 Dec 2026 the Ethereum Foundation [warned](https://blog.ethereum.org/2026/12/06/bn254-security-warning) that BN254 "should now be treated as insecure, including against classical, non-quantum attackers". The published v2 circuits and keys use it. No practical attack has been published. The risk is forged withdrawals, not exposed payments.
 
-| Option                                 | Assessment                                                                                                                                                                                                                |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Start on BN254 and replace it later    | Rejected. It builds on a curve with a known warning, and the integration work would be done twice.                                                                                                                        |
-| Wait for upstream                      | Not chosen. 0xbow [says](https://x.com/0xbowio/status/2129629596723151160) it is moving v2 to stronger cryptography. We found no curve, date or code as of 15 Dec 2026. We would still share the work if the plans match. |
-| **Move the circuits to BLS12-381 now** | **Chosen.** It needs adapted circuits and hash constants, new keys, and an independent review.                                                                                                                            |
-| Start with hash-based proofs           | Later. We found no private, reviewed option that runs on a phone and can be checked affordably on Base.                                                                                                                   |
+| Option                                 | Assessment                                                                                                                                                              |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start on BN254 and replace it later    | Rejected. It builds on a curve with a known warning, and the integration work would be done twice.                                                                      |
+| Wait for upstream                      | Not chosen. 0xbow [says](https://x.com/0xbowio/status/2129629596723151160) it is moving v2 to stronger cryptography. We found no curve, date or code as of 15 Dec 2026. |
+| **Move the circuits to BLS12-381 now** | **Chosen.** It needs adapted circuits and hash constants, new keys, and an independent review.                                                                          |
+| Start with hash-based proofs           | Later. We found no private, reviewed option that runs on a phone and can be checked affordably on Base.                                                                 |
 
 **From this decision on, BN254 is not used in the new system, not even for tests.** The note format check first ran on BN254 and has been repeated on BLS12-381. BLS12-381 is not a permanent answer either: it does not resist quantum computers, and reviewers of similar migrations [describe](https://blog.zksecurity.xyz/posts/migrating-from-bn254/) it as acceptable for the immediate term, and urge planning a larger migration. So the proof system has to be replaceable from the first version, and decision 2 is built around that.
 
@@ -120,12 +141,12 @@ The Groth16 keys were disposable, used only for these measurements, and are not 
 
 ### Not done yet
 
-| Run                     | What it will show                                                                                                          | Issue                                                     |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Phone proving           | Two Android phones (3 GB and 4 GB RAM), both proof systems, five proofs in a row; pass mark written before measuring       | [#28](https://github.com/galeonprotocol/galeon/issues/28) |
-| Minimal vault on a fork | Deposit, single-input withdrawal and public exit with the BLS12-381 circuits                                               | [#27](https://github.com/galeonprotocol/galeon/issues/27) |
-| Peso cash-out           | A small USDC transfer on Base to a Colombian exchange, paid out in pesos. Required before any pilot, not for this decision | [#25](https://github.com/galeonprotocol/galeon/issues/25) |
-| Migration drill         | Notes moved between two vaults with different proof systems, then one vault closed and exited without proofs               | To be opened                                              |
+| Run                     | What it will show                                                                                                                       | Issue                                                     |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Phone proving           | Target 9 Jan 2027. Two Android phones (3 GB and 4 GB RAM), both proof systems, five proofs in a row; pass mark written before measuring | [#28](https://github.com/galeonprotocol/galeon/issues/28) |
+| Minimal vault on a fork | Target 9 Jan 2027. Deposit, single-input withdrawal and public exit with the BLS12-381 circuits                                         | [#27](https://github.com/galeonprotocol/galeon/issues/27) |
+| Peso cash-out           | A small USDC transfer on Base to a Colombian exchange, paid out in pesos. Required before any pilot, not for this decision              | [#25](https://github.com/galeonprotocol/galeon/issues/25) |
+| Migration drill         | Notes moved between two vaults with different proof systems, then one vault closed and exited without proofs                            | To be opened                                              |
 
 ## Risks
 
@@ -148,3 +169,12 @@ The Groth16 keys were disposable, used only for these measurements, and are not 
 - Groth16 or PLONK (decision 8).
 - The length of the temporary pause and its cooldown.
 - Other limits and thresholds. These are set in the interface document.
+
+## When to revisit
+
+A change to any of these decisions gets a new record that supersedes this one. We reopen it if:
+
+- the phones can't run the single-input proof with either system;
+- the minimal vault shows that a BLS12-381 withdrawal costs much more than estimated;
+- the peso cash-out fails on Base and works on Arbitrum;
+- someone publishes a practical weakness in BLS12-381, or in the hash constants we use.

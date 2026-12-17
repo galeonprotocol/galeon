@@ -1,6 +1,6 @@
 # 2027 feasibility runs
 
-Scripts behind the [2027 architecture decision record](../../docs/decisions/2027-architecture.md). They answer two questions: does the planned note format support partial withdrawals, restore and proof of source, and do the Privacy Pools v2 circuits work on BLS12-381?
+Scripts behind the [2027 architecture decision record](../../docs/decisions/0001-2027-architecture.md). They answer two questions: does the planned note format support partial withdrawals, restore and proof of source, and do the Privacy Pools v2 circuits work on BLS12-381?
 
 **This is trial code. It has not been audited, and it must never hold real funds.** It uses synthetic data and has no vault contract. The keys it creates are disposable.
 
