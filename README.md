@@ -321,7 +321,7 @@ Open-source, privacy-preserving payment infrastructure. Users receive at stealth
 **Roadmap (planned):**
 
 1. New USDC vault contracts on a test network, around the unchanged Privacy Pools v2 circuits
-2. A wallet that runs on low-end devices, with one recovery phrase in Spanish and keys that stay on the device
+2. A wallet that runs on low-cost phones, with one recovery phrase in Spanish and keys that stay on the device
 3. Real deposit screening, replacing the prototype's automatic approval
 4. A standalone verifier, so a recipient can prove one payment to someone they choose
 5. An independent security and privacy review before any real funds
