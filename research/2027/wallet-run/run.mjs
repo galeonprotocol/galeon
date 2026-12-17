@@ -50,7 +50,11 @@ async function verify(verifiers, { circuit, proof }, expected) {
   assert(await verifiers[circuit].accepts(words), circuit)
   assert(!(await verifiers[circuit].accepts(words.with(-1, words.at(-1) + 1n))), 'altered signal')
   assert(!(await verifiers[circuit].accepts(words.with(1, words[1] ^ 1n))), 'altered proof')
-  rows.push({ proof: circuit, 'verifier gas': await verifiers[circuit].gas(words) })
+  rows.push({
+    proof: circuit,
+    'witness and proof ms': proof.ms,
+    'verifier gas': await verifiers[circuit].gas(words),
+  })
   return signals.map(BigInt)
 }
 async function deposit(verifiers, asp, op) {

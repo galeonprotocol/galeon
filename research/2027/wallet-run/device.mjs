@@ -1,20 +1,40 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // One phone. It runs in its own process, keeps nothing on disk and sends out only public data.
 // The single exception is the recovery phrase, which its owner writes down once.
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { generateMnemonic } from '@scure/bip39'
 import { wordlist } from '@scure/bip39/wordlists/spanish.js'
-import { groth16 } from 'snarkjs'
+import { groth16, wtns } from 'snarkjs'
 import * as core from '../../../packages/wallet-core/dist/index.js'
 import { work } from '../bls12-381/common.mjs'
 import { config, contextOf } from './shared.mjs'
 
+// snarkjs by default. Set RAPIDSNARK to a rapidsnark 0.1.0 prover to prove natively.
+const native = process.env.RAPIDSNARK
+async function proveNative(wasm, zkey, input) {
+  const dir = mkdtempSync(join(tmpdir(), 'galeon-')) // the witness is secret, so it is deleted
+  const file = (name) => join(dir, name)
+  try {
+    await wtns.calculate(input, wasm, file('w'))
+    execFileSync(native, [zkey, file('w'), file('proof'), file('public')])
+    const read = (name) => JSON.parse(readFileSync(file(name), 'utf8'))
+    return { proof: { ...read('proof'), curve: 'bls12381' }, publicSignals: read('public') }
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+}
 const prover = {
-  prove: (circuit, input) =>
-    groth16.fullProve(
-      input,
-      `${work}${circuit}_js/${circuit}.wasm`,
-      `${work}${circuit}.groth16.zkey`
-    ),
+  async prove(circuit, input) {
+    const files = [`${work}${circuit}_js/${circuit}.wasm`, `${work}${circuit}.groth16.zkey`]
+    const start = performance.now()
+    const result = native
+      ? await proveNative(...files, input)
+      : await groth16.fullProve(input, ...files)
+    return { ...result, ms: Math.round(performance.now() - start) }
+  },
 }
 let keys
 
@@ -61,7 +81,7 @@ const actions = {
       role: 'asp',
       pub: aspPub,
     })
-    const call = { depositor: keys.owner, funder: keys.owner, token: config.token, value }
+    const call = { funder: keys.owner, token: config.token, value }
     const context = contextOf({ ...call, envelopes, aspEnvelope })
     const proof = await core.proveRequest(prover, core.depositInputs(plan, context))
     return { circuit: 'deposit', call: { ...call, envelopes, aspEnvelope }, proof }

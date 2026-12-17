@@ -81,7 +81,7 @@ npm test
 
 One phone, in its own process, makes two deposits and a partial withdrawal, and is then lost. A second process gets only the recovery phrase and two copies of the public events. It restores the notes and the balance, spends a note and makes a public exit. Each step uses a real Groth16 proof, accepted by the generated verifier on a local Anvil chain. The run also checks that altered proofs, a reused proof and a changed destination are refused.
 
-The vault is simulated: its accounting, roots and spent set are checked in JavaScript, and no USDC moves. The proof context is a stand-in until the contract interface is agreed. It runs on a computer, not on a phone.
+The vault is simulated: its accounting, roots and spent set are checked in JavaScript, and no USDC moves. The proof context is a stand-in until the contract interface is agreed. It runs on a computer, not on a phone. Set `RAPIDSNARK` to a [rapidsnark](https://github.com/iden3/rapidsnark) 0.1.0 prover to prove natively.
 
 ## Sources and licences
 
