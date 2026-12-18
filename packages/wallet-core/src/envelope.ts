@@ -131,12 +131,29 @@ export async function decryptEnvelope(
   view: CryptoKeyPair,
   at: OpenTarget
 ): Promise<Uint8Array | null> {
+  return hpkeOpen(view, envelopeJob(config, wire, at))
+}
+
+/** What opening one envelope takes: its encapsulated key, ciphertext and bound data. */
+export interface OpenJob {
+  readonly enc: Uint8Array
+  readonly ct: Uint8Array
+  readonly aad: Uint8Array
+}
+
+/** Splits an envelope whose header was checked into the parts an opener needs. */
+export function envelopeJob(config: VaultConfig, wire: string, at: OpenTarget): OpenJob {
   const c = vaultConfig(config)
   const b = fromHex(wire)
-  const params = { recipientKey: view, info: INFO, enc: b.subarray(1, 33) }
   const data = aad(c, at.role, at.slot, at.commitment, b.subarray(0, HEADER))
+  return { enc: b.subarray(1, 33), ct: b.subarray(HEADER), aad: data }
+}
+
+/** Opens one envelope with the HPKE library. `null` if it is not for this key. */
+export async function hpkeOpen(view: CryptoKeyPair, job: OpenJob): Promise<Uint8Array | null> {
+  const params = { recipientKey: view, info: INFO, enc: job.enc }
   try {
-    return new Uint8Array(await suite.open(params, b.subarray(HEADER), data))
+    return new Uint8Array(await suite.open(params, job.ct, job.aad))
   } catch (err) {
     // Only a failure caused by this envelope means it is not ours. Anything else is thrown.
     const notOurs =
@@ -145,6 +162,9 @@ export async function decryptEnvelope(
     throw err
   }
 }
+
+/** HPKE `info` of every envelope. */
+export const ENVELOPE_INFO: Uint8Array = INFO
 
 /**
  * Encrypts a test message to the key and opens it. The library reports an unusable key the
@@ -175,11 +195,18 @@ export function decodeNote(plaintext: Uint8Array, owner: bigint): Note {
 
 /** Lineage fields of a note that opens its commitment: `null` if consistent, else a reason. */
 export function lineageReason(config: VaultConfig, n: Note, role: Role): string | null {
-  const c = vaultConfig(config)
+  return lineageReasonOf(vaultConfig(config), n, role, () => precommitment(n))
+}
+
+/** {@link lineageReason} for a checked config, reusing the note's precommitment. */
+export function lineageReasonOf(
+  c: VaultConfig,
+  n: Note,
+  role: Role,
+  pre: () => bigint
+): string | null {
   if (n.id !== depositId(c, H(n.origin, n.label))) return 'lineage'
-  if (role === 'deposit' && (precommitment(n) !== n.origin || n.parent !== 0n)) {
-    return 'deposit opening'
-  }
+  if (role === 'deposit' && (pre() !== n.origin || n.parent !== 0n)) return 'deposit opening'
   return null
 }
 

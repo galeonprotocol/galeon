@@ -2,17 +2,21 @@
 import { type VaultConfig, vaultConfig } from './config.js'
 import { check } from './errors.js'
 import { type EventSource, type KeyEvent, type WalletEvent } from './events.js'
-import { type Snapshot, reconcile } from './history.js'
+import type { VaultState } from './final-state.js'
+import { type Snapshot, type VerifyOptions, reconcile } from './history.js'
 import { BOUNDS, type WalletKeys, deriveKeys } from './keys.js'
 import type { Language } from './phrase.js'
 import type { Note } from './notes.js'
+import type { EnvelopeOpener } from './opener.js'
 import {
   type FoundNote,
   type SetAsideEnvelope,
   type WalletSummary,
+  defaultOpener,
   scan,
   summarize,
 } from './scan.js'
+import { remember } from './trees.js'
 
 /**
  * Finds every owner index of the phrase that registered a key, at its latest rotation.
@@ -57,6 +61,15 @@ export interface RestoreRequest {
   readonly checkpoint: Snapshot
   /** Accounts besides the owner addresses whose deposits count as the wallet's own. */
   readonly accounts?: readonly bigint[]
+  /**
+   * Final state of the vault at `to`: tree roots and sizes and both running hashes, read at
+   * one finalized block. Required unless `verify.mode` is `full`.
+   */
+  readonly finalState?: VaultState
+  /** How to check the history, and where to save progress. Final-state check by default. */
+  readonly verify?: VerifyOptions
+  /** Opens envelopes. Defaults to this thread, as in `scan`. */
+  readonly opener?: EnvelopeOpener
 }
 
 export interface RestoredWallet {
@@ -75,11 +88,15 @@ export async function restore(req: RestoreRequest): Promise<RestoredWallet[]> {
     req.primary.read(req.from, req.to),
     req.secondary.read(req.from, req.to),
   ])
-  reconcile(c, log, mirror, req.checkpoint)
+  const verify = { finalState: req.finalState, ...req.verify }
+  const checked = await reconcile(c, log, mirror, req.checkpoint, verify)
+  remember(log, checked.trees)
   const wallets = await recover(req.phrase, c, log, req.language)
+  const opener = req.opener ?? (await defaultOpener())
+  const options = { accounts: req.accounts, opener, disputed: checked.disputed }
   return Promise.all(
     wallets.map(async (keys) => {
-      const { found, notes, setAside } = await scan(keys, log, { accounts: req.accounts })
+      const { found, notes, setAside } = await scan(keys, log, options)
       return { keys, notes, found, setAside, summary: summarize(keys, log, found) }
     })
   )

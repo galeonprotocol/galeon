@@ -5,7 +5,7 @@ import { type WalletEvent, outputLeaves } from './events.js'
 import { H, field } from './field.js'
 import type { WalletKeys } from './keys.js'
 import { type DepositPlan, type Note, commitment, noteAddressHash, nullifier } from './notes.js'
-import { DEPTH, Trees, keyLeaf, merklePath, rootOf, stateLeaf } from './trees.js'
+import { DEPTH, type Trees, keyLeaf, merklePath, rootOf, stateLeaf, treesOf } from './trees.js'
 
 export type CircuitName = 'deposit' | 'transact_1x1' | 'ragequit'
 export type Signal = bigint | number
@@ -68,7 +68,7 @@ export function ragequitInputs(
   n: Note
 ): CircuitRequest {
   const cm = ownedInput(keys, n)
-  const trees = Trees.of(log)
+  const trees = treesOf(log)
   const auth = authority(keys, trees)
   const input = {
     ...auth,
@@ -97,7 +97,7 @@ export function transactInputs(
   check(amountOut >= 0n, 'value')
   const leaf = outputLeaves(log).filter((x) => x.cm === cm)
   check(leaf.length === 1, 'input leaf')
-  const trees = Trees.of(log)
+  const trees = treesOf(log)
   const s = merklePath(trees.state, stateLeaf(leaf[0]), DEPTH.state)
   const a = merklePath(trees.asp, H(n.label), DEPTH.asp)
   const auth = authority(keys, trees)
