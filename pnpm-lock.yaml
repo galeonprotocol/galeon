@@ -192,11 +192,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/stealth
       hono:
-        specifier: ^4.13.27
-        version: 4.13.27
+        specifier: ^5.0.2
+        version: 5.0.2
       ponder:
         specifier: ^0.15.18
-        version: 0.15.18(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(bufferutil@4.1.0)(hono@4.13.27)(knex@3.3.0(pg@8.23.1))(lightningcss@1.33.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(viem@2.58.13(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@3.25.76))(zod@3.25.76)
+        version: 0.15.18(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(bufferutil@4.1.0)(hono@5.0.2)(knex@3.3.0(pg@8.23.1))(lightningcss@1.33.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(viem@2.58.13(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@3.25.76))(zod@3.25.76)
       viem:
         specifier: ^2.58.13
         version: 2.58.13(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@3.25.76)
@@ -6395,9 +6395,9 @@ packages:
   hmac-drbg@1.0.1:
     resolution: {integrity: sha512-Tti3gMqLdZfhOQY1Mzf/AanLiqh1WTiJgEj26ZuYQ9fbkLomzGchCws4FyrSd4VkpBfiNhaE1On+lOz894jvXg==}
 
-  hono@4.13.27:
-    resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
-    engines: {node: '>=16.9.0'}
+  hono@5.0.2:
+    resolution: {integrity: sha512-vaAqPgcBs82Oe037YZbFX8gzufCZ6iUQWuRRbAdOI1Gw2CWXaJ0Ytdi0BAFyiKfMn6t7HimkOWtpldE9ne547w==}
+    engines: {node: '>=22.12.0'}
 
   hoopy@0.1.4:
     resolution: {integrity: sha512-HRcs+2mr52W0K+x8RzcLzuPPmVIKMSv97RGHy0Ea9y/mpcaK+xTrjICA04KAHi4GRzxliNqNJEFYWHghy3rSfQ==}
@@ -11300,9 +11300,9 @@ snapshots:
       '@repeaterjs/repeater': 3.1.0
       tslib: 2.9.1
 
-  '@hono/node-server@1.19.20(hono@4.13.27)':
+  '@hono/node-server@1.19.20(hono@5.0.2)':
     dependencies:
-      hono: 4.13.27
+      hono: 5.0.2
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -16957,7 +16957,7 @@ snapshots:
       minimalistic-assert: 1.0.1
       minimalistic-crypto-utils: 1.0.1
 
-  hono@4.13.27: {}
+  hono@5.0.2: {}
 
   hoopy@0.1.4: {}
 
@@ -18320,7 +18320,7 @@ snapshots:
 
   pngjs@5.0.0: {}
 
-  ponder@0.15.18(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(bufferutil@4.1.0)(hono@4.13.27)(knex@3.3.0(pg@8.23.1))(lightningcss@1.33.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(viem@2.58.13(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@3.25.76))(zod@3.25.76):
+  ponder@0.15.18(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(bufferutil@4.1.0)(hono@5.0.2)(knex@3.3.0(pg@8.23.1))(lightningcss@1.33.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(viem@2.58.13(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@3.25.76))(zod@3.25.76):
     dependencies:
       '@babel/code-frame': 7.29.17
       '@commander-js/extra-typings': 12.1.0(commander@12.1.0)
@@ -18328,7 +18328,7 @@ snapshots:
       '@escape.tech/graphql-armor-max-aliases': 2.6.3
       '@escape.tech/graphql-armor-max-depth': 2.4.3
       '@escape.tech/graphql-armor-max-tokens': 2.5.2
-      '@hono/node-server': 1.19.20(hono@4.13.27)
+      '@hono/node-server': 1.19.20(hono@5.0.2)
       '@ponder/utils': 0.2.17(typescript@5.9.3)(viem@2.58.13(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@3.25.76))
       abitype: 0.10.3(typescript@5.9.3)(zod@3.25.76)
       ansi-escapes: 7.3.0
@@ -18341,7 +18341,7 @@ snapshots:
       glob: 10.5.0
       graphql: 16.8.2
       graphql-yoga: 5.17.1(graphql@16.8.2)
-      hono: 4.13.27
+      hono: 5.0.2
       http-terminator: 3.2.0
       kysely: 0.26.3
       pg: 8.23.1
