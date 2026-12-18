@@ -105,7 +105,7 @@ Testnet only. The first alpha enables three operations: deposit, single-input wi
 
 ### 7. The Mantle prototype
 
-The Mantle deployment stays as an experimental prototype. It is not maintained, and nothing is migrated from it. The old merge-deposit circuit is excluded from any reviewed release.
+The Mantle deployment stays as an experimental prototype. It is not maintained, and nothing is migrated from it. The old merge-deposit circuit is excluded from any reviewed release. Its files in this repo, including `apps/web/public/circuits/mergeDeposit_final.zkey`, belong to the 2025 prototype only. The new system has no merge circuit and uses none of them.
 
 ### 8. Proof system
 
