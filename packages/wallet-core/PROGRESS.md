@@ -5,6 +5,7 @@
 - Keys, notes, envelopes, scan and two-source restore on BLS12-381.
 - Inputs and expected public signals for `deposit`, `transact_1x1` and `ragequit`.
 - Test values for owner indexes 0 and 1, rotations 0 and 1, versions 1 and 2.
+- Faster restore: trees built once and cached, indexed scan, WebAssembly X25519 and workers, resumable progress, the final-state check as the default, and all deposit fields compared across sources.
 
 ## Next
 

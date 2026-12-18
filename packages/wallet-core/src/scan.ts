@@ -1,26 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Finds a wallet's notes. One envelope never stops a scan: those it can't use are set aside.
-import { depositId } from './config.js'
 import {
+  type OpenJob,
   type Role,
   checkHeader,
   checkViewingKey,
   decodeNote,
-  decryptEnvelope,
-  lineageReason,
+  envelopeJob,
+  lineageReasonOf,
 } from './envelope.js'
 import { WalletError, check } from './errors.js'
-import {
-  type DepositEvent,
-  type OperationEvent,
-  type ReceiptEvent,
-  type WalletEvent,
-  operations,
-  spends,
-} from './events.js'
+import { type OperationEvent, type WalletEvent, operations, spends } from './events.js'
 import type { WalletKeys } from './keys.js'
-import { type Note, NO_SOURCE, commitment, nullifier, sameSource } from './notes.js'
+import { H } from './field.js'
+import { type Note, NO_SOURCE, nullifier, precommitment, sameSource } from './notes.js'
+import { type EnvelopeOpener, localOpener } from './opener.js'
+import { type HistoryIndex, eventKey, historyReason, indexHistory } from './history-index.js'
 import { type Canonical, digest } from './transcript.js'
+import { fastestX25519 } from './x25519.js'
 
 /** Where an envelope sits: its event and output slot. */
 export interface EnvelopeAt {
@@ -42,6 +39,8 @@ export type Provenance =
 
 export interface FoundNote {
   readonly note: Note
+  /** The note's commitment, which the scan checked against its output. */
+  readonly commitment: bigint
   readonly at: EnvelopeAt
   readonly provenance: Provenance
   /**
@@ -77,27 +76,13 @@ type Outcome =
 /** Reasons an envelope's contents can raise. Any other error is thrown, not set aside. */
 const ENVELOPE_REASONS = new Set(['length', 'version', 'noncanonical field'])
 
-/** Checks that a note's claimed deposit and source match public events. */
-function historyReason(log: readonly WalletEvent[], keys: WalletKeys, n: Note): string | null {
-  const c = keys.config
-  const deposits = log.filter((x): x is DepositEvent => x.kind === 'deposit')
-  const dep = deposits.filter((x) => x.outputs[0] && depositId(c, x.outputs[0].cm) === n.id)
-  if (dep.length !== 1) return 'origin'
-  if (sameSource(n.source, NO_SOURCE)) return null
-  const receipts = log.filter((x): x is ReceiptEvent => x.kind === 'receipt')
-  const source = receipts.filter((x) => sameSource(x, n.source))
-  if (source.length !== 1) return 'source'
-  const [r, d] = [source[0], dep[0]]
-  const ok = r.height < d.height && r.to === d.funder && r.token === n.token && r.amount === d.value
-  return ok ? null : 'receipt mismatch'
-}
-
 /** What a scan compares envelopes against. */
 interface ScanContext {
-  readonly log: readonly WalletEvent[]
+  readonly index: HistoryIndex
   readonly keys: WalletKeys
   /** Accounts whose deposits count as the wallet's own. */
   readonly own: ReadonlySet<bigint>
+  readonly disputed: ReadonlySet<string>
 }
 
 /**
@@ -109,25 +94,43 @@ function isReceived(cx: ScanContext, e: OperationEvent, note: Note): boolean {
   return note.parent === 0n
 }
 
-async function classify(cx: ScanContext, e: OperationEvent, slot: number): Promise<Outcome> {
+/** A deposit, or the receipt it names as its source, that the two sources disagree on. */
+const disputedDeposit = (cx: ScanContext, e: OperationEvent, note: Note): boolean =>
+  e.kind === 'deposit' &&
+  (cx.disputed.has(eventKey(e)) ||
+    (!sameSource(note.source, NO_SOURCE) && cx.disputed.has(eventKey(note.source))))
+
+const roleOf = (e: OperationEvent): Role => (e.kind === 'deposit' ? 'deposit' : 'transfer')
+
+/** Labels an envelope from its plaintext. `pt` is `null` when it was not for this key. */
+function classify(
+  cx: ScanContext,
+  e: OperationEvent,
+  slot: number,
+  pt: Uint8Array | null
+): Outcome {
   const { keys } = cx
-  const role: Role = e.kind === 'deposit' ? 'deposit' : 'transfer'
-  const cm = e.outputs[slot].cm
-  const wire = e.envelopes[slot]
+  const role = roleOf(e)
+  if (!pt) return { kind: 'foreign' }
+  const note = decodeNote(pt, keys.owner)
+  const pre = precommitment(note)
+  if (H(pre, note.label) !== e.outputs[slot].cm)
+    return { kind: 'set aside', reason: 'note opening' }
+  if (note.token !== keys.config.token) return { kind: 'set aside', reason: 'token' }
+  if (disputedDeposit(cx, e, note)) return { kind: 'set aside', reason: 'sources disagree' }
+  const received = isReceived(cx, e, note)
+  const claimsSource = received && !sameSource(note.source, NO_SOURCE)
+  const reason =
+    lineageReasonOf(keys.config, note, role, () => pre) ??
+    (claimsSource ? 'source' : historyReason(cx.index, note))
+  const provenance: Provenance = reason ? { verified: false, reason } : { verified: true }
+  return { kind: 'note', note, provenance, received }
+}
+
+/** Runs `fn`, turning the envelope-content reasons into a set-aside outcome. */
+function settle<T>(fn: () => T): T | { readonly kind: 'set aside'; readonly reason: string } {
   try {
-    checkHeader(wire)
-    const pt = await decryptEnvelope(keys.config, wire, keys.view, { role, slot, commitment: cm })
-    if (!pt) return { kind: 'foreign' }
-    const note = decodeNote(pt, keys.owner)
-    if (commitment(note) !== cm) return { kind: 'set aside', reason: 'note opening' }
-    if (note.token !== keys.config.token) return { kind: 'set aside', reason: 'token' }
-    const received = isReceived(cx, e, note)
-    const claimsSource = received && !sameSource(note.source, NO_SOURCE)
-    const reason =
-      lineageReason(keys.config, note, role) ??
-      (claimsSource ? 'source' : historyReason(cx.log, keys, note))
-    const provenance: Provenance = reason ? { verified: false, reason } : { verified: true }
-    return { kind: 'note', note, provenance, received }
+    return fn()
   } catch (err) {
     if (err instanceof WalletError && ENVELOPE_REASONS.has(err.reason)) {
       return { kind: 'set aside', reason: err.reason }
@@ -142,6 +145,42 @@ export interface ScanOptions {
    * these accounts or the owner address funded count as the wallet's own.
    */
   readonly accounts?: readonly bigint[]
+  /**
+   * Opens the envelopes. Defaults to this thread, with WebAssembly X25519 where it loads
+   * and pure JS otherwise. Pass a {@link workerOpener} to split the work across workers.
+   */
+  readonly opener?: EnvelopeOpener
+  /** Keys (`tx:index`) of events the sources disagree on, from `reconcile`. */
+  readonly disputed?: ReadonlySet<string>
+}
+
+export async function defaultOpener(): Promise<EnvelopeOpener> {
+  return localOpener(await fastestX25519())
+}
+
+interface Pending {
+  readonly e: OperationEvent
+  readonly slot: number
+  /** Index into the open jobs, or the reason the header was set aside. */
+  readonly job: number | { readonly kind: 'set aside'; readonly reason: string }
+}
+
+/** Checks every header and lists the envelopes to open, in event order. */
+function collect(keys: WalletKeys, log: readonly WalletEvent[]) {
+  const pending: Pending[] = []
+  const jobs: OpenJob[] = []
+  for (const e of operations(log)) {
+    for (let slot = 0; slot < e.outputs.length; slot++) {
+      const target = { role: roleOf(e), slot, commitment: e.outputs[slot].cm }
+      const job = settle(() => {
+        const wire = e.envelopes[slot]
+        checkHeader(wire)
+        return jobs.push(envelopeJob(keys.config, wire, target)) - 1
+      })
+      pending.push({ e, slot, job })
+    }
+  }
+  return { pending, jobs }
 }
 
 /** Opens every envelope addressed to `keys`. Envelopes for other keys are skipped silently. */
@@ -150,22 +189,27 @@ export async function scan(
   log: readonly WalletEvent[],
   options: ScanOptions = {}
 ): Promise<ScanResult> {
-  const cx = { log, keys, own: new Set([keys.owner, ...(options.accounts ?? [])]) }
+  const own = new Set([keys.owner, ...(options.accounts ?? [])])
+  const disputed = options.disputed ?? new Set<string>()
+  const cx: ScanContext = { index: indexHistory(keys, log), keys, own, disputed }
+  await checkViewingKey(keys.view)
+  const { pending, jobs } = collect(keys, log)
+  const opener = options.opener ?? (await defaultOpener())
+  const opened = await opener.openAll(keys.view, jobs)
+  check(opened.length === jobs.length, 'opener')
   const found: FoundNote[] = []
   const setAside: SetAsideEnvelope[] = []
   const byCommitment = new Map<bigint, FoundNote>()
   const nk = keys.nk
-  await checkViewingKey(keys.view)
-  for (const e of operations(log)) {
-    for (let slot = 0; slot < e.outputs.length; slot++) {
-      const at = { height: e.height, tx: e.tx, index: e.index, slot }
-      const out = await classify(cx, e, slot)
-      if (out.kind === 'set aside') setAside.push({ at, reason: out.reason })
-      if (out.kind !== 'note') continue
-      const f = { note: out.note, at, ...linked(out, e, byCommitment, nk) }
-      found.push(f)
-      byCommitment.set(e.outputs[slot].cm, f)
-    }
+  for (const { e, slot, job } of pending) {
+    const at = { height: e.height, tx: e.tx, index: e.index, slot }
+    const out = typeof job === 'number' ? settle(() => classify(cx, e, slot, opened[job])) : job
+    if (out.kind === 'set aside') setAside.push({ at, reason: out.reason })
+    if (out.kind !== 'note') continue
+    const cm = e.outputs[slot].cm
+    const f = { note: out.note, commitment: cm, at, ...linked(out, e, byCommitment, nk) }
+    found.push(f)
+    byCommitment.set(cm, f)
   }
   return { found, notes: found.map((f) => f.note), setAside }
 }
@@ -234,10 +278,9 @@ export function summarize(
 ): WalletSummary {
   const published = new Set(spends(log).map((e) => e.nullifier))
   const nk = keys.nk
-  const rows = found.map(({ note, provenance }) => {
-    const cm = commitment(note)
-    const nf = nullifier(nk, cm)
-    return { commitment: cm, nullifier: nf, spent: published.has(nf), note, provenance }
+  const rows = found.map(({ note, commitment, provenance }) => {
+    const nf = nullifier(nk, commitment)
+    return { commitment, nullifier: nf, spent: published.has(nf), note, provenance }
   })
   const balance = rows.reduce((sum, r) => (r.spent ? sum : sum + r.note.value), 0n)
   const spent = new Set(rows.filter((r) => r.spent).map((r) => r.nullifier))

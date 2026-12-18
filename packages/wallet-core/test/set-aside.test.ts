@@ -7,6 +7,7 @@ import {
   MODULUS,
   NO_SOURCE,
   MemoryEventSource,
+  Trees,
   WalletError,
   commitment,
   deriveKeys,
@@ -18,6 +19,7 @@ import {
   seal,
   snapshot,
   summarize,
+  vaultStateOf,
   viewingKem,
 } from '../src/index.js'
 import { concatBytes, fromHex, randomBytes, toHex, uint } from '../src/bytes.js'
@@ -207,6 +209,7 @@ describe('envelopes the wallet cannot use', () => {
       from: 1,
       to: 10_000,
       checkpoint: snapshot(log),
+      finalState: vaultStateOf(Trees.of(log), log),
     })
     expect(wallet.notes).toEqual([first, last])
     expect(wallet.summary.balance).toBe(2n * UNIT)

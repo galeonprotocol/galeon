@@ -26,9 +26,9 @@ Chain, vault, token and version are always passed in. Nothing is global.
 | `config`             | Vault configuration, the chain and vault domain, deposit ids                                                     |
 | `phrase`, `keys`     | Spanish and English phrases, owner address, nullifying, revocation and viewing keys, note secrets, search limits |
 | `notes`              | Commitment, nullifier, deposit plans, change and payout outputs                                                  |
-| `envelope`           | HPKE envelopes: seal, open and every rejection                                                                   |
+| `envelope`, `opener` | HPKE envelopes: seal, open and every rejection; batch opening in this thread or on workers                       |
 | `events`             | Neutral event shapes, the `EventSource` interface and an in-memory source                                        |
-| `history`, `trees`   | Replay of finalized events, the keystore, association set and state trees, snapshots                             |
+| `history`, `trees`   | Replay of finalized events, the keystore, association set and state trees, snapshots, saved restore progress     |
 | `scan`, `restore`    | Note discovery, balance and spent set, owner and rotation recovery, two-source restore                           |
 | `circuits`, `prover` | Inputs and expected public signals for `deposit`, `transact_1x1` and `ragequit`; the `Prover` interface          |
 
@@ -42,6 +42,16 @@ Chain, vault, token and version are always passed in. Nothing is global.
 ## Restore
 
 `restore` reads the same height range from two event sources. It rejects a range that differs in length (`incomplete range`), a range that does not end at the trusted checkpoint (`snapshot mismatch`), sources that disagree on any envelope (`envelope mismatch`) and a history that does not replay. It then finds every owner index of the phrase and its latest rotation, and scans for its notes. Envelope contents never make the history check fail.
+
+Options:
+
+- `finalState`: the vault's tree roots and sizes and the running hashes of nullifiers and commitments at `to`, read at one finalized block. By default (`verify.mode` `final-state`) the history check checks every field of each event except the roots in past proofs, then builds the trees once and compares them with these values. `verify.mode` `full` instead rechecks the roots in every past proof's public signals as it replays; it is kept for debugging and for the equivalence tests.
+- `verify.progress`: a `ProgressStore` that keeps the last verified index and digests every `verify.every` events (1000 by default). A restart resumes from it when the same prefix comes back in the same mode, and starts over otherwise. Keep it where the wallet keeps its other data. `MemoryProgressStore` is for tests.
+- `opener`: how envelopes are opened. The default opens them in this thread with libsodium's X25519 compiled to WebAssembly, or pure JS (`@noble/curves`) where WebAssembly does not load. `workerOpener` splits the work across workers; a browser worker is `@galeon/wallet-core/open-worker`.
+
+Deposits and receipts the two sources report differently are compared field by field. A deposit of the wallet that differs, or whose source receipt differs, is set aside with reason `sources disagree`.
+
+Trees are built once per log, leaves first and each level after, and reused by `transactInputs` and `ragequitInputs` until history is appended.
 
 ## Scan
 
@@ -62,7 +72,6 @@ One envelope never stops a scan.
 - Fees, routes and settlement checks, which depend on the vault interface.
 - Proof of source and the evidence packages from the research script.
 - Account recovery, contracts and any UI.
-- Indexed lookups for scanning. Each note searches every deposit and receipt, so scan time grows with the square of the number of deposits (about 0.7 s for 300 own deposits on a laptop).
 
 ## Scripts
 
@@ -72,6 +81,8 @@ pnpm --filter @galeon/wallet-core typecheck
 pnpm --filter @galeon/wallet-core lint
 pnpm --filter @galeon/wallet-core test
 ```
+
+`WALLET_LARGE=1` adds a restore test on 10,000 generated payments (minutes). `pnpm --filter @galeon/wallet-core bench:restore -- --old <path to the old src/index.ts> 1000 10000` prints restore times for the old path and each new one; it is not run in CI.
 
 The tests use a public test phrase, never for real funds: `ábaco` eleven times, then `abierto`.
 

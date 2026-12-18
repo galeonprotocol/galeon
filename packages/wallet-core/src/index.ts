@@ -43,13 +43,59 @@ export {
   open,
   checkHeader,
   decryptEnvelope,
+  type OpenJob,
   decodeNote,
   lineageReason,
+  envelopeJob,
 } from './envelope.js'
 export { kem as viewingKem } from './envelope-suite.js'
 export * from './events.js'
-export { type Snapshot, snapshot, reconcile, validateHistory } from './history.js'
-export { DEPTH, Trees, type MerklePath, stateLeaf, keyLeaf, merklePath, rootOf } from './trees.js'
+export {
+  type Snapshot,
+  type VerifyOptions,
+  type Verified,
+  type Reconciled,
+  snapshot,
+  reconcile,
+  validateHistory,
+  verifyHistory,
+} from './history.js'
+export {
+  type TreeState,
+  type RunningHash,
+  type VaultState,
+  runningHash,
+  vaultStateOf,
+  checkFinalState,
+} from './final-state.js'
+export {
+  type CheckMode,
+  type RestoreProgress,
+  type ProgressStore,
+  MemoryProgressStore,
+} from './progress.js'
+export {
+  DEPTH,
+  Trees,
+  type MerklePath,
+  stateLeaf,
+  keyLeaf,
+  merklePath,
+  rootOf,
+  treesOf,
+} from './trees.js'
+export { type X25519, nobleX25519, loadSodiumX25519, fastestX25519 } from './x25519.js'
+export { type EnvelopeOpener, localOpener, hpkeOpener } from './opener.js'
+export {
+  type BackendName,
+  type OpenRequest,
+  type OpenResponse,
+  type OpenWorker,
+  type WorkerPoolOptions,
+  type WorkerOpener,
+  answerOpen,
+  workerOpener,
+} from './open-worker.js'
 export {
   type EnvelopeAt,
   type FoundNote,
@@ -60,6 +106,7 @@ export {
   type SetAsideEnvelope,
   type WalletSummary,
   requireSourceProvable,
+  defaultOpener,
   scan,
   summarize,
 } from './scan.js'

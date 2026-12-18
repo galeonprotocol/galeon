@@ -5,6 +5,7 @@ import {
   type Snapshot,
   type WalletEvent,
   MemoryEventSource,
+  Trees,
   commitment,
   nullifier,
   restore,
@@ -12,6 +13,7 @@ import {
   snapshot,
   spends,
   summarize,
+  vaultStateOf,
 } from '../src/index.js'
 import { CONFIG, FUNDING, PHRASE, type Scenario, UNIT, scenario } from './fixture.js'
 import { rejection } from './helpers.js'
@@ -36,6 +38,7 @@ const run = (secondary: readonly WalletEvent[], cp: Snapshot = checkpoint, prima
     from: 1,
     to: 10_000,
     checkpoint: cp,
+    finalState: vaultStateOf(Trees.of(primary), primary),
     accounts: FUNDING,
   })
 
