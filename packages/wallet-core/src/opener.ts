@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Ways to open many envelopes for one viewing key. All give the same plaintexts.
+import { randomBytes, toHex } from './bytes.js'
 import { ENVELOPE_INFO, type OpenJob, hpkeOpen } from './envelope.js'
-import { kem } from './envelope-suite.js'
+import { kem, suite } from './envelope-suite.js'
+import { check } from './errors.js'
 import { openFirst, recipientKey } from './hpke-open.js'
 import { type X25519, nobleX25519 } from './x25519.js'
 
@@ -40,4 +42,33 @@ export const hpkeOpener: EnvelopeOpener = {
     for (const j of jobs) out.push(await hpkeOpen(view, j))
     return out
   },
+}
+
+/**
+ * Seals a test message to `view` with the HPKE library and opens it through `opener`, along
+ * with a copy whose bound data was changed. Throws `opener` unless the first gives the message
+ * back and the copy gives `null`, so a broken backend fails the scan instead of finding no
+ * notes. Errors the opener throws are passed on.
+ */
+export async function checkOpener(opener: EnvelopeOpener, view: CryptoKeyPair): Promise<void> {
+  const message = randomBytes(32)
+  const aad = randomBytes(32)
+  const sender = await suite.createSenderContext({
+    recipientPublicKey: view.publicKey,
+    info: ENVELOPE_INFO,
+  })
+  const ct = new Uint8Array(await sender.seal(message, aad))
+  const enc = new Uint8Array(sender.enc)
+  const changed = aad.map((x, i) => (i === 0 ? x ^ 1 : x))
+  const out: unknown = await opener.openAll(view, [
+    { enc, ct, aad },
+    { enc, ct, aad: changed },
+  ])
+  const ok =
+    Array.isArray(out) &&
+    out.length === 2 &&
+    out[0] instanceof Uint8Array &&
+    toHex(out[0]) === toHex(message) &&
+    out[1] === null
+  check(ok, 'opener')
 }

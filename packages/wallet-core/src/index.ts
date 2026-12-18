@@ -85,7 +85,7 @@ export {
   treesOf,
 } from './trees.js'
 export { type X25519, nobleX25519, loadSodiumX25519, fastestX25519 } from './x25519.js'
-export { type EnvelopeOpener, localOpener, hpkeOpener } from './opener.js'
+export { type EnvelopeOpener, checkOpener, localOpener, hpkeOpener } from './opener.js'
 export {
   type BackendName,
   type OpenRequest,
