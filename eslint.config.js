@@ -32,6 +32,7 @@ export default [
       'apps/api/**/*.{ts,js}',
       'apps/indexer/**/*.{ts,js}',
       'packages/stealth/**/*.{ts,js}',
+      'packages/wallet-core/**/*.{ts,js}',
       'packages/contracts/**/*.{ts,js}',
       'packages/eslint-config/**/*.js',
     ],

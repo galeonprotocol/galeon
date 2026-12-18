@@ -486,6 +486,58 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
+  packages/wallet-core:
+    dependencies:
+      '@hpke/chacha20poly1305':
+        specifier: 1.8.1
+        version: 1.8.1
+      '@hpke/core':
+        specifier: 1.10.1
+        version: 1.10.1
+      '@hpke/dhkem-x25519':
+        specifier: 1.8.1
+        version: 1.8.1
+      '@noble/curves':
+        specifier: 2.5.0
+        version: 2.5.0
+      '@noble/hashes':
+        specifier: 2.5.0
+        version: 2.5.0
+      '@scure/bip32':
+        specifier: 2.5.0
+        version: 2.5.0
+      '@scure/bip39':
+        specifier: 2.5.0
+        version: 2.5.0
+      '@zk-kit/lean-imt':
+        specifier: 2.2.5
+        version: 2.2.5(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+      poseidon-bls12381:
+        specifier: 1.0.2
+        version: 1.0.2
+    devDependencies:
+      '@galeon/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@vitest/coverage-v8':
+        specifier: 4.1.12
+        version: 4.1.12(vitest@4.1.12)
+      tsup:
+        specifier: 8.5.1
+        version: 8.5.1(@swc/core@1.11.24(@swc/helpers@0.5.24))(jiti@2.7.0)(postcss@8.5.35)(tsx@4.23.16)(typescript@5.9.3)(yaml@2.9.1)
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vite:
+        specifier: ^6.4.5
+        version: 6.4.6(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(@vitest/coverage-v8@4.1.12)(vite@6.4.6(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)(yaml@2.9.1))
+
 packages:
 
   '@adonisjs/ace@13.4.0':
@@ -1743,6 +1795,22 @@ packages:
     engines: {node: '>=18.14.1'}
     peerDependencies:
       hono: ^4
+
+  '@hpke/chacha20poly1305@1.8.1':
+    resolution: {integrity: sha512-EqIpqvybIQrdMMbVcrF9cr6q8PZWbKQ60428iZyESjGO8j9jJCsILNHaCyWWBwnJYAKT8nZko5sNIkIXmlHsuw==}
+    engines: {node: '>=16.0.0'}
+
+  '@hpke/common@1.13.0':
+    resolution: {integrity: sha512-PqaJR89RWJQmt/WOGuBLrcrtXtEMbWu91XIbxDjKDTDgKvqvhlxOzQ9BAf9a0Q+yqqbTtQ0pK6KUyVi2WMehbA==}
+    engines: {node: '>=16.0.0'}
+
+  '@hpke/core@1.10.1':
+    resolution: {integrity: sha512-VZOk0rHC4vPsbW/fIRz7Q2IviSl0+9dRhP9yi/PmkKVKjj4vZDs1ufkN47twBFLZmiw37YFtTqBrxKAI7dlOrg==}
+    engines: {node: '>=16.0.0'}
+
+  '@hpke/dhkem-x25519@1.8.1':
+    resolution: {integrity: sha512-bAshBoHmVKJY8MQdl09E8dRsfPUfWwniqCOCAOAN6IlUZzpZFI/QG6hAXqIQpu/XNDPSl0tXYBocq4423whXpg==}
+    engines: {node: '>=16.0.0'}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -3161,6 +3229,9 @@ packages:
   '@scure/base@1.2.6':
     resolution: {integrity: sha512-g/nm5FgUa//MCj1gV09zTJTaM6KBAHqLN907YVQqf7zC49+DcO4B1so4ZX07Ef10Twr6nuqYEH9GEggFXA4Fmg==}
 
+  '@scure/base@2.5.1':
+    resolution: {integrity: sha512-pi38Cjk4fPUzffos11L3gf7w5WQMcY1PUG96T7FNb7OOdUxpvJaKg/SCSU/O8xaDqoJdcfDj1w3bz75wYW6fqQ==}
+
   '@scure/bip32@1.1.5':
     resolution: {integrity: sha512-XyNh1rB0SkEqd3tXcXMi+Xe1fvg+kUIcoRIEujP1Jgv7DqW2r9lg3Ah0NkFaCs9sTkQAQA8kw7xiRXzENi9Rtw==}
 
@@ -3170,6 +3241,9 @@ packages:
   '@scure/bip32@1.7.0':
     resolution: {integrity: sha512-E4FFX/N3f4B80AKWp5dP6ow+flD1LQZo/w8UnLGYZO674jS6YnYeepycOOksv+vLPSpgN35wgKgy+ybfTb2SMw==}
 
+  '@scure/bip32@2.5.0':
+    resolution: {integrity: sha512-ZdQ3fO9XtSEu1iyJLMAmR3r0Io7UYqIXrOod+SJnlYqtTaWNXqcuVOFanSIGXQ5C6a8ZjkunHWu8be5X7eAElg==}
+
   '@scure/bip39@1.1.1':
     resolution: {integrity: sha512-t+wDck2rVkh65Hmv280fYdVdY25J9YeEUIgn2LG1WM6gxFkGzcksoDiUkWVpVp3Oex9xGC68JU2dSbUfwZ2jPg==}
 
@@ -3178,6 +3252,9 @@ packages:
 
   '@scure/bip39@1.6.0':
     resolution: {integrity: sha512-+lF0BbLiJNwVlev4eKelw1WWLaiKXw7sSl8T6FvBlWkdX+94aGJ4o8XjUdlyhTCjd8c+B3KT3JfS8P0bLRNU6A==}
+
+  '@scure/bip39@2.5.0':
+    resolution: {integrity: sha512-xkr8ksnPEvrofXL/xO/hPejbGKQgWY7+trEyCOdV7ZcY+mZFbTHCgZEcEaRg73gU8UXXl1NxAlNRKwalsksLnA==}
 
   '@sec-ant/readable-stream@0.4.1':
     resolution: {integrity: sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg==}
@@ -4516,6 +4593,9 @@ packages:
 
   '@zk-kit/lean-imt@2.2.4':
     resolution: {integrity: sha512-uoRl99DID9Z5EuhfecDuIGP0KLrGEndVH0+texwVQBmlXTvve+grkKT4w06C+VFzRmfYNVuRo9tXvqIzQ3dqPA==}
+
+  '@zk-kit/lean-imt@2.2.5':
+    resolution: {integrity: sha512-7pJIWiWp30wKz7OlbzV/+ATvHD+Emwy1aejU+9R4V+a1BkdY/yhGA/hFoVULxYyZ/RohiCfcJC/48cU2xI6Rtw==}
 
   '@zk-kit/poseidon-cipher@0.3.2':
     resolution: {integrity: sha512-Ezz1e0mj/GRDlHdU5m0uhj5iHY72zWJU0BP8DsCCvPubU7LPI2tVaPpxrAjT4JQqatbVRQHLIhixW7F7BPzaFg==}
@@ -7750,6 +7830,9 @@ packages:
     peerDependenciesMeta:
       typescript:
         optional: true
+
+  poseidon-bls12381@1.0.2:
+    resolution: {integrity: sha512-dcKfdVuFR2MsWJsMPoFKQkEgJja0/haM/BIEasCFvtcxqT+TYcYWddBg0w/FDDpX7Woq3VdxJrifNnU4Bj/UlA==}
 
   poseidon-lite@0.3.0:
     resolution: {integrity: sha512-ilJj4MIve4uBEG7SrtPqUUNkvpJ/pLVbndxa0WvebcQqeIhe+h72JR4g0EvwchUzm9sOQDlOjiDNmRAgxNZl4A==}
@@ -11304,6 +11387,20 @@ snapshots:
     dependencies:
       hono: 5.0.2
 
+  '@hpke/chacha20poly1305@1.8.1':
+    dependencies:
+      '@hpke/common': 1.13.0
+
+  '@hpke/common@1.13.0': {}
+
+  '@hpke/core@1.10.1':
+    dependencies:
+      '@hpke/common': 1.13.0
+
+  '@hpke/dhkem-x25519@1.8.1':
+    dependencies:
+      '@hpke/common': 1.13.0
+
   '@humanfs/core@0.19.2':
     dependencies:
       '@humanfs/types': 0.15.0
@@ -12959,6 +13056,8 @@ snapshots:
 
   '@scure/base@1.2.6': {}
 
+  '@scure/base@2.5.1': {}
+
   '@scure/bip32@1.1.5':
     dependencies:
       '@noble/hashes': 1.2.0
@@ -12973,9 +13072,15 @@ snapshots:
 
   '@scure/bip32@1.7.0':
     dependencies:
-      '@noble/curves': 1.9.1
-      '@noble/hashes': 1.8.0
+      '@noble/curves': 1.9.7
+      '@noble/hashes': 1.8.2
       '@scure/base': 1.2.6
+
+  '@scure/bip32@2.5.0':
+    dependencies:
+      '@noble/curves': 2.5.0
+      '@noble/hashes': 2.5.0
+      '@scure/base': 2.5.1
 
   '@scure/bip39@1.1.1':
     dependencies:
@@ -12989,8 +13094,12 @@ snapshots:
 
   '@scure/bip39@1.6.0':
     dependencies:
-      '@noble/hashes': 1.8.0
+      '@noble/hashes': 1.8.2
       '@scure/base': 1.2.6
+
+  '@scure/bip39@2.5.0':
+    dependencies:
+      '@noble/hashes': 2.5.0
 
   '@sec-ant/readable-stream@0.4.1': {}
 
@@ -14157,7 +14266,7 @@ snapshots:
 
   '@types/bn.js@5.2.0':
     dependencies:
-      '@types/node': 22.19.3
+      '@types/node': 22.20.8
 
   '@types/chai-as-promised@7.1.8':
     dependencies:
@@ -14174,7 +14283,7 @@ snapshots:
 
   '@types/conventional-commits-parser@5.0.2':
     dependencies:
-      '@types/node': 26.6.12
+      '@types/node': 22.20.8
 
   '@types/cookiejar@2.1.5': {}
 
@@ -14238,7 +14347,7 @@ snapshots:
 
   '@types/pbkdf2@3.1.2':
     dependencies:
-      '@types/node': 22.19.3
+      '@types/node': 22.20.8
 
   '@types/pdfkit@0.17.7':
     dependencies:
@@ -14265,7 +14374,7 @@ snapshots:
 
   '@types/secp256k1@4.0.7':
     dependencies:
-      '@types/node': 22.19.3
+      '@types/node': 22.20.8
 
   '@types/snarkjs@0.7.9': {}
 
@@ -14922,6 +15031,13 @@ snapshots:
       poseidon-solidity: 0.0.5
 
   '@zk-kit/lean-imt@2.2.4(bufferutil@4.1.0)(utf-8-validate@5.0.10)':
+    dependencies:
+      '@zk-kit/utils': 1.4.1(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
+
+  '@zk-kit/lean-imt@2.2.5(bufferutil@4.1.0)(utf-8-validate@5.0.10)':
     dependencies:
       '@zk-kit/utils': 1.4.1(bufferutil@4.1.0)(utf-8-validate@5.0.10)
     transitivePeerDependencies:
@@ -17951,7 +18067,7 @@ snapshots:
       '@adraffy/ens-normalize': 1.11.1
       '@noble/ciphers': 1.3.0
       '@noble/curves': 1.9.1
-      '@noble/hashes': 1.8.0
+      '@noble/hashes': 1.8.2
       '@noble/post-quantum': 0.4.1
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
@@ -17967,7 +18083,7 @@ snapshots:
       '@adraffy/ens-normalize': 1.11.1
       '@noble/ciphers': 1.3.0
       '@noble/curves': 1.9.1
-      '@noble/hashes': 1.8.0
+      '@noble/hashes': 1.8.2
       '@noble/post-quantum': 0.4.1
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
@@ -17983,7 +18099,7 @@ snapshots:
       '@adraffy/ens-normalize': 1.11.1
       '@noble/ciphers': 1.3.0
       '@noble/curves': 1.9.1
-      '@noble/hashes': 1.8.0
+      '@noble/hashes': 1.8.2
       '@noble/post-quantum': 0.4.1
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
@@ -17999,7 +18115,7 @@ snapshots:
       '@adraffy/ens-normalize': 1.11.1
       '@noble/ciphers': 1.3.0
       '@noble/curves': 1.9.1
-      '@noble/hashes': 1.8.0
+      '@noble/hashes': 1.8.2
       '@noble/post-quantum': 0.4.1
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
@@ -18030,7 +18146,7 @@ snapshots:
       '@adraffy/ens-normalize': 1.11.1
       '@noble/ciphers': 1.3.0
       '@noble/curves': 1.9.1
-      '@noble/hashes': 1.8.0
+      '@noble/hashes': 1.8.2
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.3.0(typescript@5.9.3)(zod@4.6.7)
@@ -18401,6 +18517,8 @@ snapshots:
       - terser
       - utf-8-validate
       - zod
+
+  poseidon-bls12381@1.0.2: {}
 
   poseidon-lite@0.3.0: {}
 

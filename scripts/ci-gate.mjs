@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 
-const required = ['lint', 'typecheck', 'test-stealth', 'proofs']
+const required = ['lint', 'typecheck', 'test-stealth', 'test-wallet-core', 'proofs']
 const legacy = ['legacy-build', 'legacy-api', 'legacy-indexer', 'legacy-contracts']
 
 export function checkGate(results, paths) {
