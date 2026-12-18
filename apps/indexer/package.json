@@ -18,8 +18,8 @@
   "dependencies": {
     "@galeon/eslint-config": "workspace:*",
     "@galeon/stealth": "workspace:*",
-    "hono": "^5.0.2",
-    "ponder": "^0.15.18",
+    "hono": "^5.0.3",
+    "ponder": "^0.18.10",
     "viem": "^2.58.13"
   },
   "devDependencies": {
