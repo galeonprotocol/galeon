@@ -64,7 +64,7 @@
     "@adonisjs/cors": "^2.2.1",
     "@adonisjs/lucid": "^21.8.2",
     "@adonisjs/redis": "^9.2.0",
-    "@adonisjs/transmit": "^0.5.2",
+    "@adonisjs/transmit": "^3.0.3",
     "@galeon/config": "workspace:*",
     "@galeon/stealth": "workspace:*",
     "@maximemrf/adonisjs-jwt": "^0.6.1",
