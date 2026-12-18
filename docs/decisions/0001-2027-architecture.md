@@ -1,6 +1,6 @@
 # 0001 — Galeon 2027 architecture
 
-- Status: **Accepted** on 18 Dec 2026 in [#29](https://github.com/galeonprotocol/galeon/pull/29). The design is decided. Nothing in it is deployed or audited.
+- Status: **Accepted** on 17 Dec 2026 (18 Dec UTC) in [#29](https://github.com/galeonprotocol/galeon/pull/29). The design is decided. Nothing in it is deployed or audited.
 - Date: 16 Dec 2026, first drafted on 4 Dec 2026. Updated on 18 Dec 2026 with the decisions of 17 Dec, the setup and review route, and the work items
 - Issue and review: [#25](https://github.com/galeonprotocol/galeon/issues/25) and [#29](https://github.com/galeonprotocol/galeon/pull/29). Feasibility runs: [#26](https://github.com/galeonprotocol/galeon/issues/26), [#27](https://github.com/galeonprotocol/galeon/issues/27) and [#28](https://github.com/galeonprotocol/galeon/issues/28)
 - Supersedes: nothing
@@ -34,7 +34,7 @@ The next version has to keep repeated receipts and practical partial withdrawals
 | Multipayment path | One deposit per payment and one proof per note. Change stays in the pool. No merge circuit |
 | Primary network   | Base with native USDC. Arbitrum One is the fallback                                        |
 | Proof system      | BLS12-381, never BN254. Each vault version can use a different one                         |
-| First vault       | Groth16. The final choice between Groth16 and PLONK waits for the phone run                |
+| First test vault  | Groth16. Groth16 or PLONK for later vaults waits for the phone run                         |
 
 ## Decisions
 
@@ -118,15 +118,15 @@ On 6 Dec 2026 the Ethereum Foundation [warned](https://blog.ethereum.org/2026/12
 | **Move the circuits to BLS12-381 now** | **Chosen.** It needs adapted circuits and hash constants, new keys, and an independent review.                                                                          |
 | Start with hash-based proofs           | Later. We found no private, reviewed option that runs on a phone and can be checked affordably on Base.                                                                 |
 
-**From this decision on, BN254 is not used in the new system, not even for tests.** The note format check first ran on BN254 and has been repeated on BLS12-381. BLS12-381 is not a permanent answer either. It does not resist quantum computers, and [a review of similar migrations](https://blog.zksecurity.xyz/posts/migrating-from-bn254/) also notes doubts about its long-term margin against classical attackers. That review calls it acceptable in the immediate term and urges planning a larger migration. So the proof system has to be replaceable from the first version, and decision 2 is built around that.
+**From this decision on, BN254 is not used in the new system, not even for tests.** The note format check first ran on BN254 and has been repeated on BLS12-381. BLS12-381 is not a permanent answer either. It does not resist quantum computers, and [a migration guide](https://blog.zksecurity.xyz/posts/migrating-from-bn254/) also notes doubts about its long-term margin against classical attackers. That guide calls it acceptable in the immediate term and urges planning a larger migration. So the proof system has to be replaceable from the first version, and decision 2 is built around that.
 
 The [BLS12-381 precompile](https://eips.ethereum.org/EIPS/eip-2537) answered on Base and Arbitrum, mainnet and testnet, on 15 Dec 2026.
 
 **Groth16 or PLONK.** Groth16 proves faster but needs a public key ceremony for our circuits. PLONK can reuse an existing public setup, once its terms of use are confirmed, but was about 20 times slower in JavaScript on a laptop. The phone run decides. The circuits, hashes and note format are shared by both.
 
-**Updated 17 Dec 2026: Groth16 for the first vault.** It is the faster prover, and the wallet already uses it. The final choice still waits for the phone run. Switching later changes the keys and verifiers, not the note format, because both systems share the circuits and hashes.
+**Updated 17 Dec 2026: Groth16 for the first test vault.** It is the faster prover, and the wallet already uses it. The choice for later vaults, including the Q2 candidate, still waits for the phone run. Switching later changes the keys and verifiers, not the note format, because both systems share the circuits and hashes.
 
-**Prover in the browser (17 Dec 2026).** The wallet proves with [arkworks](https://github.com/arkworks-rs/groth16) compiled to WebAssembly on four threads wherever the page can be isolated with the `Document-Isolation-Policy` header (Chrome 137 and later on desktop, 146 and later on Android). Everywhere else, including Safari, Firefox and in-app browsers, it uses snarkjs in workers. Both sit behind one interface. On a 3 GB Android emulator with slowed cores, a single-input withdrawal took 7.5 s with arkworks and 10.5 s with snarkjs (median of six), with peak memory of 186 MiB and 402 MiB. The isolation header kept wallet popups and embedded frames working, where the older COOP/COEP headers broke them. The phone run confirms or reverses this choice.
+**Prover in the browser (17 Dec 2026).** The wallet proves with [arkworks](https://github.com/arkworks-rs/groth16) compiled to WebAssembly on four threads wherever the page can be isolated with the `Document-Isolation-Policy` header (Chrome 137 and later on desktop, 146 and later on Android). Everywhere else, including Safari, Firefox and in-app browsers, it uses snarkjs in workers. Both sit behind one interface. On a 3 GB Android emulator with slowed cores, a single-input withdrawal took 7.5 s with arkworks and 10.5 s with snarkjs (median of six), with peak memory of 186 MiB and 402 MiB. These emulator runs are internal measurements whose scripts are not yet published; the phone run ([#28](https://github.com/galeonprotocol/galeon/issues/28)) will publish its own. The isolation header kept wallet popups and embedded frames working, where the older COOP/COEP headers broke them. The phone run confirms or reverses this choice.
 
 ### 9. Licence
 
@@ -136,15 +136,15 @@ New Galeon software is **GPL-3.0-or-later**, because the circuits and snarkjs ar
 
 - **Keys.** The test vaults use disposable Groth16 keys made for testing. None of them goes into a reviewed release. Before any release that holds real value, the keys come from a public multi-party setup, planned and costed once the phone run settles Groth16 or PLONK. With PLONK, an existing public setup can be reused once its terms are confirmed.
 - **Review route.** The adapted circuits, their hash constants and the new contracts get an independent security and privacy review before any real funds. We request reviewer quotes on a written scope in January and February 2027, and the review starts in Q2 2027.
-- **Circuit findings.** We have no review findings on the adapted circuits yet. Upstream reviews of the BN254 circuits don't cover the new constants.
+- **Circuit findings.** We have no review findings on the adapted circuits yet. Upstream audits were of BN254 builds at other commits, so none covers the BLS12-381 adaptation or its constants. The circuits use only circomlib templates that hold on any field (`Num2Bits` up to 160 bits, `LessEqThan` up to 128 bits, `IsZero`, multiplexers and Poseidon), and none of the templates that assume BN254's field size (`Num2Bits_strict`, `AliasCheck`, `CompConstant`, `Sign`). The review scope includes this check.
 
 ## Feasibility runs
 
 None of these runs used a vault contract, a public network, a phone or real funds. The verifier contracts ran on a local test chain. The scripts, commands and source pins are in [`research/2027`](../../research/2027/README.md).
 
-### Completed on 15 and 16 Dec 2026
+### Completed from 15 to 17 Dec 2026
 
-**Note format ([#26](https://github.com/galeonprotocol/galeon/issues/26)).** Node 22.20.0 and snarkjs 0.8.0 on a Mac, with synthetic data, the BLS12-381 circuits and Groth16 proofs. All 66 checks passed on 16 Dec 2026, in about 15 s:
+**Note format ([#26](https://github.com/galeonprotocol/galeon/issues/26)).** Node 22.20.0 and snarkjs 0.8.0 on a Mac, with synthetic data, the BLS12-381 circuits and Groth16 proofs. All 66 checks passed on 16 Dec 2026:
 
 - two separate deposits of equal value, then two partial withdrawals with change;
 - a wallet restored from the seed phrase in a fresh process, which then produced a valid proof to spend the remaining change;
@@ -168,6 +168,8 @@ This tests the wallet format against simulated transactions. The format is froze
 
 The Groth16 keys were disposable, used only for these measurements, and are not part of the design. PLONK used [Midnight's public setup](https://github.com/midnightntwrk/midnight-trusted-setup).
 
+**Full wallet run ([#62](https://github.com/galeonprotocol/galeon/pull/62)), 17 Dec 2026.** One wallet makes two deposits and a partial withdrawal, then is lost. A second process gets only the recovery phrase and the public events, restores the notes and balance, spends a note and makes a public exit. Every step uses a real Groth16 proof accepted by the generated verifier on a local Anvil chain, and altered, reused and redirected proofs are refused. The vault is simulated in JavaScript and no USDC moves. Commands are in [`research/2027`](../../research/2027/README.md#full-wallet-run).
+
 **Exit without proofs.** A JavaScript model, with no contract, paid each note to its owner once, whoever submits the request. It refused altered, repeated and already spent notes.
 
 ### Not done yet
@@ -183,32 +185,32 @@ The Groth16 keys were disposable, used only for these measurements, and are not 
 
 Estimates written on 18 Dec 2026 from the specification and the earlier plan. None is measured. Capacity from 18 Dec 2026 to late May 2027: about 23 weeks for two developers is 46 dev-weeks, minus about 4 for the holidays, minus about 30% for workshops, reporting and tester sessions, which leaves **about 29 dev-weeks** of build.
 
-| #   | Item                                                                                                                                  | Role      | Dev-weeks | When                |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------- | --------- | --------: | ------------------- |
-| 1   | First test vault on a fork: deposit, single-input withdrawal, public exit ([#27](https://github.com/galeonprotocol/galeon/issues/27)) | Contracts |       1.5 | Dec–Jan             |
-| 2   | Q2 vault: all shapes, key registry with rotation, pause, switch-off, exit without proofs, events, summary read, tests                 | Contracts |         5 | Jan–Mar             |
-| 3   | Verifiers and test keys for every shape                                                                                               | Both      |         1 | Jan                 |
-| 4   | Relayer and gas sponsor                                                                                                               | Contracts |         2 | Feb–Mar             |
-| 5   | Deposit-approval service and its public log                                                                                           | Contracts |         2 | Feb–Apr             |
-| 6   | Indexer and snapshots                                                                                                                 | Wallet    |       1.5 | Feb–Mar             |
-| 7   | Wallet core to production: restore, sync, key reads, artifact cache                                                                   | Wallet    |         3 | Dec–Feb             |
-| 8   | Prover: input checks, fallback, tests                                                                                                 | Wallet    |       1.5 | Jan                 |
-| 9   | Phone run and baseline ([#28](https://github.com/galeonprotocol/galeon/issues/28))                                                    | Wallet    |         1 | Dec–Jan             |
-| 10  | Web app alpha: onboarding, receive, withdraw, recovery card, warnings, install, Spanish and English                                   | Wallet    |         4 | Jan–Mar             |
-| 11  | Stealth receive alignment and test vectors                                                                                            | Wallet    |         1 | Jan                 |
-| 12  | Scripted payroll run with five outputs                                                                                                | Wallet    |         1 | Mar                 |
-| 13  | Completed-withdrawal proof: demonstrator, then verifier                                                                               | Wallet    |         2 | Feb–Mar             |
-| 14  | Release hygiene: legacy clean-up, release signing, CI, docs                                                                           | Contracts |       1.5 | Jan–Feb             |
-| 15  | Acceptance run, coverage, licence inventory, reviewer handoff                                                                         | Both      |         2 | Apr–May             |
-|     | **Core subtotal**                                                                                                                     |           |    **30** |                     |
-| 16  | NGO console                                                                                                                           | Both      |       1.5 | Mar–Apr             |
-| 17  | Extra officer roles                                                                                                                   | Contracts |         1 | Apr                 |
-| 18  | Receive-card SDK                                                                                                                      | Wallet    |       0.5 | Apr                 |
-| 19  | Two-input withdrawal in the wallet                                                                                                    | Wallet    |       0.5 | After the phone run |
-| 20  | Assisted recovery                                                                                                                     | Both      |       2.5 | Mar–May             |
-|     | **Total**                                                                                                                             |           |    **36** |                     |
+| #   | Item                                                                                                                                             | Role      | Dev-weeks | When                |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------- | --------: | ------------------- |
+| 1   | First test vault on a fork: deposit, single-input withdrawal, public exit ([#27](https://github.com/galeonprotocol/galeon/issues/27))            | Contracts |       1.5 | Dec–Jan             |
+| 2   | Q2 vault with the five operations in decision 6, key registry with rotation, pause, switch-off, exit without proofs, events, summary read, tests | Contracts |         5 | Jan–Mar             |
+| 3   | Verifiers and test keys for every shape                                                                                                          | Both      |         1 | Jan                 |
+| 4   | Relayer and gas sponsor                                                                                                                          | Contracts |         2 | Feb–Mar             |
+| 5   | Deposit-approval service and its public log                                                                                                      | Contracts |         2 | Feb–Apr             |
+| 6   | Indexer and snapshots                                                                                                                            | Wallet    |       1.5 | Feb–Mar             |
+| 7   | Wallet core to production: restore, sync, key reads, artifact cache                                                                              | Wallet    |         3 | Dec–Feb             |
+| 8   | Prover: input checks, fallback, tests                                                                                                            | Wallet    |       1.5 | Jan                 |
+| 9   | Phone run and baseline ([#28](https://github.com/galeonprotocol/galeon/issues/28))                                                               | Wallet    |         1 | Dec–Jan             |
+| 10  | Web app alpha: onboarding, receive, withdraw, recovery card, warnings, install, Spanish and English                                              | Wallet    |         4 | Jan–Mar             |
+| 11  | Stealth receive alignment and test vectors                                                                                                       | Wallet    |         1 | Jan                 |
+| 12  | Scripted payroll run with five outputs                                                                                                           | Wallet    |         1 | Mar                 |
+| 13  | Completed-withdrawal proof: demonstrator, then verifier                                                                                          | Wallet    |         2 | Feb–Mar             |
+| 14  | Release hygiene: legacy clean-up, release signing, CI, docs                                                                                      | Contracts |       1.5 | Jan–Feb             |
+| 15  | Acceptance run, coverage, licence inventory, reviewer handoff                                                                                    | Both      |         2 | Apr–May             |
+|     | **Core subtotal**                                                                                                                                |           |    **30** |                     |
+| 16  | NGO console                                                                                                                                      | Both      |       1.5 | Mar–Apr             |
+| 17  | Extra officer roles                                                                                                                              | Contracts |         1 | Apr                 |
+| 18  | Receive-card SDK                                                                                                                                 | Wallet    |       0.5 | Apr                 |
+| 19  | Two-input withdrawal in the wallet                                                                                                               | Wallet    |       0.5 | After the phone run |
+| 20  | Assisted recovery                                                                                                                                | Both      |       2.5 | Mar–May             |
+|     | **Total**                                                                                                                                        |           |    **36** |                     |
 
-The core is about 1 dev-week over capacity, and the full list about 7. If time runs short, items are cut in this order: 16, 17, 18, 19, then 20. Seed-only recovery is part of the core and is never cut.
+The core is about 1 dev-week over capacity, within the error of these estimates, and the full list about 7. If time runs short, items are cut in this order: 16, 17, 18, 19, then 20. Seed-only recovery is part of the core and is never cut. If the core still overruns after these cuts, we report the slip and its effect on dates rather than cut core items silently.
 
 ## Risks
 
@@ -233,7 +235,7 @@ The core is about 1 dev-week over capacity, and the full list about 7. If time r
 
 ## Not decided here
 
-- Groth16 or PLONK for later vaults (decision 8). The first vault uses Groth16.
+- Groth16 or PLONK for later vaults (decision 8). The first test vault uses Groth16.
 - The length of the temporary pause and its cooldown.
 - Other limits and thresholds. These are set in the interface document.
 
