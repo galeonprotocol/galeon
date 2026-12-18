@@ -5,9 +5,10 @@ body:
     id: milestone
     attributes:
       label: Milestone code
+      description: Leave blank if there is none.
       placeholder: M1A2
     validations:
-      required: true
+      required: false
   - type: textarea
     id: outcome
     attributes:
