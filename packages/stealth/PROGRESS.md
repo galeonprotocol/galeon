@@ -1,7 +1,7 @@
 # Stealth Library (packages/stealth) Progress
 
 > Shared EIP-5564 stealth address cryptography
-> Last updated: 2026-01-03
+> Last updated: 2026-12-18
 
 ## Setup
 
@@ -20,6 +20,14 @@
 - [x] types.ts - TypeScript types (StealthKeys, Announcement, etc.)
 - [x] utils.ts - Hex/bytes utilities (with validation)
 - [x] index.ts - Exports + createStealthClient
+
+## ERC-5564 alignment and seed keys (2026-12-18)
+
+- [x] erc5564.ts - scheme 1 functions hashing the 33-byte compressed shared point
+- [x] stealth-core.ts - shared primitives, parametrised by shared-secret encoding
+- [x] Legacy x-only functions renamed (`*Legacy*`); unprefixed names kept as deprecated aliases
+- [x] 200 reference vectors from @scopelift/stealth-address-sdk (`pnpm vectors:erc5564`), 200/200 pass
+- [x] seed-keys.ts - BIP-39 / BIP-32 keys on m/5564'/60'/{account}'/{0,1}'
 
 ## Security Hardening (Audit Fixes - Round 1)
 

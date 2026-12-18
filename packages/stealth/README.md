@@ -10,32 +10,92 @@ pnpm add @galeon/stealth
 
 ## Quick Start
 
+New code derives keys from a BIP-39 seed phrase and uses the ERC-5564 scheme 1
+functions, which match the
+[ScopeLift reference SDK](https://github.com/ScopeLift/stealth-address-sdk) on
+the 200 vectors in `test-vectors/erc5564-scheme1.json`.
+
+```typescript
+import {
+  deriveStealthKeysFromMnemonic,
+  generateErc5564StealthAddress,
+  scanErc5564Announcements,
+} from '@galeon/stealth'
+
+// 1. Recipient: derive stealth keys from the wallet's seed phrase
+const keys = deriveStealthKeysFromMnemonic(mnemonic)
+console.log(keys.stealthMetaAddress) // st:eth:0x...
+
+// 2. Payer: generate a one-time stealth address
+const { stealthAddress, ephemeralPublicKey, viewTag } =
+  generateErc5564StealthAddress(recipientMetaAddress)
+// Send funds to stealthAddress, announce ephemeralPublicKey with viewTag as metadata[0]
+
+// 3. Recipient: scan announcements
+const payments = scanErc5564Announcements(
+  announcements,
+  keys.spendingPrivateKey,
+  keys.viewingPrivateKey
+)
+```
+
+### Two shared-secret encodings
+
+ERC-5564 scheme 1 hashes the 33-byte compressed ECDH shared point. The Mantle
+prototype hashed only its 32-byte x coordinate, so its addresses do not match
+other ERC-5564 wallets. Both are kept, with explicit names:
+
+| Use                       | ERC-5564 (new code)                          | Legacy x-only (prototype)                   |
+| ------------------------- | -------------------------------------------- | ------------------------------------------- |
+| Generate an address       | `generateErc5564StealthAddress`              | `generateLegacyStealthAddress`              |
+| Generate with a given key | `generateErc5564StealthAddressDeterministic` | `generateLegacyStealthAddressDeterministic` |
+| View tag                  | `computeErc5564ViewTag`                      | `computeLegacyViewTag`                      |
+| Stealth private key       | `deriveErc5564StealthPrivateKey`             | `deriveLegacyStealthPrivateKey`             |
+| Scan announcements        | `scanErc5564Announcements`                   | `scanLegacyAnnouncements`                   |
+| Check one announcement    | `checkErc5564Announcement`                   | `checkLegacyAnnouncement`                   |
+
+The unprefixed names (`generateStealthAddress`, `computeViewTag`,
+`deriveStealthPrivateKey`, `scanAnnouncements`, `checkAnnouncement`, ...) are
+deprecated aliases of the legacy functions, kept so the prototype apps keep
+their behaviour. So are `createStealthClient`, `prepareStealthPayment` and the
+signature-based key derivation below.
+
+### Seed-based keys
+
+Spending and viewing keys are BIP-32 children of the BIP-39 seed:
+
+```
+spending: m/5564'/60'/{account}'/0'
+viewing:  m/5564'/60'/{account}'/1'
+```
+
+- `5564'` is the purpose, after ERC-5564. It keeps these keys apart from the
+  wallet's BIP-44 accounts (`m/44'/60'/...`) on the same seed.
+- `60'` is the SLIP-44 coin type for Ethereum, used for every EVM chain. The
+  meta-address prefix (`st:eth:` by default) does not change the keys.
+- `{account}` is an integer from 0 to 2^31 - 1, for separate identities.
+- Every level is hardened, so a leaked viewing key or public key reveals
+  nothing about the spending key or other accounts.
+
+```typescript
+import { deriveStealthKeysFromMnemonic, deriveStealthKeysFromSeed } from '@galeon/stealth'
+
+const keys = deriveStealthKeysFromMnemonic(mnemonic, passphrase, { account: 0 })
+const same = deriveStealthKeysFromSeed(bip39Seed, { account: 0 })
+```
+
+A wallet restored from the same phrase and passphrase derives the same keys.
+`stealthKeyPaths(account)` returns the two paths.
+
+### Legacy prototype client
+
 ```typescript
 import { createStealthClient } from '@galeon/stealth'
 
-// Create a client for Mantle Mainnet
+// Signature-based keys and the legacy x-only encoding
 const client = createStealthClient(5000)
-
-// 1. Recipient: Derive stealth keys from wallet signature
-const DERIVATION_MESSAGE = `Galeon Stealth Key Derivation
-
-Sign this message to derive your stealth keys.
-This does NOT authorize any transactions.`
-
-const signature = await wallet.signMessage(DERIVATION_MESSAGE)
-const keys = client.deriveKeys(signature)
-console.log(keys.stealthMetaAddress) // st:mnt:0x...
-
-// 2. Payer: Generate stealth address for payment
-const { stealthAddress, ephemeralPublicKey, viewTag } = client.generateAddress(recipientMetaAddress)
-// Send funds to stealthAddress, include ephemeralPublicKey in announcement
-
-// 3. Recipient: Scan for incoming payments
+const keys = client.deriveKeys(await wallet.signMessage(DERIVATION_MESSAGE))
 const payments = client.scan(announcements, keys.spendingPrivateKey, keys.viewingPrivateKey)
-for (const payment of payments) {
-  console.log(`Received ${payment.amount} at ${payment.stealthAddress}`)
-  // Use payment.stealthPrivateKey to claim funds
-}
 ```
 
 ## API Reference
@@ -68,9 +128,20 @@ const client = createStealthClient(5000, { chainPrefix: 'eth' }) // Use st:eth: 
 
 ### Key Derivation
 
+#### `deriveStealthKeysFromMnemonic(mnemonic, passphrase?, options?)`
+
+Derive stealth keys from a BIP-39 phrase (English wordlist) on the paths in
+[Seed-based keys](#seed-based-keys). `options` takes `account` (default 0) and
+`chainPrefix` (default `'eth'`). Throws on an invalid phrase.
+
+#### `deriveStealthKeysFromSeed(seed, options?)`
+
+The same from a 16 to 64-byte BIP-39 seed.
+
 #### `deriveStealthKeys(signature, chainPrefix?)`
 
-Derive stealth keys from a wallet signature using HKDF-SHA256.
+Legacy: derive stealth keys from a wallet signature using HKDF-SHA256. The
+Mantle prototype uses this; new wallets use the seed-based functions.
 
 ```typescript
 import { deriveStealthKeys } from '@galeon/stealth'
@@ -138,6 +209,10 @@ const metaAddress = formatStealthMetaAddress(spendingPubKey, viewingPubKey, 'mnt
 ---
 
 ### Address Generation
+
+The functions below use the legacy x-only encoding. Each has an ERC-5564
+counterpart with the same parameters, listed in
+[Two shared-secret encodings](#two-shared-secret-encodings).
 
 #### `generateStealthAddress(stealthMetaAddress)`
 
@@ -236,6 +311,10 @@ await contract.payNative(
 ---
 
 ### Scanning
+
+`scanAnnouncements` and `checkAnnouncement` use the legacy x-only encoding.
+New code uses `scanErc5564Announcements` and `checkErc5564Announcement`, which
+take the same parameters.
 
 #### `scanAnnouncements(announcements, spendingPrivateKey, viewingPrivateKey)`
 
@@ -397,7 +476,11 @@ interface ChainConfig {
 
 ### Key Derivation
 
-Keys are derived using HKDF-SHA256 with domain separation:
+New keys come from a BIP-39 seed through BIP-32 (see
+[Seed-based keys](#seed-based-keys)).
+
+The prototype's keys are derived from a wallet signature using HKDF-SHA256
+with domain separation:
 
 ```
 spending_key = HKDF(signature, salt, "galeon-stealth-spending-v1")
@@ -415,7 +498,8 @@ port_viewing  = HKDF(signature, port_salt, "galeon-port-derivation-v1-viewing")
 
 1. Generate random ephemeral key pair: `(r, R = r*G)`
 2. Compute shared secret: `S = r * V` (V = viewing public key)
-3. Hash shared secret: `h = keccak256(S.x)`
+3. Hash shared secret: `h = keccak256(S)` with `S` as the 33-byte compressed
+   point (ERC-5564). The legacy functions hash `S.x` (32 bytes) instead.
 4. Derive stealth public key: `P = K + h*G` (K = spending public key)
 5. Derive Ethereum address: `addr = keccak256(P)[12:]`
 6. View tag: `h[0]`
@@ -430,6 +514,7 @@ stealth_private_key = (spending_private_key + h) mod n
 
 - `@noble/curves` - secp256k1 elliptic curve operations
 - `@noble/hashes` - SHA256, Keccak256, HKDF
+- `@scure/bip39`, `@scure/bip32` - seed phrase and BIP-32 derivation
 
 ---
 
@@ -470,9 +555,14 @@ updateContractAddresses(1, {
 pnpm test
 ```
 
-30 tests (stealth library) covering:
+The suite covers key derivation, address generation, scanning and invalid
+inputs, with property-based tests (fast-check). `src/erc5564.test.ts` checks
+the ERC-5564 functions against 200 vectors from the ScopeLift reference SDK
+and pins the legacy outputs.
 
-- Key derivation (deterministic, domain separation)
-- Address generation (ECDH, point math)
-- Scanning (view tag filtering, payment parsing)
-- Edge cases (invalid inputs, curve points)
+To regenerate the vectors (deterministic inputs, so the file only changes if
+the SDK's output does):
+
+```bash
+pnpm vectors:erc5564
+```
