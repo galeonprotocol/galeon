@@ -93,8 +93,8 @@
   <text x="300" y="534" class="bx">Galeon vault</text>
   <text x="300" y="558" class="lbl">• Holds pooled USDC</text>
   <text x="300" y="578" class="lbl">• Commitment trees and spent set (hashes only)</text>
-  <text x="300" y="598" class="lbl">• Groth16 verifiers for the Privacy Pools v2</text>
-  <text x="314" y="616" class="lbl">circuits, used unchanged</text>
+  <text x="300" y="598" class="lbl">• Verifiers for the Privacy Pools v2 circuit</text>
+  <text x="314" y="616" class="lbl">logic on the BLS12-381 curve</text>
 
   <rect x="680" y="504" width="200" height="72" rx="10" class="card"/>
   <text x="696" y="532" class="bx">Payout adapter</text>
@@ -110,9 +110,9 @@
   <text x="296" y="716" class="sm">per user</text>
 
   <rect x="480" y="650" width="680" height="74" rx="10" class="card"/>
-  <text x="496" y="678" class="bx">Governance (testnet)</text>
-  <text x="496" y="700" class="sm">Upgrades wait 48 h in public behind a 3-of-4 Safe. A guardian can pause new deposits only;</text>
-  <text x="496" y="716" class="sm">withdrawals and the public exit stay open. The first vault with real funds has no upgrade authority.</text>
+  <text x="496" y="678" class="bx">Governance</text>
+  <text x="496" y="700" class="sm">No vault can be upgraded. A new proof system means a new vault. A guardian can pause it for a few days;</text>
+  <text x="496" y="716" class="sm">several signers can switch proofs off for good. Owners can then exit without a proof.</text>
 
   <!-- Flows -->
   <!-- 1 payer pays -->

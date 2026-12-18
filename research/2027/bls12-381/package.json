@@ -1,0 +1,28 @@
+{
+  "name": "galeon-bls12-381-trial",
+  "version": "1.0.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "prove": "node prove.mjs",
+    "gas": "node gas.mjs",
+    "exit": "node exit.mjs",
+    "test": "node build.mjs && node prove.mjs && node exit.mjs"
+  },
+  "dependencies": {
+    "@zk-kit/binary-merkle-root.circom": "2.0.0",
+    "circomlib": "2.0.5",
+    "ffjavascript": "0.4.0",
+    "poseidon-bls12381": "1.0.2",
+    "snarkjs": "0.8.0",
+    "solc": "0.8.30"
+  },
+  "overrides": {
+    "tmp": "0.2.7"
+  }
+}

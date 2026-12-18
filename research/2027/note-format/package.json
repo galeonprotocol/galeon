@@ -1,0 +1,28 @@
+{
+  "name": "galeon-note-format-check",
+  "version": "2.0.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "dependencies": {
+    "@hpke/chacha20poly1305": "1.8.1",
+    "@hpke/core": "1.10.1",
+    "@hpke/dhkem-x25519": "1.8.1",
+    "@noble/curves": "2.5.0",
+    "@noble/hashes": "2.5.0",
+    "@scure/bip32": "2.5.0",
+    "@scure/bip39": "2.5.0",
+    "@zk-kit/lean-imt": "2.2.5",
+    "poseidon-bls12381": "1.0.2",
+    "snarkjs": "0.8.0"
+  },
+  "overrides": {
+    "ws": "8.23.2"
+  }
+}
