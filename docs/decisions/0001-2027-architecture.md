@@ -1,9 +1,24 @@
 # 0001 — Galeon 2027 architecture
 
-- Status: **Accepted.** The design is decided. Nothing in it is deployed or audited.
-- Date: 16 Dec 2026, first drafted on 4 Dec 2026
+- Status: **Accepted** on 18 Dec 2026 in [#29](https://github.com/galeonprotocol/galeon/pull/29). The design is decided. Nothing in it is deployed or audited.
+- Date: 16 Dec 2026, first drafted on 4 Dec 2026. Updated on 18 Dec 2026 with the decisions of 17 Dec, the setup and review route, and the work items
 - Issue and review: [#25](https://github.com/galeonprotocol/galeon/issues/25) and [#29](https://github.com/galeonprotocol/galeon/pull/29). Feasibility runs: [#26](https://github.com/galeonprotocol/galeon/issues/26), [#27](https://github.com/galeonprotocol/galeon/issues/27) and [#28](https://github.com/galeonprotocol/galeon/issues/28)
 - Supersedes: nothing
+
+## Evidence index
+
+| What this record shows                                                   | Where                                                                  |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| Batching, `multiWithdraw`, `mergeDeposit` and upstream versions compared | Decisions 1 and 3                                                      |
+| Repeated receipts and partial withdrawals kept                           | Decision 3 and the note format run                                     |
+| Upstream source and commit                                               | Decision 1                                                             |
+| Primary network, with native USDC addresses                              | Decision 4                                                             |
+| Proof system, prover and key setup                                       | Decision 8, and Setup and independent review                           |
+| Feasibility runs that anyone can repeat                                  | Feasibility runs, and [`research/2027`](../../research/2027/README.md) |
+| Review route for the adapted circuits and new contracts                  | Setup and independent review                                           |
+| Plan against capacity, with the cut order                                | Work items                                                             |
+| Risk register                                                            | Risks                                                                  |
+| Licence                                                                  | Decision 9 and [`LICENSING.md`](../../LICENSING.md)                    |
 
 ## Context
 
@@ -19,7 +34,7 @@ The next version has to keep repeated receipts and practical partial withdrawals
 | Multipayment path | One deposit per payment and one proof per note. Change stays in the pool. No merge circuit |
 | Primary network   | Base with native USDC. Arbitrum One is the fallback                                        |
 | Proof system      | BLS12-381, never BN254. Each vault version can use a different one                         |
-| Not decided yet   | Groth16 or PLONK, which waits for the phone run                                            |
+| First vault       | Groth16. The final choice between Groth16 and PLONK waits for the phone run                |
 
 ## Decisions
 
@@ -65,6 +80,8 @@ How it works:
 
 **Base, with native USDC, is the primary network.** Cashing out to pesos has not been tested yet. That test comes before any pilot. All components read the network from one chain profile, so a second network is configuration. Arbitrum One is the fallback.
 
+Native USDC, as [Circle lists it](https://developers.circle.com/stablecoins/usdc-contract-addresses) on 18 Dec 2026: Base `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`, Base Sepolia (testnet) `0x036CbD53842c5426634e7929541eC2318f3dCF7e` and Arbitrum One `0xaf88d065e77c8cC2239327C5EDb3A432268e5831`.
+
 Reasons, from data we read on 4 Dec 2026:
 
 - A relayed withdrawal of 589,000 gas, the size measured on the prototype, costs about $0.006 on Base and $0.018 on Arbitrum. That counts execution only, at 0.00624 and 0.02 gwei and with ETH at $1,551. The BLS12-381 figure will come from the minimal vault ([#27](https://github.com/galeonprotocol/galeon/issues/27)).
@@ -83,6 +100,8 @@ One BIP-39 seed phrase is the only key root. No key is derived from a wallet sig
 ### 6. Phase 1 scope
 
 Testnet only. The first alpha enables three operations: deposit, single-input withdrawal and the public exit (ragequit). Each vault's operations are fixed when it is deployed, so adding a proof shape, such as the two-input one, means a new vault version.
+
+**Updated 17 Dec 2026.** To avoid a second registration for everyone, the candidate vault for Q2 also enables the two-input withdrawal and a five-output payment, used for payroll (four payees and the change). The wallet uses the two-input proof only once the phone run shows a device can run it, and makes two single-input proofs otherwise. The first test vault keeps the three operations above.
 
 ### 7. The Mantle prototype
 
@@ -103,11 +122,21 @@ On 6 Dec 2026 the Ethereum Foundation [warned](https://blog.ethereum.org/2026/12
 
 The [BLS12-381 precompile](https://eips.ethereum.org/EIPS/eip-2537) answered on Base and Arbitrum, mainnet and testnet, on 15 Dec 2026.
 
-**Still open: Groth16 or PLONK.** Groth16 proves faster but needs a public key ceremony for our circuits. PLONK can reuse an existing public setup, once its terms of use are confirmed, but was about 20 times slower in JavaScript on a laptop. The phone run decides. The circuits, hashes and note format are shared by both.
+**Groth16 or PLONK.** Groth16 proves faster but needs a public key ceremony for our circuits. PLONK can reuse an existing public setup, once its terms of use are confirmed, but was about 20 times slower in JavaScript on a laptop. The phone run decides. The circuits, hashes and note format are shared by both.
+
+**Updated 17 Dec 2026: Groth16 for the first vault.** It is the faster prover, and the wallet already uses it. The final choice still waits for the phone run. Switching later changes the keys and verifiers, not the note format, because both systems share the circuits and hashes.
+
+**Prover in the browser (17 Dec 2026).** The wallet proves with [arkworks](https://github.com/arkworks-rs/groth16) compiled to WebAssembly on four threads wherever the page can be isolated with the `Document-Isolation-Policy` header (Chrome 137 and later on desktop, 146 and later on Android). Everywhere else, including Safari, Firefox and in-app browsers, it uses snarkjs in workers. Both sit behind one interface. On a 3 GB Android emulator with slowed cores, a single-input withdrawal took 7.5 s with arkworks and 10.5 s with snarkjs (median of six), with peak memory of 186 MiB and 402 MiB. The isolation header kept wallet popups and embedded frames working, where the older COOP/COEP headers broke them. The phone run confirms or reverses this choice.
 
 ### 9. Licence
 
-New Galeon software is **GPL-3.0-or-later**, because the circuits and the prover we build on are GPL. Documentation and designs are CC BY 4.0. The 2025 prototype keeps the licences it was published with, and third-party code keeps its own. [`LICENSING.md`](../../LICENSING.md) lists each part.
+New Galeon software is **GPL-3.0-or-later**, because the circuits and snarkjs are GPL. Documentation and designs are CC BY 4.0. The 2025 prototype keeps the licences it was published with, and third-party code keeps its own. [`LICENSING.md`](../../LICENSING.md) lists each part.
+
+## Setup and independent review
+
+- **Keys.** The test vaults use disposable Groth16 keys made for testing. None of them goes into a reviewed release. Before any release that holds real value, the keys come from a public multi-party setup, planned and costed once the phone run settles Groth16 or PLONK. With PLONK, an existing public setup can be reused once its terms are confirmed.
+- **Review route.** The adapted circuits, their hash constants and the new contracts get an independent security and privacy review before any real funds. We request reviewer quotes on a written scope in January and February 2027, and the review starts in Q2 2027.
+- **Circuit findings.** We have no review findings on the adapted circuits yet. Upstream reviews of the BN254 circuits don't cover the new constants.
 
 ## Feasibility runs
 
@@ -150,6 +179,37 @@ The Groth16 keys were disposable, used only for these measurements, and are not 
 | Peso cash-out           | A small USDC transfer on Base to a Colombian exchange, paid out in pesos. Required before any pilot, not for this decision              | To be opened                                              |
 | Migration drill         | Notes moved between two vaults with different proof systems, then one vault closed and exited without proofs                            | To be opened                                              |
 
+## Work items
+
+Estimates written on 18 Dec 2026 from the specification and the earlier plan. None is measured. Capacity from 18 Dec 2026 to late May 2027: about 23 weeks for two developers is 46 dev-weeks, minus about 4 for the holidays, minus about 30% for workshops, reporting and tester sessions, which leaves **about 29 dev-weeks** of build.
+
+| #   | Item                                                                                                                                  | Role      | Dev-weeks | When                |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------- | --------- | --------: | ------------------- |
+| 1   | First test vault on a fork: deposit, single-input withdrawal, public exit ([#27](https://github.com/galeonprotocol/galeon/issues/27)) | Contracts |       1.5 | Dec–Jan             |
+| 2   | Q2 vault: all shapes, key registry with rotation, pause, switch-off, exit without proofs, events, summary read, tests                 | Contracts |         5 | Jan–Mar             |
+| 3   | Verifiers and test keys for every shape                                                                                               | Both      |         1 | Jan                 |
+| 4   | Relayer and gas sponsor                                                                                                               | Contracts |         2 | Feb–Mar             |
+| 5   | Deposit-approval service and its public log                                                                                           | Contracts |         2 | Feb–Apr             |
+| 6   | Indexer and snapshots                                                                                                                 | Wallet    |       1.5 | Feb–Mar             |
+| 7   | Wallet core to production: restore, sync, key reads, artifact cache                                                                   | Wallet    |         3 | Dec–Feb             |
+| 8   | Prover: input checks, fallback, tests                                                                                                 | Wallet    |       1.5 | Jan                 |
+| 9   | Phone run and baseline ([#28](https://github.com/galeonprotocol/galeon/issues/28))                                                    | Wallet    |         1 | Dec–Jan             |
+| 10  | Web app alpha: onboarding, receive, withdraw, recovery card, warnings, install, Spanish and English                                   | Wallet    |         4 | Jan–Mar             |
+| 11  | Stealth receive alignment and test vectors                                                                                            | Wallet    |         1 | Jan                 |
+| 12  | Scripted payroll run with five outputs                                                                                                | Wallet    |         1 | Mar                 |
+| 13  | Completed-withdrawal proof: demonstrator, then verifier                                                                               | Wallet    |         2 | Feb–Mar             |
+| 14  | Release hygiene: legacy clean-up, release signing, CI, docs                                                                           | Contracts |       1.5 | Jan–Feb             |
+| 15  | Acceptance run, coverage, licence inventory, reviewer handoff                                                                         | Both      |         2 | Apr–May             |
+|     | **Core subtotal**                                                                                                                     |           |    **30** |                     |
+| 16  | NGO console                                                                                                                           | Both      |       1.5 | Mar–Apr             |
+| 17  | Extra officer roles                                                                                                                   | Contracts |         1 | Apr                 |
+| 18  | Receive-card SDK                                                                                                                      | Wallet    |       0.5 | Apr                 |
+| 19  | Two-input withdrawal in the wallet                                                                                                    | Wallet    |       0.5 | After the phone run |
+| 20  | Assisted recovery                                                                                                                     | Both      |       2.5 | Mar–May             |
+|     | **Total**                                                                                                                             |           |    **36** |                     |
+
+The core is about 1 dev-week over capacity, and the full list about 7. If time runs short, items are cut in this order: 16, 17, 18, 19, then 20. Seed-only recovery is part of the core and is never cut.
+
 ## Risks
 
 | Risk                                                                                                                  | Response                                                                                                          |
@@ -165,14 +225,15 @@ The Groth16 keys were disposable, used only for these measurements, and are not 
 | The issuer freezes the vault's USDC, which would stop every exit                                                      | We can't prevent it. A low cap per vault, and users are told                                                      |
 | A small pool hides little                                                                                             | The wallet says so, and we don't promise a privacy level we haven't measured                                      |
 | BLS12-381 may weaken sooner than expected, and does not resist quantum computers                                      | Replaceable proof system, regular reassessment, hash-based proofs as the long-term direction                      |
-| Phone proving is not yet measured                                                                                     | Proving behind one interface, so a native prover can replace it                                                   |
+| Phone proving is not yet measured                                                                                     | Two provers behind one interface, chosen by browser support; a native prover can replace them                     |
 | Tree capacity is fixed by the circuits (4,194,304 state leaves; 262,144 approved deposits; 262,144 owners)            | Limits are published, and the contracts refuse inserts past them                                                  |
 | Whether peso off-ramps accept USDC that comes from a pool contract is unknown                                         | Tested before any pilot with real users                                                                           |
+| The plan exceeds capacity                                                                                             | Cut order in Work items; seed-only recovery is never cut                                                          |
 | Network halts                                                                                                         | Queue and retry in the wallet and relayer; the chain profile keeps a second network ready                         |
 
 ## Not decided here
 
-- Groth16 or PLONK (decision 8).
+- Groth16 or PLONK for later vaults (decision 8). The first vault uses Groth16.
 - The length of the temporary pause and its cooldown.
 - Other limits and thresholds. These are set in the interface document.
 
