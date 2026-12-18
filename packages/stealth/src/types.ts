@@ -16,6 +16,14 @@ export type StealthChainPrefix = 'eth' | 'mnt'
  */
 export type StealthMetaAddress = `st:${StealthChainPrefix}:0x${string}`
 
+/**
+ * Which bytes of the ECDH shared point are hashed into the shared secret.
+ *
+ * - `compressed`: the 33-byte compressed point (ERC-5564 scheme 1).
+ * - `legacy-x-only`: the 32-byte x coordinate (Mantle prototype).
+ */
+export type SharedSecretEncoding = 'compressed' | 'legacy-x-only'
+
 /** Stealth key pair containing spending and viewing keys */
 export interface StealthKeys {
   spendingPrivateKey: Uint8Array

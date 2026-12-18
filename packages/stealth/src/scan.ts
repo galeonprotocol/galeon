@@ -6,8 +6,8 @@
  */
 
 import { bytesToHex, hexToBytes, validateBytes } from './utils'
-import type { Announcement, ScannedPayment } from './types'
-import { computeViewTag, deriveStealthPrivateKey } from './address'
+import type { Announcement, ScannedPayment, SharedSecretEncoding } from './types'
+import { stealthKeyFor, viewTagFor } from './stealth-core'
 
 /** Minimum metadata length (view tag only) */
 const MIN_METADATA_LENGTH = 1
@@ -44,131 +44,35 @@ function isValidAnnouncement(announcement: Announcement): boolean {
 }
 
 /**
- * Scan announcements to find payments belonging to a viewing key.
- *
- * This function:
- * 1. Validates announcement format (skips malformed)
- * 2. Quick-filters using view tags (skips ~99.6% of announcements)
- * 3. For matching view tags, derives the stealth address
- * 4. Compares derived address with announcement address
- * 5. If match, extracts the stealth private key and payment details
- *
- * @param announcements - List of on-chain announcements to scan
- * @param spendingPrivateKey - Port's spending private key (32 bytes)
- * @param viewingPrivateKey - Port's viewing private key (32 bytes)
- * @returns List of payments belonging to this Port
- * @throws Error if private keys have invalid length
- *
- * @example
- * ```ts
- * const announcements = await fetchAnnouncements(fromBlock, toBlock)
- * const payments = scanAnnouncements(
- *   announcements,
- *   port.spendingPrivateKey,
- *   port.viewingPrivateKey
- * )
- * console.log(`Found ${payments.length} payments`)
- * ```
+ * Match one announcement against a recipient's keys under an encoding.
+ * Returns null for announcements that are malformed, carry an invalid curve
+ * point, or belong to someone else, so adversarial input cannot stop a scan.
  */
-export function scanAnnouncements(
-  announcements: Announcement[],
-  spendingPrivateKey: Uint8Array,
-  viewingPrivateKey: Uint8Array
-): ScannedPayment[] {
-  // Validate key lengths
-  validateBytes(spendingPrivateKey, 32, 'Spending private key')
-  validateBytes(viewingPrivateKey, 32, 'Viewing private key')
-
-  const payments: ScannedPayment[] = []
-
-  for (const announcement of announcements) {
-    // Skip malformed announcements
-    if (!isValidAnnouncement(announcement)) {
-      continue
-    }
-
-    // Wrap crypto operations in try/catch to handle invalid curve points
-    // A malformed ephemeralPubKey could crash secp256k1 operations
-    try {
-      // Quick filter: check view tag first (skips ~99.6% of announcements)
-      const announcementViewTag = announcement.metadata[0]
-      const expectedViewTag = computeViewTag(announcement.ephemeralPubKey, viewingPrivateKey)
-
-      if (announcementViewTag !== expectedViewTag) {
-        continue // Not for us, skip
-      }
-
-      // View tag matches - try to derive the stealth address
-      const { stealthAddress, stealthPrivateKey } = deriveStealthPrivateKey(
-        announcement.ephemeralPubKey,
-        spendingPrivateKey,
-        viewingPrivateKey
-      )
-
-      // Compare addresses (case-insensitive)
-      if (stealthAddress.toLowerCase() !== announcement.stealthAddress.toLowerCase()) {
-        // View tag collision (1/256 chance) - not actually for us
-        continue
-      }
-
-      // This payment is for us! Parse metadata and build payment record
-      const payment = parsePaymentFromAnnouncement(announcement, stealthAddress, stealthPrivateKey)
-
-      if (payment !== null) {
-        payments.push(payment)
-      }
-    } catch {
-      // Invalid curve point or other crypto error - skip this announcement
-      // This prevents adversarial announcements from crashing the scan
-      continue
-    }
-  }
-
-  return payments
-}
-
-/**
- * Check if a single announcement belongs to a viewing key.
- *
- * Use this for real-time checking of individual announcements.
- *
- * @param announcement - Single announcement to check
- * @param spendingPrivateKey - Port's spending private key (32 bytes)
- * @param viewingPrivateKey - Port's viewing private key (32 bytes)
- * @returns Payment details if it belongs to us, null otherwise
- * @throws Error if private keys have invalid length
- */
-export function checkAnnouncement(
+function matchAnnouncement(
   announcement: Announcement,
   spendingPrivateKey: Uint8Array,
-  viewingPrivateKey: Uint8Array
+  viewingPrivateKey: Uint8Array,
+  encoding: SharedSecretEncoding
 ): ScannedPayment | null {
-  // Validate key lengths
-  validateBytes(spendingPrivateKey, 32, 'Spending private key')
-  validateBytes(viewingPrivateKey, 32, 'Viewing private key')
-
-  // Validate announcement format
   if (!isValidAnnouncement(announcement)) {
     return null
   }
 
-  // Wrap crypto operations in try/catch to handle invalid curve points
   try {
-    // Quick filter with view tag
-    const announcementViewTag = announcement.metadata[0]
-    const expectedViewTag = computeViewTag(announcement.ephemeralPubKey, viewingPrivateKey)
-
-    if (announcementViewTag !== expectedViewTag) {
+    // Quick filter: the view tag skips ~255/256 of announcements
+    const expectedViewTag = viewTagFor(announcement.ephemeralPubKey, viewingPrivateKey, encoding)
+    if (announcement.metadata[0] !== expectedViewTag) {
       return null
     }
 
-    // Try to derive stealth address
-    const { stealthAddress, stealthPrivateKey } = deriveStealthPrivateKey(
+    const { stealthAddress, stealthPrivateKey } = stealthKeyFor(
       announcement.ephemeralPubKey,
       spendingPrivateKey,
-      viewingPrivateKey
+      viewingPrivateKey,
+      encoding
     )
 
+    // View tag collision (1/256 chance): not ours
     if (stealthAddress.toLowerCase() !== announcement.stealthAddress.toLowerCase()) {
       return null
     }
@@ -179,6 +83,100 @@ export function checkAnnouncement(
     return null
   }
 }
+
+function scanWith(
+  announcements: Announcement[],
+  spendingPrivateKey: Uint8Array,
+  viewingPrivateKey: Uint8Array,
+  encoding: SharedSecretEncoding
+): ScannedPayment[] {
+  validateBytes(spendingPrivateKey, 32, 'Spending private key')
+  validateBytes(viewingPrivateKey, 32, 'Viewing private key')
+
+  const payments: ScannedPayment[] = []
+  for (const announcement of announcements) {
+    const payment = matchAnnouncement(announcement, spendingPrivateKey, viewingPrivateKey, encoding)
+    if (payment !== null) payments.push(payment)
+  }
+  return payments
+}
+
+function checkWith(
+  announcement: Announcement,
+  spendingPrivateKey: Uint8Array,
+  viewingPrivateKey: Uint8Array,
+  encoding: SharedSecretEncoding
+): ScannedPayment | null {
+  validateBytes(spendingPrivateKey, 32, 'Spending private key')
+  validateBytes(viewingPrivateKey, 32, 'Viewing private key')
+  return matchAnnouncement(announcement, spendingPrivateKey, viewingPrivateKey, encoding)
+}
+
+/**
+ * Scan announcements for payments to these keys (ERC-5564 encoding).
+ *
+ * Skips malformed announcements, filters by view tag, then derives the
+ * stealth address and keeps the announcements whose address matches.
+ *
+ * @param announcements - On-chain announcements to scan
+ * @param spendingPrivateKey - Recipient's spending private key (32 bytes)
+ * @param viewingPrivateKey - Recipient's viewing private key (32 bytes)
+ * @returns Payments belonging to these keys
+ * @throws Error if private keys have invalid length
+ */
+export function scanErc5564Announcements(
+  announcements: Announcement[],
+  spendingPrivateKey: Uint8Array,
+  viewingPrivateKey: Uint8Array
+): ScannedPayment[] {
+  return scanWith(announcements, spendingPrivateKey, viewingPrivateKey, 'compressed')
+}
+
+/**
+ * Check one announcement against these keys (ERC-5564 encoding).
+ *
+ * @returns Payment details if it belongs to these keys, null otherwise
+ * @throws Error if private keys have invalid length
+ */
+export function checkErc5564Announcement(
+  announcement: Announcement,
+  spendingPrivateKey: Uint8Array,
+  viewingPrivateKey: Uint8Array
+): ScannedPayment | null {
+  return checkWith(announcement, spendingPrivateKey, viewingPrivateKey, 'compressed')
+}
+
+/**
+ * Scan announcements made by the Mantle prototype (legacy x-only encoding).
+ *
+ * @see scanErc5564Announcements for parameters
+ */
+export function scanLegacyAnnouncements(
+  announcements: Announcement[],
+  spendingPrivateKey: Uint8Array,
+  viewingPrivateKey: Uint8Array
+): ScannedPayment[] {
+  return scanWith(announcements, spendingPrivateKey, viewingPrivateKey, 'legacy-x-only')
+}
+
+/**
+ * Check one announcement made by the Mantle prototype (legacy x-only encoding).
+ *
+ * @see checkErc5564Announcement for parameters
+ */
+export function checkLegacyAnnouncement(
+  announcement: Announcement,
+  spendingPrivateKey: Uint8Array,
+  viewingPrivateKey: Uint8Array
+): ScannedPayment | null {
+  return checkWith(announcement, spendingPrivateKey, viewingPrivateKey, 'legacy-x-only')
+}
+
+/** @deprecated Legacy x-only encoding. Use `scanErc5564Announcements`. */
+export const scanAnnouncements = scanLegacyAnnouncements
+
+/** @deprecated Legacy x-only encoding. Use `checkErc5564Announcement`. */
+export const checkAnnouncement = checkLegacyAnnouncement
 
 /**
  * Parse payment details from an announcement and derived keys.

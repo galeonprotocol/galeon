@@ -454,7 +454,16 @@ importers:
       '@noble/hashes':
         specifier: ^2.5.0
         version: 2.5.0
+      '@scure/bip32':
+        specifier: ^2.5.0
+        version: 2.5.0
+      '@scure/bip39':
+        specifier: ^2.5.0
+        version: 2.5.0
     devDependencies:
+      '@scopelift/stealth-address-sdk':
+        specifier: 1.0.0-beta.5
+        version: 1.0.0-beta.5(graphql@16.15.0)(typescript@5.9.3)
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
@@ -467,6 +476,9 @@ importers:
       tsup:
         specifier: ^8.5.1
         version: 8.5.1(@swc/core@1.11.24(@swc/helpers@0.5.24))(jiti@2.7.0)(postcss@8.5.35)(tsx@4.23.16)(typescript@5.9.3)(yaml@2.9.1)
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -2495,6 +2507,9 @@ packages:
   '@noble/secp256k1@1.7.1':
     resolution: {integrity: sha512-hOUk6AyBFmqVrv7k5WAw/LpszxVbj9gGN4JRkIX52fdFAj1UA61KXmZDvqVEm+pOyec3+fIeZB02LYa/pWOArw==}
 
+  '@noble/secp256k1@2.3.0':
+    resolution: {integrity: sha512-0TQed2gcBbIrh7Ccyw+y/uZQvbJwm7Ao4scBUxqpBCcsOlZG0O4KGfjtNAy/li4W8n1xt3dxrwJ0beZ2h2G6Kw==}
+
   '@nodable/entities@3.1.0':
     resolution: {integrity: sha512-LsS/DjHr+uDM647Gru/cA8+J3a3HfhttwCKLyuoyN7yXTFCxKBtSgMQBvrW9yNPa2/zDRUNuGPaH5QUFoa4arQ==}
 
@@ -3394,6 +3409,9 @@ packages:
     resolution: {integrity: sha512-6ORQfwtEJYpalCeVO21L4XXGSdbEMfyp2hEv6cP82afKXSwvse6d3sdelgaPWUxHIsFRkWvHDdzh8IyyKHZKxw==}
     engines: {node: '>=16'}
     deprecated: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+
+  '@scopelift/stealth-address-sdk@1.0.0-beta.5':
+    resolution: {integrity: sha512-u0fi0A03FbPTdDo6W2M00yzUNK5qInq+N5d2BK90GkiskRtJvcR0J/oXG3boA98bNNBILRgUhG5eJ7r8Sk8Ssw==}
 
   '@scure/base@1.1.9':
     resolution: {integrity: sha512-8YKhl8GHiNI/pU2VMaofa2Tor7PJRAjwQLBBuilkJ9L5+13yVbC7JO/wS7piioAvPSwR3JKM1IJ/u4xQzbcXKg==}
@@ -6567,6 +6585,11 @@ packages:
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
 
+  graphql-request@7.4.0:
+    resolution: {integrity: sha512-xfr+zFb/QYbs4l4ty0dltqiXIp07U6sl+tOKAb0t50/EnQek6CVVBLjETXi+FghElytvgaAWtIOt3EV7zLzIAQ==}
+    peerDependencies:
+      graphql: 14 - 16
+
   graphql-yoga@5.17.1:
     resolution: {integrity: sha512-Izb2uVWfdoWm+tF4bi39KE6F4uml3r700/EwULPZYOciY8inmy4hw+98c6agy3C+xceXvTkP7Li6mY/EI8XliA==}
     engines: {node: '>=18.0.0'}
@@ -9152,6 +9175,7 @@ packages:
 
   tw-animate-css@1.4.0:
     resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
+    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
 
   type-check@0.3.2:
     resolution: {integrity: sha512-ZCmOJdvOWDBYJlzAoFkC+Q0+bUyEOS1ltgp1MGU03fqHG+dbi9tBFU2Rd9QKiDZFAYrhPh2JUf7rZRIuHRKtOg==}
@@ -11662,6 +11686,10 @@ snapshots:
       graphql: 16.8.2
       tslib: 2.9.1
 
+  '@graphql-typed-document-node/core@3.2.0(graphql@16.15.0)':
+    dependencies:
+      graphql: 16.15.0
+
   '@graphql-typed-document-node/core@3.2.0(graphql@16.8.2)':
     dependencies:
       graphql: 16.8.2
@@ -12121,6 +12149,8 @@ snapshots:
       '@noble/hashes': 1.8.0
 
   '@noble/secp256k1@1.7.1': {}
+
+  '@noble/secp256k1@2.3.0': {}
 
   '@nodable/entities@3.1.0': {}
 
@@ -13352,6 +13382,20 @@ snapshots:
 
   '@safe-global/safe-gateway-typescript-sdk@3.23.1':
     optional: true
+
+  '@scopelift/stealth-address-sdk@1.0.0-beta.5(graphql@16.15.0)(typescript@5.9.3)':
+    dependencies:
+      '@noble/secp256k1': 2.3.0
+      graphql-request: 7.4.0(graphql@16.15.0)
+      viem: 2.58.13(typescript@5.9.3)
+    transitivePeerDependencies:
+      - bufferutil
+      - fastslhdsa
+      - graphql
+      - mppx
+      - typescript
+      - utf-8-validate
+      - zod
 
   '@scure/base@1.1.9': {}
 
@@ -17264,6 +17308,11 @@ snapshots:
 
   graceful-fs@4.2.12: {}
 
+  graphql-request@7.4.0(graphql@16.15.0):
+    dependencies:
+      '@graphql-typed-document-node/core': 3.2.0(graphql@16.15.0)
+      graphql: 16.15.0
+
   graphql-yoga@5.17.1(graphql@16.8.2):
     dependencies:
       '@envelop/core': 5.6.1
@@ -20343,6 +20392,24 @@ snapshots:
       abitype: 1.2.3(typescript@5.9.3)(zod@4.6.7)
       isows: 1.0.7(ws@8.23.1(bufferutil@4.1.0)(utf-8-validate@5.0.10))
       ox: 0.16.4(typescript@5.9.3)(zod@4.6.7)
+      ws: 8.23.1(bufferutil@4.1.0)(utf-8-validate@5.0.10)
+    optionalDependencies:
+      typescript: 5.9.3
+    transitivePeerDependencies:
+      - bufferutil
+      - fastslhdsa
+      - utf-8-validate
+      - zod
+
+  viem@2.58.13(typescript@5.9.3):
+    dependencies:
+      '@noble/curves': 1.9.1
+      '@noble/hashes': 1.8.0
+      '@scure/bip32': 1.7.0
+      '@scure/bip39': 1.6.0
+      abitype: 1.2.3(typescript@5.9.3)(zod@3.22.4)
+      isows: 1.0.7(ws@8.23.1(bufferutil@4.1.0)(utf-8-validate@5.0.10))
+      ox: 0.16.4(typescript@5.9.3)(zod@3.22.4)
       ws: 8.23.1(bufferutil@4.1.0)(utf-8-validate@5.0.10)
     optionalDependencies:
       typescript: 5.9.3

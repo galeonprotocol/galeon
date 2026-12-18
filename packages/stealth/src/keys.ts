@@ -2,7 +2,9 @@
  * Key derivation for EIP-5564 stealth addresses.
  *
  * Keys are derived deterministically from wallet signatures using HKDF
- * with domain-separated contexts for spending and viewing keys.
+ * with domain-separated contexts for spending and viewing keys. This is the
+ * Mantle prototype's derivation and stays for it; new wallets derive keys from
+ * a BIP-39 seed (seed-keys.ts).
  */
 
 import { secp256k1 } from '@noble/curves/secp256k1.js'

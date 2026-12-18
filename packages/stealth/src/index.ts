@@ -3,17 +3,23 @@
  *
  * Shared EIP-5564 stealth address cryptography for Galeon.
  *
+ * New code derives keys from a BIP-39 seed and uses the ERC-5564 functions:
+ *
  * @example
  * ```ts
- * import { createStealthClient, deriveStealthKeys } from '@galeon/stealth'
+ * import {
+ *   deriveStealthKeysFromMnemonic,
+ *   generateErc5564StealthAddress,
+ *   scanErc5564Announcements,
+ * } from '@galeon/stealth'
  *
- * // Create a chain-specific client
- * const client = createStealthClient(5003) // Mantle Sepolia
- *
- * // Or use functions directly
- * const keys = deriveStealthKeys(signature)
- * const address = generateStealthAddress(keys.stealthMetaAddress)
+ * const keys = deriveStealthKeysFromMnemonic(mnemonic)
+ * const payment = generateErc5564StealthAddress(keys.stealthMetaAddress)
+ * const found = scanErc5564Announcements(announcements, keys.spendingPrivateKey, keys.viewingPrivateKey)
  * ```
+ *
+ * Signature-based keys, `createStealthClient` and the unprefixed address and
+ * scan functions are the Mantle prototype's legacy path.
  */
 
 // Re-export all types
@@ -30,6 +36,24 @@ export {
   keccak256Hash,
 } from './keys'
 
+// Re-export seed-based key derivation
+export {
+  STEALTH_KEY_COIN_TYPE,
+  STEALTH_KEY_PURPOSE,
+  deriveStealthKeysFromMnemonic,
+  deriveStealthKeysFromSeed,
+  stealthKeyPaths,
+  type SeedStealthKeyOptions,
+} from './seed-keys'
+
+// Re-export ERC-5564 scheme 1 address functions
+export {
+  computeErc5564ViewTag,
+  deriveErc5564StealthPrivateKey,
+  generateErc5564StealthAddress,
+  generateErc5564StealthAddressDeterministic,
+} from './erc5564'
+
 // Re-export versioned Port key derivation
 export {
   CURRENT_PORT_KEY_VERSION,
@@ -41,8 +65,12 @@ export {
   type PortKeyVersion,
 } from './port-keys'
 
-// Re-export address functions
+// Re-export legacy (x-only) address functions and their deprecated aliases
 export {
+  generateLegacyStealthAddress,
+  generateLegacyStealthAddressDeterministic,
+  computeLegacyViewTag,
+  deriveLegacyStealthPrivateKey,
   generateStealthAddress,
   generateStealthAddressDeterministic,
   computeViewTag,
@@ -54,7 +82,15 @@ export {
 } from './address'
 
 // Re-export scanning functions
-export { scanAnnouncements, checkAnnouncement, buildAnnouncementMetadata } from './scan'
+export {
+  scanErc5564Announcements,
+  checkErc5564Announcement,
+  scanLegacyAnnouncements,
+  checkLegacyAnnouncement,
+  scanAnnouncements,
+  checkAnnouncement,
+  buildAnnouncementMetadata,
+} from './scan'
 
 // Re-export config functions and constants
 export {
@@ -75,8 +111,8 @@ export {
 // Import for createStealthClient
 import { getChainConfig, getContracts, SCHEME_ID } from './config'
 import { deriveStealthKeys, derivePortKeys } from './keys'
-import { generateStealthAddress } from './address'
-import { scanAnnouncements } from './scan'
+import { generateLegacyStealthAddress } from './address'
+import { scanLegacyAnnouncements } from './scan'
 import type {
   ChainConfig,
   StealthKeys,
@@ -99,7 +135,8 @@ export interface StealthClientOptions {
  * Stealth client for a specific chain.
  *
  * Provides a convenient interface for all stealth operations
- * with chain-specific configuration pre-loaded.
+ * with chain-specific configuration pre-loaded. It is the Mantle prototype's
+ * client: signature-based keys and the legacy x-only encoding.
  */
 export interface StealthClient {
   /** Chain ID this client is configured for */
@@ -193,7 +230,7 @@ export function createStealthClient(
     schemeId: SCHEME_ID,
     deriveKeys: (sig) => deriveStealthKeys(sig, chainPrefix),
     derivePortKeys: (sig, index) => derivePortKeys(sig, index, chainPrefix),
-    generateAddress: generateStealthAddress,
-    scan: scanAnnouncements,
+    generateAddress: generateLegacyStealthAddress,
+    scan: scanLegacyAnnouncements,
   }
 }
