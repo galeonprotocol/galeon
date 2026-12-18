@@ -17,6 +17,7 @@
 
 ## Working conventions
 
+- Before writing or editing a PR, issue, review comment, commit message, board card, doc or post, read [galeon-writing](.claude/skills/galeon-writing/SKILL.md).
 - Follow [CONTRIBUTING.md](CONTRIBUTING.md) for checks and review. Preserve the original hackathon plan unless explicitly asked to edit it. Update relevant progress files for major milestones.
 - Aim for fewer than 300 lines per source file, maximum 1,000. Keep functions under 50 lines. Use strict TypeScript without `any`. Reuse reviewed shared logic and validate external input at each boundary. Derive spending keys on demand.
 - Use kebab-case filenames, PascalCase types, camelCase functions, SCREAMING_SNAKE_CASE constants and snake_case database tables. Respect framework conventions.

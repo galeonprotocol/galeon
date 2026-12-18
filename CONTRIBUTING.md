@@ -39,6 +39,13 @@ Review the full diff, each outgoing commit and message, and the PR text for publ
 release. Keep private information and secrets out. Report security concerns
 [privately](SECURITY.md).
 
+### Emergency merges
+
+A repository admin can merge a pull request without approval. Use it only when
+waiting would leave `main` broken or users at risk. Wait for the checks unless
+they are what is broken. Explain the reason in the pull request before merging.
+The other engineer reviews it afterwards. Direct pushes to `main` stay blocked.
+
 ## Local checks
 
 ```sh
