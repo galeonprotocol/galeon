@@ -28,6 +28,10 @@ Everything pushed here is public, including PR descriptions, commit messages and
 
 Keyword search is not enough: for content copied from `galeon-ops` or written from private context, have the full text read by a reviewer (an agent that reads every line) before publishing. If something sensitive was already pushed, take it off the branch (force-push without it) before fixing it in a new commit, and tell Mateo. The pre-push hook only blocks file types; it does not replace this review.
 
+## Writing
+
+Before writing or editing a PR, issue, review comment, commit message, board card, doc or post, use [galeon-writing](.claude/skills/galeon-writing/SKILL.md).
+
 ## Commands
 
 ```bash
