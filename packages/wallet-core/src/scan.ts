@@ -14,7 +14,7 @@ import { type OperationEvent, type WalletEvent, operations, spends } from './eve
 import type { WalletKeys } from './keys.js'
 import { H } from './field.js'
 import { type Note, NO_SOURCE, nullifier, precommitment, sameSource } from './notes.js'
-import { type EnvelopeOpener, localOpener } from './opener.js'
+import { type EnvelopeOpener, checkOpener, localOpener } from './opener.js'
 import { type HistoryIndex, eventKey, historyReason, indexHistory } from './history-index.js'
 import { type Canonical, digest } from './transcript.js'
 import { fastestX25519 } from './x25519.js'
@@ -148,6 +148,7 @@ export interface ScanOptions {
   /**
    * Opens the envelopes. Defaults to this thread, with WebAssembly X25519 where it loads
    * and pure JS otherwise. Pass a {@link workerOpener} to split the work across workers.
+   * The scan first runs a test open through it ({@link checkOpener}).
    */
   readonly opener?: EnvelopeOpener
   /** Keys (`tx:index`) of events the sources disagree on, from `reconcile`. */
@@ -195,6 +196,7 @@ export async function scan(
   await checkViewingKey(keys.view)
   const { pending, jobs } = collect(keys, log)
   const opener = options.opener ?? (await defaultOpener())
+  await checkOpener(opener, keys.view)
   const opened = await opener.openAll(keys.view, jobs)
   check(opened.length === jobs.length, 'opener')
   const found: FoundNote[] = []
