@@ -43,7 +43,7 @@ This is the 2027 design. Its new contracts are not written yet, and nothing in i
 ```
 galeon/
 ├── apps/
-│   └── web/                 # Public site (galeonprotocol.org)
+│   └── site/                # Public site (galeonprotocol.org)
 ├── packages/
 │   ├── wallet-core/         # Wallet logic for the 2027 vault: keys, notes, scan and restore
 │   ├── stealth/             # Stealth address cryptography (EIP-5564/6538), from the prototype
@@ -51,9 +51,11 @@ galeon/
 │   ├── eslint-config/       # Shared ESLint configuration
 │   └── 0xbow/               # Upstream submodule, kept uninitialized
 ├── research/2027/           # Feasibility runs behind the decision record
-├── docs/                    # Decision records, architecture diagram, dependency inventory
+├── docs/                    # Decision records, layout, litepaper, diagram, dependency inventory
 └── scripts/                 # CI and repository checks
 ```
+
+[docs/architecture.md](docs/architecture.md) describes the target layout for the 2027 build, including the folders that come later.
 
 The 2025 prototype (web app, API, indexer, contracts and pool SDK) is at the tag [`mantle-legacy-v1`](https://github.com/galeonprotocol/galeon/releases/tag/mantle-legacy-v1), with its deployment addresses and docs.
 
@@ -77,7 +79,7 @@ pnpm install
 ### Development
 
 ```bash
-pnpm --filter @galeon/web dev   # Public site
+pnpm --filter @galeon/site dev  # Public site
 ```
 
 ### Build & Test
@@ -96,7 +98,7 @@ pnpm test         # Run tests
 | [Protocol contracts](./packages/protocol-contracts) | Independent implementation workspace         |
 | [Wallet core](./packages/wallet-core)               | Prototype for the 2027 design, not reviewed  |
 | [Stealth](./packages/stealth)                       | From the 2025 prototype, review before reuse |
-| [Web](./apps/web)                                   | Public site                                  |
+| [Site](./apps/site)                                 | Public site                                  |
 | `packages/eslint-config`                            | Shared tooling                               |
 
 ### [@galeon/stealth](./packages/stealth)

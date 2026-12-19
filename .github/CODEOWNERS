@@ -1,0 +1,3 @@
+# Code owners. The contract workspace has its own owner; see AGENTS.md.
+*                             @mateodaza
+/packages/protocol-contracts/ @CarlosQ96
