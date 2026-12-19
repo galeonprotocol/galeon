@@ -4,6 +4,8 @@
 
 Version 0.1 | February 2026
 
+> **Note (December 2026).** This v0.1 paper describes the 2025 prototype, kept at the tag [`mantle-legacy-v1`](https://github.com/galeonprotocol/galeon/releases/tag/mantle-legacy-v1). For the 2027 design, see the [decision record](docs/decisions/0001-2027-architecture.md).
+
 > **Status note (November 2026).** This paper describes the design. The hosted backend, including the ASP, is paused; contracts remain deployed on Mantle mainnet; nothing in Galeon's code has been audited; the network for the next release is being decided in December 2026.
 
 Authors: Mateo Daza, Carlos Quintero

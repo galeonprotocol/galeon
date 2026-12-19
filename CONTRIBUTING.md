@@ -61,14 +61,8 @@ sh scripts/scan-secrets.sh --self-test
 sh scripts/scan-secrets.sh origin/main HEAD
 
 pnpm --filter @galeon/stealth test:coverage
-pnpm --filter @galeon/indexer test:coverage
-pnpm --filter @galeon/contracts test
-pnpm --filter @galeon/contracts test:coverage
+pnpm --filter @galeon/wallet-core test:coverage
 ```
-
-For the API, first provision disposable PostgreSQL and Redis instances. Match
-the test settings in the `legacy-api` job and verify the test database target.
-The suite migrates and truncates tables. Run `pnpm --filter @galeon/api test:coverage`.
 
 The install enables local hooks. The pre-commit hook blocks private files,
 `.env` files and staged secrets, then formats staged files. The commit-msg hook
@@ -82,23 +76,13 @@ submodule pin separately from routine updates.
 
 ## Reading CI
 
-Require `CI gate`. All jobs run. Mantle failures are advisory on PRs outside
-the prototype, shared packages, CI scripts, workflow and root build configuration.
-Missing, skipped and cancelled jobs fail the gate. Pushes to `main` require every job.
-When adding a job, include it in the gate's `needs`, policy and tests.
+Require `CI gate`. All jobs run, and every job must pass: missing, skipped and
+cancelled jobs fail the gate. When adding a job, include it in the gate's `needs`,
+its required list and its tests.
 
-Line coverage is reported per suite without a percentage threshold. Initial local results:
-
-| Package          | Scope                  | Covered / total |  Lines |
-| ---------------- | ---------------------- | --------------: | -----: |
-| Stealth          | Source                 |       522 / 671 | 77.79% |
-| Indexer          | Source                 |       116 / 876 | 13.24% |
-| API              | Application            |   3,471 / 9,128 | 38.02% |
-| Mantle contracts | Instrumented contracts |       217 / 355 | 61.13% |
-
-Web, pool, config, types and tooling have no separate coverage suites.
-The independent contract workspace has no implementation. Keep unmeasured
-packages separate from scored results.
+Line coverage is reported per suite in the job summary, without a percentage
+threshold. Stealth and wallet core have coverage suites. The public site and
+tooling have none. Keep unmeasured packages separate from scored results.
 
 ## Proof checks
 
@@ -112,9 +96,8 @@ when introducing a new language, loader or naming convention.
 lowercase SHA-256 digests. Empty means no approved files. The check covers proof
 extensions and files under `circuits`, `artifacts`, `proofs` and `keys` in public
 or static trees. Register new serving paths and negative tests before use.
-Verify inputs independently before adding hashes. The checks exempt only unchanged
-prototype paths listed against the fixed baseline in the script. A renamed or
-changed file is checked again. This check covers repository files only.
+Verify inputs independently before adding hashes. This check covers repository
+files only.
 
 ## Decisions and releases
 

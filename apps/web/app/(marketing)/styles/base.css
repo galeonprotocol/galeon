@@ -1,6 +1,6 @@
 /* =============================================================================
    Galeon public site: paper, ink and sea, in light and dark.
-   Every rule is scoped under .site so nothing reaches the wallet app, and none
+   Every rule is scoped under .site so nothing reaches the error pages, and none
    of it sits in a cascade layer, so it wins over Tailwind's preflight.
    Palette: ink, paper, sea, sea on dark, and tints of them. Nothing else.
 

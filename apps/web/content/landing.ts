@@ -323,6 +323,6 @@ export const FOOTER = {
     'MIT, Apache-2.0 and GPL-3.0',
     'No cookies or trackers on these pages',
   ],
-  /** The site before the October 2026 rebuild, kept at /legacy. */
-  legacy: { label: 'Previous site', href: '/legacy' } satisfies SiteLink,
+  /** The 2025 prototype, kept at a tag in the repository. */
+  legacy: { label: '2025 prototype', href: LINKS.prototype, external: true } satisfies SiteLink,
 } as const

@@ -1,5 +1,9 @@
 # Agent instructions
 
+## Repository
+
+`main` holds the 2027 work and the public site: `apps/web` (public site), `packages/wallet-core`, `packages/stealth`, `packages/protocol-contracts` (clean-room contract workspace), `packages/eslint-config`, `research/2027` and the decision records in `docs/decisions`. The 2025 Mantle prototype is kept at the tag `mantle-legacy-v1` and is not maintained.
+
 ## Public work only
 
 - Keep public issues, changes and decisions technical. Never import private material. Omit identities, agreements, financial details, internal schedules and local paths. A public milestone code is enough.

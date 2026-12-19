@@ -54,13 +54,13 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  // the wallet app's bar; the public site sets its own in app/(marketing)/layout.tsx
+  // the error pages' bar; the public site sets its own in app/(marketing)/layout.tsx
   themeColor: '#10b981',
 }
 
 /**
  * Root layout. Fonts, styles and structured data for the public site live in
- * `app/(marketing)/layout.tsx`; the wallet app's providers in `app/(app)/layout.tsx`.
+ * `app/(marketing)/layout.tsx`.
  * Both stylesheets scroll smoothly, so `data-scroll-behavior` lets Next turn that
  * off during route changes.
  */

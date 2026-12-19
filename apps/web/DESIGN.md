@@ -1,6 +1,6 @@
 # Galeon public site: design record
 
-Updated 26 October 2026. Covers the public site (`/`, `/about`, `/roadmap`), the brand assets and the SEO setup. The wallet app under `app/(app)` keeps its own styling; only its logo comes from here.
+Updated 26 October 2026. Covers the public site (`/`, `/about`, `/roadmap`), the brand assets and the SEO setup. The 2025 prototype app was removed from `main`; it is kept at the tag `mantle-legacy-v1`.
 
 The "chart room" direction (contours, compass rose, Fraunces, brass) and the ring-and-sail G mark were rejected on 24 October 2026 and have been removed.
 
@@ -34,7 +34,7 @@ Never red, never gilt, nothing on the crescent's vertical axis (Red Crescent and
 
 - **Switzer** (Indian Type Foundry, ITF Free Font License), self-hosted from `app/fonts/` through `next/font/local`, weights 300, 400 and 500. Display is 300 with -0.045em tracking; body 400; labels and buttons 500.
 - **Fragment Mono** through `next/font/google`, 400, for the step footers and diagram labels only.
-- Both load in `app/(marketing)/layout.tsx` only, so the wallet app never downloads them. The wallet app keeps its system stack (`Inter`, then `system-ui`) as on `main`.
+- Both load in `app/(marketing)/layout.tsx` only. The error pages keep the system stack (`Inter`, then `system-ui`).
 - Display sizes: `DisplayTitle` sets `--dk` (desktop size against a 1344 px column) and `--ph` (phone size against 390 px) from `content/*.ts`. Each headline has a desktop set of hanging lines and a phone break; screen readers get the sentence once.
 
 ## Layout
@@ -90,7 +90,7 @@ All words live in `content/landing.ts`, `content/about.ts` and `content/roadmap.
 - `lib/page-metadata.ts` builds About and Roadmap metadata; Next replaces nested `openGraph` and `twitter` objects wholesale, so it repeats every field.
 - JSON-LD (`Organization`, `WebSite`, `SoftwareSourceCode`) is in `app/(marketing)/layout.tsx`. No `FAQPage`: the site shows no FAQ (`content/faq.ts` is kept for a future one).
 - Social cards: `lib/og/render.tsx` draws paper, the engraved mark in sea and the headline in Switzer Light, for `/`, `/about` and `/roadmap`. Satori cannot read WOFF2, so `lib/og/fonts/` holds WOFF copies of Switzer 300 and 400.
-- `app/robots.ts`, `app/sitemap.ts`, `app/manifest.ts` read `lib/site.ts`. `app/(app)/layout.tsx` sets `noindex` for the wallet app, and `robots.ts` disallows the same paths.
+- `app/robots.ts`, `app/sitemap.ts`, `app/manifest.ts` read `lib/site.ts`.
 
 When the domain changes, set `NEXT_PUBLIC_SITE_URL` (or the default in `lib/site.ts`) and redeploy. Everything else follows.
 
