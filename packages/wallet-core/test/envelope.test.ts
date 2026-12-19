@@ -5,18 +5,25 @@ import {
   type Note,
   type Role,
   type WalletKeys,
+  ENVELOPE_KEM,
   ENVELOPE_SIZE,
+  ENVELOPE_VERSION,
+  HEADER_SIZE,
   MODULUS,
+  checkHeader,
+  envelopeParts,
   aspPayload,
   commitment,
   deriveKeys,
   domain,
   open,
   planDeposit,
+  planOutputs,
   seal,
   viewingKem,
 } from '../src/index.js'
 import { concatBytes, fromHex, randomBytes, toHex, uint } from '../src/bytes.js'
+import { envelopeHeader } from '../src/envelope-header.js'
 import { suite } from '../src/envelope-suite.js'
 import { type Asp, CONFIG, PHRASE, makeAsp } from './fixture.js'
 import { rejection } from './helpers.js'
@@ -34,6 +41,9 @@ const flip = (hex: string, byte: number): string => {
   b[byte] ^= 1
   return b.toString('hex')
 }
+/** `hex` with byte `i` set to `value`. */
+const setByte = (hex: string, i: number, value: number): string =>
+  hex.slice(0, 2 * i) + value.toString(16).padStart(2, '0') + hex.slice(2 * i + 2)
 
 beforeAll(async () => {
   w = await deriveKeys(PHRASE, CONFIG)
@@ -45,8 +55,28 @@ beforeAll(async () => {
 describe('envelope', () => {
   it('has the fixed size and round-trips to the recipient', async () => {
     expect(wire.length).toBe(2 * ENVELOPE_SIZE)
-    expect(ENVELOPE_SIZE).toBe(313)
+    expect(ENVELOPE_SIZE).toBe(314)
     expect(await open(CONFIG, wire, w, at())).toEqual(plan.note)
+  })
+
+  it('starts with the version and the X25519 KEM id', () => {
+    expect(ENVELOPE_VERSION).toBe(2)
+    expect(ENVELOPE_KEM).toEqual({ X25519: 1, X25519_MLKEM: 2, SELF: 3 })
+    expect(HEADER_SIZE).toBe(66)
+    expect(wire.slice(0, 4)).toBe('0201')
+    const parts = envelopeParts(fromHex(wire))
+    expect(toHex(parts.header)).toBe(wire.slice(0, 2 * HEADER_SIZE))
+    expect(toHex(parts.enc)).toBe(wire.slice(4, 68))
+    expect(parts.ct).toHaveLength(ENVELOPE_SIZE - HEADER_SIZE)
+  })
+
+  it('round-trips the X25519 suite for a transfer', async () => {
+    const [transfer] = planOutputs(w, plan.note, [{ owner: w.owner, value: 10n }])
+    const cm = commitment(transfer)
+    const target = { role: 'transfer' as const, slot: 1, commitment: cm }
+    const sealed = await seal(CONFIG, transfer, { ...target, pub: w.registration.pub })
+    expect(sealed.slice(2, 4)).toBe('01')
+    expect(await open(CONFIG, sealed, w, target)).toEqual(transfer)
   })
 
   it('round-trips the ASP payload', async () => {
@@ -79,13 +109,53 @@ describe('envelope', () => {
     expect(await rejection(() => open(CONFIG, wire, other, at()))).toBe('authentication')
   })
 
-  it('rejects an unknown version', async () => {
-    expect(await rejection(() => open(CONFIG, '02' + wire.slice(2), w, at()))).toBe('version')
+  it('rejects an unknown version, including the version 1 layout', async () => {
+    for (const version of [0, 1, 3, 0xff]) {
+      const changed = setByte(wire, 0, version)
+      expect(await rejection(() => open(CONFIG, changed, w, at()))).toBe('envelope version')
+    }
+    const v1 = '01' + wire.slice(4)
+    expect(await rejection(() => open(CONFIG, v1, w, at()))).toBe('envelope version')
+  })
+
+  it('rejects an unknown or reserved KEM id', async () => {
+    const ids = [0, ENVELOPE_KEM.X25519_MLKEM, ENVELOPE_KEM.SELF, 4, 0xff]
+    for (const id of ids) {
+      const changed = setByte(wire, 1, id)
+      expect(() => checkHeader(changed)).toThrow('envelope kem')
+      expect(await rejection(() => open(CONFIG, changed, w, at()))).toBe('envelope kem')
+      expect(() => envelopeParts(fromHex(changed))).toThrow('envelope kem')
+    }
+  })
+
+  it('checks the ids before the size, since another suite may have another size', async () => {
+    const longer = '0202' + wire.slice(4) + '00'.repeat(1000)
+    expect(await rejection(() => open(CONFIG, longer, w, at()))).toBe('envelope kem')
+    expect(await rejection(() => open(CONFIG, '03' + wire.slice(4), w, at()))).toBe(
+      'envelope version'
+    )
+  })
+
+  it('rejects a tampered header: ids, one-use key or nonce', async () => {
+    expect(await rejection(() => open(CONFIG, flip(wire, 0), w, at()))).toBe('envelope version')
+    expect(await rejection(() => open(CONFIG, flip(wire, 1), w, at()))).toBe('envelope kem')
+    for (let byte = 2; byte < HEADER_SIZE; byte += 7) {
+      expect(await rejection(() => open(CONFIG, flip(wire, byte), w, at()))).toBe('authentication')
+    }
   })
 
   it('rejects short, long, non-hex and uppercase envelopes', async () => {
-    const bad = [wire.slice(2), wire + '00', wire.slice(0, -1) + 'g', wire.toUpperCase(), '']
+    const bad = [
+      wire.slice(0, -2),
+      wire + '00',
+      wire.slice(0, -1) + 'g',
+      wire.slice(0, -1),
+      wire.toUpperCase(),
+      '02',
+      '',
+    ]
     for (const b of bad) expect(await rejection(() => open(CONFIG, b, w, at()))).toBe('length')
+    expect(() => envelopeParts(fromHex(wire.slice(0, 2 * HEADER_SIZE)))).toThrow('length')
   })
 
   it('rejects an unknown role', async () => {
@@ -146,7 +216,7 @@ describe('envelope', () => {
 
   it('uses a fresh one-use key and nonce for every envelope', async () => {
     const again = await to()
-    expect(again.slice(2, 130)).not.toBe(wire.slice(2, 130))
+    expect(again.slice(4, 132)).not.toBe(wire.slice(4, 132))
   })
 })
 
@@ -155,7 +225,7 @@ describe('envelope plaintext', () => {
     const recipientPublicKey = await viewingKem.deserializePublicKey(fromHex(w.registration.pub))
     const info = new TextEncoder().encode('Galeon/v1')
     const sender = await suite.createSenderContext({ recipientPublicKey, info })
-    const header = concatBytes(uint(1, 1), new Uint8Array(sender.enc), randomBytes(32))
+    const header = envelopeHeader(new Uint8Array(sender.enc), randomBytes(32))
     const plain = concatBytes(uint(MODULUS, 32), new Uint8Array(200))
     const aad = concatBytes(domain(CONFIG), uint(0, 1), uint(0, 2), uint(plan.commitment), header)
     const crafted = toHex(concatBytes(header, new Uint8Array(await sender.seal(plain, aad))))

@@ -26,7 +26,7 @@ Chain, vault, token and version are always passed in. Nothing is global.
 | `config`             | Vault configuration, the chain and vault domain, deposit ids                                                     |
 | `phrase`, `keys`     | Spanish and English phrases, owner address, nullifying, revocation and viewing keys, note secrets, search limits |
 | `notes`              | Commitment, nullifier, deposit plans, change and payout outputs                                                  |
-| `envelope`, `opener` | HPKE envelopes: seal, open and every rejection; batch opening in this thread or on workers                       |
+| `envelope`, `opener` | Envelope header, HPKE seal and open and every rejection; batch opening in this thread or on workers              |
 | `events`             | Neutral event shapes, the `EventSource` interface and an in-memory source                                        |
 | `history`, `trees`   | Replay of finalized events, the keystore, association set and state trees, snapshots, saved restore progress     |
 | `scan`, `restore`    | Note discovery, balance and spent set, owner and rotation recovery, two-source restore                           |
@@ -39,6 +39,20 @@ Chain, vault, token and version are always passed in. Nothing is global.
 - Owner indexes 0 to 3, revocation rotations 0 to 15 and grant programs 0 to 15.
 - Secret keys stay in private fields. They are left out of JSON, structured clones and console output. The seed and phrase are not kept.
 
+## Envelopes
+
+An envelope is a 66-byte header, then the ciphertext: version (1 byte), KEM id (1), encapsulated key (32), nonce (32), then 248 bytes of ciphertext with the tag, 314 bytes in all. The whole header is bound to the ciphertext as associated data, with the chain, vault, role, output slot and commitment.
+
+The version is `2`. Version 1 had no KEM id and is rejected. KEM ids (`ENVELOPE_KEM`):
+
+| Id     | Suite                                                                      | Status      |
+| ------ | -------------------------------------------------------------------------- | ----------- |
+| `0x01` | HPKE base mode: DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305 | Implemented |
+| `0x02` | Hybrid HPKE with X25519 and ML-KEM                                         | Reserved    |
+| `0x03` | Self-note sealed with a symmetric key derived from the seed, no KEM        | Reserved    |
+
+The ids are read before the size, because another suite may have another size. `open` and `checkHeader` reject an unknown version with `envelope version`, and an unknown or reserved KEM id with `envelope kem`. A scan sets such envelopes aside with the same reason, so they show up in `setAside` instead of being skipped as someone else's. A reserved id gets its own size and opener when it is implemented, so the note format and seed restore stay as they are.
+
 ## Restore
 
 `restore` reads the same height range from two event sources. It rejects a range that differs in length (`incomplete range`), a range that does not end at the trusted checkpoint (`snapshot mismatch`), sources that disagree on any envelope (`envelope mismatch`) and a history that does not replay. It then finds every owner index of the phrase and its latest rotation, and scans for its notes. Envelope contents never make the history check fail.
@@ -47,7 +61,7 @@ Options:
 
 - `finalState`: the vault's tree roots and sizes and the running hashes of nullifiers and commitments at `to`, read at one finalized block. By default (`verify.mode` `final-state`) the history check checks every field of each event except the roots in past proofs, then builds the trees once and compares them with these values. `verify.mode` `full` instead rechecks the roots in every past proof's public signals as it replays; it is kept for debugging and for the equivalence tests.
 - `verify.progress`: a `ProgressStore` that keeps the last verified index and digests every `verify.every` events (1000 by default). A restart resumes from it when the same prefix comes back in the same mode, and starts over otherwise. Keep it where the wallet keeps its other data. `MemoryProgressStore` is for tests.
-- `opener`: how envelopes are opened. The default opens them in this thread with libsodium's X25519 compiled to WebAssembly, or pure JS (`@noble/curves`) where WebAssembly does not load. `workerOpener` splits the work across workers; a browser worker is `@galeon/wallet-core/open-worker`. Before each scan the wallet seals a test message to the viewing key and opens it through the chosen opener, with a tampered copy that must not open. A `workerOpener` also sends this test to every worker in its pool. A backend that fails this stops the restore with `opener` instead of showing an empty wallet.
+- `opener`: how envelopes are opened. The default opens them in this thread with libsodium's X25519 compiled to WebAssembly, or pure JS (`@noble/curves`) where WebAssembly does not load. `workerOpener` splits the work across workers; a browser worker is `@galeon/wallet-core/open-worker`. Before each scan the wallet seals a test message to the viewing key in the envelope layout, splits it with the same header parser a scan uses, and opens it through the chosen opener, with a copy whose bound header has another KEM id that must not open. A `workerOpener` also sends this test to every worker in its pool. A backend that fails this stops the restore with `opener` instead of showing an empty wallet.
 
 Deposits and receipts the two sources report differently are compared field by field. A deposit of the wallet that differs, or whose source receipt differs, is set aside with reason `sources disagree`.
 
@@ -63,7 +77,7 @@ One envelope never stops a scan.
 - A note received from someone else starts a new history. Verified then means only that its origin deposit exists. If it claims a source it is unverified, with reason `source`.
 - Unverified notes, received notes and change from either can be spent but must never support a proof of source. `requireSourceProvable` enforces this.
 - Only failures caused by an envelope count as "not ours" or "set aside". Any other error, such as an unusable viewing key or missing Web Crypto, is thrown.
-- Envelopes the wallet can't use (wrong length or version, a value at or above the modulus, a note that does not open its commitment, another token) are set aside with their event position, output slot and a reason code. They never count in the balance. Reasons are fixed codes and never include envelope contents.
+- Envelopes the wallet can't use (wrong length, version or KEM id, a value at or above the modulus, a note that does not open its commitment, another token) are set aside with their event position, output slot and a reason code. They never count in the balance. Reasons are fixed codes and never include envelope contents.
 - `seal` checks only the commitment opening for `transfer` envelopes, so change keeps its input's history fields. `deposit` and `asp` envelopes are checked in full.
 
 ## Not included
