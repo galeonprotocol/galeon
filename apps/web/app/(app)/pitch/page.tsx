@@ -579,12 +579,12 @@ function ClosingSlide() {
       </p>
 
       <a
-        href="https://galeon.finance"
+        href="https://www.galeonprotocol.org"
         target="_blank"
         rel="noopener noreferrer"
         className="mt-8 inline-flex items-center gap-2 text-2xl font-bold text-white hover:text-cyan-400"
       >
-        galeon.finance
+        galeonprotocol.org
         <ExternalLink className="h-5 w-5" />
       </a>
 

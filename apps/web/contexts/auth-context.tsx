@@ -35,11 +35,11 @@ import {
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000
 
 /** SIWE message domain */
-const SIWE_DOMAIN = typeof window !== 'undefined' ? window.location.host : 'www.galeon.finance'
+const SIWE_DOMAIN = typeof window !== 'undefined' ? window.location.host : 'www.galeonprotocol.org'
 
 /** SIWE message URI */
 const SIWE_URI =
-  typeof window !== 'undefined' ? window.location.origin : 'https://www.galeon.finance'
+  typeof window !== 'undefined' ? window.location.origin : 'https://www.galeonprotocol.org'
 
 interface AuthContextValue {
   /** Current authenticated user (null if not logged in) */
