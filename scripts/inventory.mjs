@@ -63,12 +63,6 @@ for (const { name, path } of projects) {
 
 const artifacts = [
   {
-    artifact: 'Mantle prototype proof files',
-    status: 'experimental',
-    license: 'UNKNOWN',
-    flags: ['unknown'],
-  },
-  {
     artifact: 'Circuits',
     status: 'verify at selected revision',
     expected: 'GPL-3.0-or-later',
@@ -115,7 +109,7 @@ ${rows.join('\n')}
 
 Flags can overlap. The GPL family includes LGPL and AGPL. Unknown covers missing declarations,
 license file references and optional packages unavailable on this platform (${process.platform}/${process.arch}).
-Separate artifact entries track experimental files and pending reviews. Circuit and SDK flags
+Separate artifact entries track pending reviews. Circuit and SDK flags
 include the expected licenses pending verification. This inventory records metadata only.
 `
 writeFileSync(

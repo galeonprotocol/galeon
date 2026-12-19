@@ -32,7 +32,6 @@ Thumbs.db
 
 # Testing
 coverage/
-/packages/contracts/coverage.json
 
 # Logs
 *.log

@@ -1,8 +1,7 @@
 /**
  * Single source of truth for public site identity and links. Change the domain
  * here when the new one is live; metadata, sitemap, robots and JSON-LD all read
- * from this file. The public pages name no chain; the wallet app reads its
- * chain and contract addresses from `lib/chains.ts` and `lib/contracts.ts`.
+ * from this file. The public pages name no chain.
  */
 
 export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://www.galeonprotocol.org'
@@ -14,7 +13,7 @@ export const SITE_DESCRIPTION =
 /** Public contact address; the contact links become a mailto. Leave empty to fall back to GitHub issues. */
 export const CONTACT_EMAIL = 'hello@galeon.finance'
 
-/** Square logo used by JSON-LD, the wallet modal and the manifest. */
+/** Square logo used by JSON-LD and the manifest. */
 export const LOGO_PNG = '/brand/galeon-icon-512.png'
 
 export const LINKS = {
@@ -27,7 +26,7 @@ export const LINKS = {
   privacyPoolsPaper: 'https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4563364',
   oxbow: 'https://github.com/0xbow-io',
   dpga: 'https://www.digitalpublicgoods.net/standard',
-  app: '/dashboard',
+  prototype: 'https://github.com/galeonprotocol/galeon/releases/tag/mantle-legacy-v1',
 } as const
 
 export const ORG = {

@@ -48,8 +48,8 @@ function apply(theme: Theme) {
 /**
  * Follows html[data-theme]. While no choice is stored it tracks the system's
  * scheme; a choice made in another tab is picked up too. It also sets the
- * theme on arrival, for a visit that came from the wallet app without the
- * layout's script running.
+ * theme on arrival, for a visit that came from another page of the app
+ * without the layout's script running.
  */
 function subscribe(onChange: () => void): () => void {
   apply(stored() ?? current() ?? system())
