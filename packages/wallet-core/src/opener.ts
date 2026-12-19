@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Ways to open many envelopes for one viewing key. All give the same plaintexts.
-import { randomBytes, toHex } from './bytes.js'
+import { concatBytes, randomBytes, toHex } from './bytes.js'
 import { ENVELOPE_INFO, type OpenJob, hpkeOpen } from './envelope.js'
+import { ENVELOPE_KEM, envelopeHeader, envelopeParts } from './envelope-header.js'
 import { kem, suite } from './envelope-suite.js'
 import { check } from './errors.js'
 import { openFirst, recipientKey } from './hpke-open.js'
@@ -51,27 +52,34 @@ export const hpkeOpener: EnvelopeOpener = {
 
 /** A test message sealed to a viewing key, and a check of what an opener made of it. */
 export interface OpenerTest {
-  /** The sealed message, then a copy whose bound data was changed. */
+  /** The sealed message, then a copy whose bound header has another KEM id. */
   readonly jobs: readonly OpenJob[]
   /** Throws `opener` unless `out` is the message and then `null`. */
   verify(out: unknown): void
 }
 
-/** Seals a fresh test message to `view` with the HPKE library. */
+/**
+ * Seals a fresh test message to `view` with the HPKE library, in the envelope layout: the
+ * current header, bound as associated data, then the ciphertext. The jobs come from the same
+ * header parser a scan uses, so a header the parser misreads fails the check too.
+ */
 export async function openerTest(view: CryptoKeyPair): Promise<OpenerTest> {
   const message = randomBytes(32)
-  const aad = randomBytes(32)
+  const prefix = randomBytes(32)
   const sender = await suite.createSenderContext({
     recipientPublicKey: view.publicKey,
     info: ENVELOPE_INFO,
   })
-  const ct = new Uint8Array(await sender.seal(message, aad))
-  const enc = new Uint8Array(sender.enc)
-  const changed = aad.map((x, i) => (i === 0 ? x ^ 1 : x))
+  const head = envelopeHeader(new Uint8Array(sender.enc), randomBytes(32))
+  const ct = new Uint8Array(await sender.seal(message, concatBytes(prefix, head)))
+  const { header, enc, ct: body } = envelopeParts(concatBytes(head, ct))
+  const aad = concatBytes(prefix, header)
+  const changed = aad.slice()
+  changed[prefix.length + 1] = ENVELOPE_KEM.X25519_MLKEM
   return {
     jobs: [
-      { enc, ct, aad },
-      { enc, ct, aad: changed },
+      { enc, ct: body, aad },
+      { enc, ct: body, aad: changed },
     ],
     verify(out) {
       const ok =

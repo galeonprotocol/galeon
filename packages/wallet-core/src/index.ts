@@ -37,7 +37,6 @@ export {
   type SealTarget,
   type OpenTarget,
   ENVELOPE_SIZE,
-  ENVELOPE_VERSION,
   ROLES,
   seal,
   open,
@@ -48,6 +47,14 @@ export {
   lineageReason,
   envelopeJob,
 } from './envelope.js'
+export {
+  type EnvelopeKem,
+  type EnvelopeParts,
+  ENVELOPE_KEM,
+  ENVELOPE_VERSION,
+  HEADER_SIZE,
+  envelopeParts,
+} from './envelope-header.js'
 export { kem as viewingKem } from './envelope-suite.js'
 export * from './events.js'
 export {

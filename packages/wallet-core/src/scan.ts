@@ -73,7 +73,12 @@ type Outcome =
     }
 
 /** Reasons an envelope's contents can raise. Any other error is thrown, not set aside. */
-const ENVELOPE_REASONS = new Set(['length', 'version', 'noncanonical field'])
+const ENVELOPE_REASONS = new Set([
+  'length',
+  'envelope version',
+  'envelope kem',
+  'noncanonical field',
+])
 
 /** What a scan compares envelopes against. */
 interface ScanContext {
