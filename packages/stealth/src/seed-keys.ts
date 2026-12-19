@@ -1,5 +1,6 @@
 /**
- * Stealth keys from a BIP-39 seed.
+ * Stealth keys from a BIP-39 seed. This is the package's only key derivation,
+ * so a wallet can be restored from its seed phrase alone.
  *
  * Spending and viewing keys are BIP-32 children of the seed, on these paths:
  *
@@ -9,22 +10,21 @@
  * - 5564' is the purpose, after ERC-5564. It keeps these keys apart from the
  *   wallet's own BIP-44 accounts (m/44'/...), so the same seed can hold both.
  * - 60' is the SLIP-44 coin type for Ethereum, as the keys are secp256k1 keys
- *   for EVM chains. The meta-address prefix does not change the keys.
+ *   for EVM chains.
  * - {account} is a non-negative integer below 2^31, for separate identities.
  * - Every level is hardened, so leaking the viewing key (or any public key)
  *   reveals nothing about the spending key or other accounts.
  *
  * A wallet restored from the same mnemonic and passphrase derives the same
- * keys, so recovery needs the seed phrase alone. The signature-based
- * derivation in keys.ts stays only for the Mantle prototype.
+ * keys. The path is a proposal and is not final until it has been reviewed.
  */
 
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { HDKey } from '@scure/bip32'
 import { mnemonicToSeedSync, validateMnemonic } from '@scure/bip39'
 import { wordlist as english } from '@scure/bip39/wordlists/english.js'
-import { formatStealthMetaAddress } from './keys'
-import type { StealthChainPrefix, StealthKeys } from './types'
+import { formatStealthMetaAddress } from './meta-address'
+import type { StealthKeys } from './types'
 
 /** BIP-32 purpose level for stealth keys (hardened). */
 export const STEALTH_KEY_PURPOSE = 5564
@@ -39,8 +39,6 @@ const MAX_ACCOUNT = 0x7fffffff
 export interface SeedStealthKeyOptions {
   /** Account index, 0 to 2^31 - 1. Defaults to 0. */
   account?: number
-  /** Meta-address prefix. Defaults to 'eth'; it does not change the keys. */
-  chainPrefix?: StealthChainPrefix
 }
 
 /** BIP-32 paths of an account's spending and viewing keys. */
@@ -63,7 +61,7 @@ function childPrivateKey(root: HDKey, path: string): Uint8Array {
  * mnemonic-to-seed).
  *
  * @param seed - BIP-39 seed, 16 to 64 bytes
- * @param options - Account index and meta-address prefix
+ * @param options - Account index
  * @returns Spending and viewing key pairs and the stealth meta-address
  * @throws Error if the seed length or account index is invalid
  *
@@ -93,11 +91,7 @@ export function deriveStealthKeysFromSeed(
     spendingPublicKey,
     viewingPrivateKey,
     viewingPublicKey,
-    stealthMetaAddress: formatStealthMetaAddress(
-      spendingPublicKey,
-      viewingPublicKey,
-      options.chainPrefix ?? 'eth'
-    ),
+    stealthMetaAddress: formatStealthMetaAddress(spendingPublicKey, viewingPublicKey),
   }
 }
 
@@ -107,7 +101,7 @@ export function deriveStealthKeysFromSeed(
  *
  * @param mnemonic - BIP-39 mnemonic phrase
  * @param passphrase - Optional BIP-39 passphrase. Defaults to ''.
- * @param options - Account index and meta-address prefix
+ * @param options - Account index
  * @throws Error if the mnemonic is not a valid English BIP-39 phrase
  */
 export function deriveStealthKeysFromMnemonic(

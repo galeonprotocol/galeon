@@ -81,13 +81,6 @@ describe('deriveStealthKeysFromMnemonic', () => {
     expect(spending.size).toBe(3)
     expect(bytesToHex(a.spendingPrivateKey)).not.toBe(bytesToHex(a.viewingPrivateKey))
   })
-
-  it('uses the prefix only in the meta-address', () => {
-    const eth = deriveStealthKeysFromMnemonic(MNEMONIC)
-    const mnt = deriveStealthKeysFromMnemonic(MNEMONIC, '', { chainPrefix: 'mnt' })
-    expect(mnt.spendingPrivateKey).toEqual(eth.spendingPrivateKey)
-    expect(mnt.stealthMetaAddress).toBe(eth.stealthMetaAddress.replace('st:eth:', 'st:mnt:'))
-  })
 })
 
 describe('deriveStealthKeysFromSeed', () => {

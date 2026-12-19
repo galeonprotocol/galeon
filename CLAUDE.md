@@ -6,7 +6,7 @@ Open-source privacy protocol: EIP-5564 stealth addresses, privacy pools and sele
 
 - `apps/site` - Public site (galeonprotocol.org). No wallet code.
 - `packages/wallet-core` - Wallet logic for the 2027 vault (keys, notes, scan, restore on BLS12-381)
-- `packages/stealth` - EIP-5564/6538 stealth address library, from the prototype
+- `packages/stealth` - ERC-5564 scheme 1 stealth address library, keys from a BIP-39 seed
 - `packages/protocol-contracts` - Clean-room contract workspace (designated contract author only)
 - `packages/0xbow` - Upstream submodule, kept uninitialized
 - `packages/eslint-config` - Shared ESLint configuration

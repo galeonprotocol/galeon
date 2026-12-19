@@ -1,253 +1,158 @@
 /**
- * Property-based tests for @galeon/stealth library.
- *
- * Uses fast-check to verify cryptographic invariants hold across random inputs.
+ * Property-based tests: invariants of the ERC-5564 functions over random
+ * seeds and ephemeral keys.
  */
 
-import { describe, it, expect } from 'vitest'
+import { secp256k1 } from '@noble/curves/secp256k1.js'
 import * as fc from 'fast-check'
+import { describe, expect, it } from 'vitest'
 import {
-  deriveStealthKeys,
-  derivePortKeys,
-  generateStealthAddressDeterministic,
-  deriveStealthPrivateKey,
-  computeViewTag,
-  parseStealthMetaAddress,
-  formatStealthMetaAddress,
-} from './index'
-import { hexToBytes, bytesToHex } from './utils'
+  computeErc5564ViewTag,
+  deriveErc5564StealthPrivateKey,
+  generateErc5564StealthAddressDeterministic,
+} from './erc5564'
+import { formatStealthMetaAddress, parseStealthMetaAddress } from './meta-address'
+import { scanErc5564Announcements } from './scan'
+import { deriveStealthKeysFromSeed } from './seed-keys'
+import { bytesToHex, hexToBytes, scalarToBytes } from './utils'
+import type { Announcement, StealthAddressResult, StealthKeys } from './types'
 
-// Arbitrary for valid 32-byte private keys (avoid edge cases like 0 or >= curve order)
-const privateKeyArb = fc.uint8Array({ minLength: 32, maxLength: 32 }).filter((arr) => {
-  // Ensure not all zeros
-  return arr.some((b) => b !== 0)
+const ORDER = secp256k1.Point.Fn.ORDER
+
+const seedArb = fc.uint8Array({ minLength: 64, maxLength: 64 })
+const keysArb = seedArb.map((seed) => deriveStealthKeysFromSeed(seed))
+const ephemeralArb = fc.bigInt({ min: 1n, max: ORDER - 1n }).map(scalarToBytes)
+
+function announce(sent: StealthAddressResult): Announcement {
+  return {
+    stealthAddress: sent.stealthAddress,
+    ephemeralPubKey: sent.ephemeralPublicKey,
+    metadata: new Uint8Array([sent.viewTag]),
+    txHash: `0x${'00'.repeat(32)}`,
+    blockNumber: 1n,
+  }
+}
+
+function scan(keys: StealthKeys, announcements: Announcement[]) {
+  return scanErc5564Announcements(announcements, keys.spendingPrivateKey, keys.viewingPrivateKey)
+}
+
+describe('ERC-5564 properties', () => {
+  it('the recipient derives the key of the address the sender made', () => {
+    fc.assert(
+      fc.property(keysArb, ephemeralArb, (keys, eph) => {
+        const sent = generateErc5564StealthAddressDeterministic(keys.stealthMetaAddress, eph)
+        const received = deriveErc5564StealthPrivateKey(
+          sent.ephemeralPublicKey,
+          keys.spendingPrivateKey,
+          keys.viewingPrivateKey
+        )
+        // The address is computed from the derived private key, so it controls the address
+        expect(received.stealthAddress).toBe(sent.stealthAddress)
+        expect(computeErc5564ViewTag(sent.ephemeralPublicKey, keys.viewingPrivateKey)).toBe(
+          sent.viewTag
+        )
+      }),
+      { numRuns: 100 }
+    )
+  })
+
+  it('a scan finds every payment to the keys and none to other keys', () => {
+    fc.assert(
+      fc.property(keysArb, keysArb, ephemeralArb, (mine, theirs, eph) => {
+        fc.pre(bytesToHex(mine.spendingPrivateKey) !== bytesToHex(theirs.spendingPrivateKey))
+        const toMe = announce(
+          generateErc5564StealthAddressDeterministic(mine.stealthMetaAddress, eph)
+        )
+        const toThem = announce(
+          generateErc5564StealthAddressDeterministic(theirs.stealthMetaAddress, eph)
+        )
+        expect(scan(mine, [toMe, toThem]).map((p) => p.stealthAddress)).toEqual([
+          toMe.stealthAddress,
+        ])
+        expect(scan(theirs, [toMe, toThem]).map((p) => p.stealthAddress)).toEqual([
+          toThem.stealthAddress,
+        ])
+      }),
+      { numRuns: 50 }
+    )
+  })
+
+  it('distinct ephemeral keys give distinct stealth addresses', () => {
+    fc.assert(
+      fc.property(keysArb, ephemeralArb, ephemeralArb, (keys, a, b) => {
+        fc.pre(bytesToHex(a) !== bytesToHex(b))
+        const first = generateErc5564StealthAddressDeterministic(keys.stealthMetaAddress, a)
+        const second = generateErc5564StealthAddressDeterministic(keys.stealthMetaAddress, b)
+        expect(first.stealthAddress).not.toBe(second.stealthAddress)
+      }),
+      { numRuns: 50 }
+    )
+  })
+
+  it('meta-addresses round-trip through parse and format', () => {
+    fc.assert(
+      fc.property(keysArb, (keys) => {
+        const parsed = parseStealthMetaAddress(keys.stealthMetaAddress)
+        expect(formatStealthMetaAddress(parsed.spendingPublicKey, parsed.viewingPublicKey)).toBe(
+          keys.stealthMetaAddress
+        )
+      }),
+      { numRuns: 50 }
+    )
+  })
+
+  it('view tags cover most of the 256 values', () => {
+    const keys = deriveStealthKeysFromSeed(new Uint8Array(64).fill(7))
+    const tags = new Set<number>()
+    for (let i = 1n; i <= 500n; i++) {
+      tags.add(
+        generateErc5564StealthAddressDeterministic(keys.stealthMetaAddress, scalarToBytes(i))
+          .viewTag
+      )
+    }
+    // 500 uniform draws over 256 values leave about 223 distinct; 180 is far below
+    expect(tags.size).toBeGreaterThan(180)
+  })
 })
 
-// Arbitrary for valid signatures (65 bytes typical, but we accept 64+)
-const signatureArb = fc
-  .uint8Array({ minLength: 65, maxLength: 65 })
-  .map((arr) => `0x${bytesToHex(arr)}` as `0x${string}`)
-
-// Arbitrary for port indices
-const portIndexArb = fc.integer({ min: 0, max: 1000000 })
-
-describe('Property-based Tests', () => {
-  describe('Key Derivation Properties', () => {
-    it('deriveStealthKeys is deterministic', async () => {
-      await fc.assert(
-        fc.property(signatureArb, (sig) => {
-          const keys1 = deriveStealthKeys(sig)
-          const keys2 = deriveStealthKeys(sig)
-
-          expect(keys1.stealthMetaAddress).toBe(keys2.stealthMetaAddress)
-          expect(bytesToHex(keys1.spendingPrivateKey)).toBe(bytesToHex(keys2.spendingPrivateKey))
-          expect(bytesToHex(keys1.viewingPrivateKey)).toBe(bytesToHex(keys2.viewingPrivateKey))
-        }),
-        { numRuns: 50 }
-      )
-    })
-
-    it('derivePortKeys produces different keys for different indices', async () => {
-      await fc.assert(
-        fc.property(signatureArb, portIndexArb, (sig, index) => {
-          const keys1 = derivePortKeys(sig, index)
-          const keys2 = derivePortKeys(sig, index + 1)
-
-          // Different indices must produce different keys
-          expect(keys1.stealthMetaAddress).not.toBe(keys2.stealthMetaAddress)
-          expect(bytesToHex(keys1.spendingPrivateKey)).not.toBe(
-            bytesToHex(keys2.spendingPrivateKey)
-          )
-        }),
-        { numRuns: 50 }
-      )
-    })
-
-    it('meta-address round-trips through parse/format', async () => {
-      await fc.assert(
-        fc.property(signatureArb, (sig) => {
-          const keys = deriveStealthKeys(sig)
-          const parsed = parseStealthMetaAddress(keys.stealthMetaAddress)
-          const formatted = formatStealthMetaAddress(
-            parsed.spendingPublicKey,
-            parsed.viewingPublicKey
-          )
-
-          expect(formatted).toBe(keys.stealthMetaAddress)
-        }),
-        { numRuns: 50 }
-      )
-    })
-
-    it('spending and viewing keys are independent', async () => {
-      await fc.assert(
-        fc.property(signatureArb, (sig) => {
-          const keys = deriveStealthKeys(sig)
-
-          // Keys should be different
-          expect(bytesToHex(keys.spendingPrivateKey)).not.toBe(bytesToHex(keys.viewingPrivateKey))
-          expect(bytesToHex(keys.spendingPublicKey)).not.toBe(bytesToHex(keys.viewingPublicKey))
-        }),
-        { numRuns: 50 }
-      )
-    })
+describe('hex helpers', () => {
+  it('round-trip any bytes', () => {
+    fc.assert(
+      fc.property(fc.uint8Array({ minLength: 1, maxLength: 100 }), (bytes) => {
+        expect(hexToBytes(bytesToHex(bytes))).toEqual(bytes)
+        expect(hexToBytes(`0x${bytesToHex(bytes)}`)).toEqual(bytes)
+      }),
+      { numRuns: 50 }
+    )
   })
 
-  describe('Stealth Address Properties', () => {
-    it('generate → derive produces matching address (symmetry)', async () => {
-      await fc.assert(
-        fc.property(signatureArb, privateKeyArb, (sig, ephemeralKey) => {
-          const keys = deriveStealthKeys(sig)
-
-          // Sender generates stealth address
-          const generated = generateStealthAddressDeterministic(
-            keys.stealthMetaAddress,
-            ephemeralKey
-          )
-
-          // Recipient derives private key
-          const derived = deriveStealthPrivateKey(
-            generated.ephemeralPublicKey,
-            keys.spendingPrivateKey,
-            keys.viewingPrivateKey
-          )
-
-          // Addresses MUST match (this is the core security property)
-          expect(derived.stealthAddress.toLowerCase()).toBe(generated.stealthAddress.toLowerCase())
-        }),
-        { numRuns: 100 }
-      )
-    })
-
-    it('view tag is consistent between generation and computation', async () => {
-      await fc.assert(
-        fc.property(signatureArb, privateKeyArb, (sig, ephemeralKey) => {
-          const keys = deriveStealthKeys(sig)
-
-          const generated = generateStealthAddressDeterministic(
-            keys.stealthMetaAddress,
-            ephemeralKey
-          )
-
-          const computedTag = computeViewTag(generated.ephemeralPublicKey, keys.viewingPrivateKey)
-
-          expect(computedTag).toBe(generated.viewTag)
-        }),
-        { numRuns: 100 }
-      )
-    })
-
-    it('different ephemeral keys produce different stealth addresses', async () => {
-      await fc.assert(
-        fc.property(signatureArb, privateKeyArb, privateKeyArb, (sig, eph1, eph2) => {
-          // Skip if ephemeral keys are the same
-          if (bytesToHex(eph1) === bytesToHex(eph2)) return true
-
-          const keys = deriveStealthKeys(sig)
-
-          const addr1 = generateStealthAddressDeterministic(keys.stealthMetaAddress, eph1)
-          const addr2 = generateStealthAddressDeterministic(keys.stealthMetaAddress, eph2)
-
-          // Different ephemeral keys must produce different addresses
-          expect(addr1.stealthAddress).not.toBe(addr2.stealthAddress)
-          return true
-        }),
-        { numRuns: 50 }
-      )
-    })
-  })
-
-  describe('View Tag Properties', () => {
-    it('view tag is in valid range [0, 255]', async () => {
-      await fc.assert(
-        fc.property(signatureArb, privateKeyArb, (sig, ephemeralKey) => {
-          const keys = deriveStealthKeys(sig)
-
-          const generated = generateStealthAddressDeterministic(
-            keys.stealthMetaAddress,
-            ephemeralKey
-          )
-
-          expect(generated.viewTag).toBeGreaterThanOrEqual(0)
-          expect(generated.viewTag).toBeLessThanOrEqual(255)
-        }),
-        { numRuns: 100 }
-      )
-    })
-
-    it('view tag distribution is roughly uniform (sanity check)', () => {
-      const tagCounts = new Map<number, number>()
-      const sig = `0x${'ab'.repeat(65)}` as `0x${string}`
-      const keys = deriveStealthKeys(sig)
-
-      // Generate many view tags with valid ephemeral keys
-      for (let i = 0; i < 500; i++) {
-        // Create a valid ephemeral key by hashing the index
-        // This ensures we get a valid private key (not 0 or >= curve order)
-        const ephKey = hexToBytes(
-          (BigInt(i + 1) * 0x123456789abcdefn).toString(16).padStart(64, '0').slice(0, 64)
-        )
-
-        try {
-          const generated = generateStealthAddressDeterministic(keys.stealthMetaAddress, ephKey)
-
-          tagCounts.set(generated.viewTag, (tagCounts.get(generated.viewTag) || 0) + 1)
-        } catch {
-          // Skip invalid keys (edge cases)
-          continue
+  it('reject odd-length strings', () => {
+    fc.assert(
+      fc.property(
+        fc
+          .string({ unit: fc.constantFrom(...'0123456789abcdef'), minLength: 1, maxLength: 99 })
+          .filter((s) => s.length % 2 === 1),
+        (oddHex) => {
+          expect(() => hexToBytes(oddHex)).toThrow('odd length')
         }
-      }
-
-      // Should have reasonable distribution (not all same tag)
-      // With 500 samples, we expect ~2 per bucket on average (500/256)
-      // Having at least 50 different tags is very conservative
-      expect(tagCounts.size).toBeGreaterThan(50)
-    })
+      ),
+      { numRuns: 20 }
+    )
   })
 
-  describe('Input Validation Properties', () => {
-    it('hexToBytes rejects odd-length strings', async () => {
-      await fc.assert(
-        fc.property(
-          fc
-            .string({ unit: fc.constantFrom(...'0123456789abcdef'), minLength: 1, maxLength: 100 })
-            .filter((s) => s.length % 2 === 1),
-          (oddHex) => {
-            expect(() => hexToBytes(oddHex)).toThrow('odd length')
-          }
-        ),
-        { numRuns: 20 }
-      )
-    })
-
-    it('hexToBytes rejects invalid characters', async () => {
-      const invalidHexArb = fc.string({ minLength: 2, maxLength: 10 }).filter((s) => {
-        // Must have even length
-        if (s.length % 2 !== 0) return false
-        // Strip 0x prefix if present (like the real function does)
-        const clean = s.toLowerCase().startsWith('0x') ? s.slice(2) : s
-        // After stripping, must be non-empty and contain invalid chars
-        return clean.length > 0 && /[^0-9a-fA-F]/.test(clean)
-      })
-
-      await fc.assert(
-        fc.property(invalidHexArb, (invalidHex) => {
-          expect(() => hexToBytes(invalidHex)).toThrow('invalid characters')
-        }),
-        { numRuns: 20 }
-      )
-    })
-
-    it('bytesToHex → hexToBytes round-trips', async () => {
-      await fc.assert(
-        fc.property(fc.uint8Array({ minLength: 1, maxLength: 100 }), (bytes) => {
-          const hex = bytesToHex(bytes)
-          const back = hexToBytes(hex)
-
-          expect(bytesToHex(back)).toBe(hex)
-        }),
-        { numRuns: 50 }
-      )
-    })
+  it('reject non-hex characters', () => {
+    fc.assert(
+      fc.property(
+        fc.string({ minLength: 1, maxLength: 5 }).filter((s) => /[^0-9a-fA-F]/.test(s)),
+        (bad) => {
+          // Pad to an even length after a valid digit so only the characters are wrong
+          const input = `a${bad}`.length % 2 === 0 ? `a${bad}` : `ab${bad}`
+          fc.pre(!input.startsWith('0x'))
+          expect(() => hexToBytes(input)).toThrow('invalid characters')
+        }
+      ),
+      { numRuns: 20 }
+    )
   })
 })
