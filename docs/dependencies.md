@@ -1,19 +1,19 @@
 # Dependency inventory
 
 Run `pnpm install --frozen-lockfile` and `pnpm inventory` at the repository root.
-[Machine-readable inventory](dependencies.jsonl) covers 624 external package versions.
+[Machine-readable inventory](dependencies.jsonl) covers 485 external package versions.
 Each record lists the declared license and flags. The `prod` array lists workspaces that use the
 version directly or transitively in production. The `dev` array lists those using it only in
 development. Linked workspaces have their own rows.
 
 | Component                    | Declared         | Versions | MIT | GPL family | Unknown |
 | ---------------------------- | ---------------- | -------: | --: | ---------: | ------: |
-| `@galeon/eslint-config`      | MIT              |      137 | 104 |          0 |       0 |
+| `@galeon/eslint-config`      | MIT              |      123 |  94 |          0 |       0 |
 | `@galeon/protocol-contracts` | GPL-3.0-or-later |        0 |   0 |          0 |       0 |
-| `@galeon/site`               | MIT              |      263 | 151 |          1 |      63 |
-| `@galeon/stealth`            | MIT              |      361 | 191 |          0 |     119 |
-| `@galeon/wallet-core`        | GPL-3.0-or-later |      416 | 217 |          0 |     144 |
-| `galeon`                     | GPL-3.0-or-later |      251 | 200 |          0 |       5 |
+| `@galeon/site`               | MIT              |      248 | 141 |          1 |      63 |
+| `@galeon/stealth`            | MIT              |      285 | 172 |          0 |      76 |
+| `@galeon/wallet-core`        | GPL-3.0-or-later |      308 | 191 |          0 |      76 |
+| `galeon`                     | GPL-3.0-or-later |      202 | 157 |          0 |       5 |
 
 Flags can overlap. The GPL family includes LGPL and AGPL. Unknown covers missing declarations,
 license file references and optional packages unavailable on this platform (darwin/arm64).

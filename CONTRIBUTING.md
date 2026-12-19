@@ -2,7 +2,7 @@
 
 ## Isolated checkout
 
-Use Node 22, pnpm 10.6.1 and [Gitleaks](https://github.com/gitleaks/gitleaks/releases) 8.30.1 or later in major version 8. CI pins 8.30.1. Use a full clone for the history checks.
+Use Node 26, pnpm 12.30.1 and [Gitleaks](https://github.com/gitleaks/gitleaks/releases) 8.30.1 or later in major version 8. CI pins 8.30.1. Use a full clone for the history checks.
 
 ```sh
 git clone --no-recurse-submodules https://github.com/galeonprotocol/galeon.git galeon-clean
