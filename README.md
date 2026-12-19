@@ -4,7 +4,7 @@
 
 Galeon protects both sides of a payment: who receives and where the money goes next, with compliance built in.
 
-> **Status (December 2026).** Research and prototype stage. The 2025 prototype contracts remain deployed on Mantle mainnet as an experiment; they are not maintained and nothing will be migrated from them. The hosted backend is paused. **Galeon's code has not been audited.** The 2027 design is decided but not built, with Base as its primary network: see the [decision record](docs/decisions/0001-2027-architecture.md). Website: [galeon.finance](https://www.galeon.finance).
+> **Status (December 2026).** Research and prototype stage. The 2025 prototype contracts remain deployed on Mantle mainnet as an experiment; they are not maintained and nothing will be migrated from them. The hosted backend is paused. **Galeon's code has not been audited.** The 2027 design is decided but not built, with Base as its primary network: see the [decision record](docs/decisions/0001-2027-architecture.md). Website: [galeonprotocol.org](https://www.galeonprotocol.org).
 
 ## Overview
 

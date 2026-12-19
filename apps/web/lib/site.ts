@@ -5,7 +5,7 @@
  * chain and contract addresses from `lib/chains.ts` and `lib/contracts.ts`.
  */
 
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://www.galeon.finance'
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://www.galeonprotocol.org'
 export const SITE_NAME = 'Galeon'
 export const SITE_TAGLINE = 'Open-source privacy for public blockchains'
 export const SITE_DESCRIPTION =
