@@ -18,7 +18,7 @@ export const LOGO_PNG = '/brand/galeon-icon-512.png'
 
 export const LINKS = {
   github: 'https://github.com/mateodaza/galeon',
-  litepaper: 'https://github.com/mateodaza/galeon/blob/main/LITEPAPER.md',
+  litepaper: 'https://github.com/galeonprotocol/galeon/blob/main/docs/litepaper-v0.1.md',
   issues: 'https://github.com/mateodaza/galeon/issues',
   license: 'https://github.com/mateodaza/galeon/blob/main/LICENSE',
   eip5564: 'https://eips.ethereum.org/EIPS/eip-5564',

@@ -10,9 +10,9 @@ development. Linked workspaces have their own rows.
 | ---------------------------- | ---------------- | -------: | --: | ---------: | ------: |
 | `@galeon/eslint-config`      | MIT              |      137 | 104 |          0 |       0 |
 | `@galeon/protocol-contracts` | GPL-3.0-or-later |        0 |   0 |          0 |       0 |
+| `@galeon/site`               | MIT              |      263 | 151 |          1 |      63 |
 | `@galeon/stealth`            | MIT              |      361 | 191 |          0 |     119 |
 | `@galeon/wallet-core`        | GPL-3.0-or-later |      416 | 217 |          0 |     144 |
-| `@galeon/web`                | MIT              |      263 | 151 |          1 |      63 |
 | `galeon`                     | GPL-3.0-or-later |      251 | 200 |          0 |       5 |
 
 Flags can overlap. The GPL family includes LGPL and AGPL. Unknown covers missing declarations,

@@ -20,7 +20,7 @@ export default [
   // Next.js app
   ...nextConfig.map((config) => ({
     ...config,
-    files: ['apps/web/**/*.{ts,tsx,js,jsx}'],
+    files: ['apps/site/**/*.{ts,tsx,js,jsx}'],
   })),
 
   // Node.js packages

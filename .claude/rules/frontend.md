@@ -1,5 +1,5 @@
 ---
-paths: apps/web/**/*.{ts,tsx}
+paths: apps/site/**/*.{ts,tsx}
 ---
 
 # Public site (Next.js 16 + React 19)
@@ -22,4 +22,4 @@ lib/             # Site identity, metadata, social cards, hero mark engine
 
 - One component per file
 - Copy lives in `content/`, not in components
-- Follow `apps/web/DESIGN.md`
+- Follow `apps/site/DESIGN.md`
