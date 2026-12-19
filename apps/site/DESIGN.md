@@ -32,7 +32,7 @@ Never red, never gilt, nothing on the crescent's vertical axis (Red Crescent and
 
 ## Type
 
-- **Switzer** (Indian Type Foundry, ITF Free Font License), self-hosted from `app/fonts/` through `next/font/local`, weights 300, 400 and 500. Display is 300 with -0.045em tracking; body 400; labels and buttons 500.
+- **Switzer** (Indian Type Foundry, ITF Free Font License), self-hosted through `next/font/local`, weights 300, 400 and 500. The license allows self-hosting on our website but not distributing the font files through a repository, so they are not committed: `scripts/fetch-fonts.mjs` downloads the official package from Fontshare before `dev`, `build` and `start`, checks each file against its recorded SHA-256 and writes the WOFF2 files, unchanged, to `app/fonts/` (ignored by git). No subsetting or conversion. Display is 300 with -0.045em tracking; body 400; labels and buttons 500.
 - **Fragment Mono** through `next/font/google`, 400, for the step footers and diagram labels only.
 - Both load in `app/(marketing)/layout.tsx` only. The error pages keep the system stack (`Inter`, then `system-ui`).
 - Display sizes: `DisplayTitle` sets `--dk` (desktop size against a 1344 px column) and `--ph` (phone size against 390 px) from `content/*.ts`. Each headline has a desktop set of hanging lines and a phone break; screen readers get the sentence once.
@@ -89,7 +89,7 @@ All words live in `content/landing.ts`, `content/about.ts` and `content/roadmap.
 - `app/layout.tsx`: `metadataBase`, title template, description, keywords, canonical, Open Graph, Twitter card, robots, theme colour.
 - `lib/page-metadata.ts` builds About and Roadmap metadata; Next replaces nested `openGraph` and `twitter` objects wholesale, so it repeats every field.
 - JSON-LD (`Organization`, `WebSite`, `SoftwareSourceCode`) is in `app/(marketing)/layout.tsx`. No `FAQPage`: the site shows no FAQ (`content/faq.ts` is kept for a future one).
-- Social cards: `lib/og/render.tsx` draws paper, the engraved mark in sea and the headline in Switzer Light, for `/`, `/about` and `/roadmap`. Satori cannot read WOFF2, so `lib/og/fonts/` holds WOFF copies of Switzer 300 and 400.
+- Social cards: `lib/og/render.tsx` draws paper, the engraved mark in sea and the headline in Switzer Light, for `/`, `/about` and `/roadmap`. Satori cannot read WOFF2, so the same script writes the official WOFF files for Switzer 300 and 400 to `lib/og/fonts/` (ignored by git).
 - `app/robots.ts`, `app/sitemap.ts`, `app/manifest.ts` read `lib/site.ts`.
 
 When the domain changes, set `NEXT_PUBLIC_SITE_URL` (or the default in `lib/site.ts`) and redeploy. Everything else follows.

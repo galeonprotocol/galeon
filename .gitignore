@@ -66,3 +66,8 @@ _archive/SCF-BUDGET-DRAFT.md
 *.xlsx
 *.docx
 *.pptx
+
+# Switzer is downloaded from Fontshare at build time (apps/site/scripts/fetch-fonts.mjs).
+# Its license forbids distributing the font files through a repository.
+apps/site/app/fonts/
+apps/site/lib/og/fonts/
