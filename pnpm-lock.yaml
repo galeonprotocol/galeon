@@ -313,9 +313,6 @@ importers:
 
   packages/stealth:
     dependencies:
-      '@galeon/eslint-config':
-        specifier: workspace:*
-        version: link:../eslint-config
       '@noble/curves':
         specifier: 2.5.0
         version: 2.5.0
@@ -329,6 +326,9 @@ importers:
         specifier: 2.5.0
         version: 2.5.0
     devDependencies:
+      '@galeon/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
       '@scopelift/stealth-address-sdk':
         specifier: 1.0.0-beta.5
         version: 1.0.0-beta.5(graphql@16.15.0)(typescript@6.0.3)

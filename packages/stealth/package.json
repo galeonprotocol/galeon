@@ -27,13 +27,13 @@
     "vectors:erc5564": "tsx scripts/generate-erc5564-vectors.mjs && prettier --write test-vectors/erc5564-scheme1.json"
   },
   "dependencies": {
-    "@galeon/eslint-config": "workspace:*",
     "@noble/curves": "2.5.0",
     "@noble/hashes": "2.5.0",
     "@scure/bip32": "2.5.0",
     "@scure/bip39": "2.5.0"
   },
   "devDependencies": {
+    "@galeon/eslint-config": "workspace:*",
     "@scopelift/stealth-address-sdk": "1.0.0-beta.5",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "5.1.2",
