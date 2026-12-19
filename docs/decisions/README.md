@@ -7,19 +7,16 @@ their evidence, the choice and its consequences. Start from the
 
 ## How a record is prepared
 
-AI agents do most of the research, measurement and drafting, under the
-maintainers' direction. A record usually rests on:
+A record usually rests on:
 
 - measurements on phones and emulators, with the scripts published in
   [`research/2027`](../../research/2027/README.md) once the maintainers approve
   them;
 - a claim ledger that ties each claim to a primary source, such as a spec,
   paper, repository, audit or on-chain data;
-- adversarial review passes, where a separate agent tries to break the leading
-  option before it is proposed.
+- review passes that try to break the leading option before it is proposed.
 
-The maintainers take and approve every decision. An agent can propose a record
-and argue for an option, but never accepts one.
+The maintainers take and approve every decision.
 
 ## Changing a record
 
