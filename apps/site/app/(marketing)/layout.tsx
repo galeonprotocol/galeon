@@ -14,12 +14,12 @@ import './styles/steps.css'
 import './styles/lists.css'
 import './styles/pages.css'
 
-/** Switzer (Indian Type Foundry, ITF Free Font License), self-hosted. */
+/** Switzer (Indian Type Foundry, ITF Free Font License), downloaded from Fontshare at build time and self-hosted. */
 const switzer = localFont({
   src: [
-    { path: '../fonts/switzer-300.woff2', weight: '300', style: 'normal' },
-    { path: '../fonts/switzer-400.woff2', weight: '400', style: 'normal' },
-    { path: '../fonts/switzer-500.woff2', weight: '500', style: 'normal' },
+    { path: '../fonts/Switzer-Light.woff2', weight: '300', style: 'normal' },
+    { path: '../fonts/Switzer-Regular.woff2', weight: '400', style: 'normal' },
+    { path: '../fonts/Switzer-Medium.woff2', weight: '500', style: 'normal' },
   ],
   variable: '--font-switzer',
   display: 'swap',

@@ -35,6 +35,11 @@ with Reown AppKit, which has its own license and is not open source. Check both
 before redistributing a build of it. The public site on `main` includes neither,
 and the 2027 build will not include Reown or WalletConnect packages.
 
+The public site uses the Switzer typeface from Indian Type Foundry under the
+[ITF Free Font License](https://www.fontshare.com/licenses/itf-ffl). The font
+files are not in this repository and are not covered by its licenses. The site
+build downloads them from Fontshare and checks their hashes.
+
 ## Reusable libraries
 
 Libraries that other wallets may embed are kept separate from proving code. If

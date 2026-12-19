@@ -5,11 +5,12 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "next dev --turbopack",
-    "build": "next build --webpack",
-    "start": "next start",
+    "dev": "node scripts/fetch-fonts.mjs && next dev --turbopack",
+    "build": "node scripts/fetch-fonts.mjs && next build --webpack",
+    "start": "node scripts/fetch-fonts.mjs && next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test scripts/*.test.mjs"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.5.4",

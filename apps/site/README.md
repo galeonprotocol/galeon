@@ -13,6 +13,9 @@ pnpm install
 pnpm --filter @galeon/site dev
 ```
 
+`dev`, `build` and `start` first download the Switzer fonts from Fontshare, so the first run
+needs network access. The files are not committed; see [DESIGN.md](DESIGN.md#type).
+
 The site runs at [http://localhost:3000](http://localhost:3000). `NEXT_PUBLIC_SITE_URL` is
 optional; see `.env.example`.
 
@@ -23,7 +26,8 @@ apps/site/
 ├── app/(marketing)/   # The pages and their styles
 ├── components/        # Site sections, brand marks and the error page's UI
 ├── content/           # Page copy
-└── lib/               # Site identity, metadata, social cards and the hero mark engine
+├── lib/               # Site identity, metadata, social cards and the hero mark engine
+└── scripts/           # Downloads and verifies the Switzer fonts before dev, build and start
 ```
 
 Design decisions are recorded in [DESIGN.md](DESIGN.md).

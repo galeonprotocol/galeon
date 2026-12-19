@@ -28,7 +28,7 @@ export interface OgCard {
   footer?: string
 }
 
-/** Switzer, converted from the site's WOFF2 to WOFF because the renderer cannot read WOFF2. */
+/** Switzer's official WOFF files, fetched at build time (scripts/fetch-fonts.mjs): the renderer cannot read WOFF2. */
 async function loadFont(file: string): Promise<ArrayBuffer> {
   const buffer = await readFile(join(process.cwd(), 'lib', 'og', 'fonts', file))
   return buffer.buffer.slice(
@@ -44,8 +44,8 @@ async function loadFont(file: string): Promise<ArrayBuffer> {
  */
 export async function renderOg({ eyebrow, lines, fontSize = 88, footer = TECH }: OgCard) {
   const [light, regular] = await Promise.all([
-    loadFont('switzer-300.woff'),
-    loadFont('switzer-400.woff'),
+    loadFont('Switzer-Light.woff'),
+    loadFont('Switzer-Regular.woff'),
   ])
   const lockupH = 38
   const lockupW = (LOCKUP_NAV.width / LOCKUP_NAV.height) * lockupH
