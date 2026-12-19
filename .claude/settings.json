@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(/packages/protocol-contracts)",
+      "Read(/packages/protocol-contracts/**)",
+      "Edit(/packages/protocol-contracts/**)",
+      "Read(/packages/0xbow)",
+      "Read(/packages/0xbow/**)",
+      "Edit(/packages/0xbow/**)",
+      "Bash(*packages/protocol-contracts*)",
+      "Bash(*packages/0xbow*)",
+      "Bash(node scripts/check-provenance.mjs*)",
+      "Bash(node scripts/check-proofs.mjs*)",
+      "Bash(git submodule *)"
+    ]
+  }
+}

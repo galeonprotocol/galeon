@@ -105,6 +105,7 @@ Open a Decision record issue with public context and alternatives. Copy
 [the template](docs/decisions/template.md) to `docs/decisions/NNNN-short-title.md`,
 link both ways and submit for review. Reserve `0001` for the first public architecture
 decision. Supersede an accepted record with a linked new one.
+[docs/decisions/README.md](docs/decisions/README.md) describes how records are prepared.
 
 Use immutable tags on reviewed commits. Start testnet alpha at `v0.1.0-alpha.1`
 and candidate at `v0.1.0-rc.1`. Increment the suffix for each revised build.

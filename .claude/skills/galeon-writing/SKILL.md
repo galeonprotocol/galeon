@@ -92,7 +92,7 @@ Go in this order, because a well-written text with a wrong fact is still wrong.
 1. **Facts.** Compare each claim and number with the diff or its source. Open
    every link. Confirm that each check you list was run on this version.
 2. **Sensitive content.** Do the
-   [review in CLAUDE.md](../../../CLAUDE.md#sensitive-content-review-before-every-push-mandatory)
+   [review in AGENTS.md](../../../AGENTS.md#sensitive-content-review-before-every-push-mandatory)
    on the full text. It applies to issues, comments, cards and posts as well as
    pushes. Security concerns go through [SECURITY.md](../../../SECURITY.md),
    never a public issue or comment.
