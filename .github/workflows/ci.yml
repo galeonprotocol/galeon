@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
       - name: Install Gitleaks
         working-directory: ${{ runner.temp }}
         run: |
@@ -52,11 +52,11 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec turbo run lint --filter='!@galeon/api' --filter='!@galeon/web' --filter='!@galeon/indexer' --filter='!@galeon/contracts' --filter='!@galeon/pool'
+      - run: pnpm exec turbo run lint
       - run: pnpm format:check
 
   typecheck:
@@ -69,13 +69,13 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
       - run: |
           for task in build typecheck; do
-            pnpm exec turbo run "$task" --filter='!@galeon/api' --filter='!@galeon/web' --filter='!@galeon/indexer' --filter='!@galeon/contracts' --filter='!@galeon/pool'
+            pnpm exec turbo run "$task"
           done
 
   test-stealth:
@@ -88,7 +88,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
@@ -106,153 +106,25 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @galeon/wallet-core --fail-if-no-match test:coverage
       - run: node scripts/coverage.mjs packages/wallet-core >> "$GITHUB_STEP_SUMMARY"
 
-  legacy-build:
-    name: Legacy Mantle / lint, build and typecheck
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: 'pnpm'
-
-      - run: pnpm install --frozen-lockfile
-      - run: |
-          for task in lint build typecheck; do
-            pnpm exec turbo run "$task" --filter=@galeon/api --filter=@galeon/web --filter=@galeon/indexer --filter=@galeon/contracts --filter=@galeon/pool
-          done
-
-  legacy-api:
-    name: Legacy Mantle / API
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: galeon
-          POSTGRES_PASSWORD: galeon
-          POSTGRES_DB: galeon_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-      redis:
-        image: redis:7
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    env:
-      NODE_ENV: test
-      PORT: 3334
-      APP_KEY: test-app-key-at-least-16-chars-long
-      HOST: localhost
-      LOG_LEVEL: silent
-      DB_HOST: 127.0.0.1
-      DB_PORT: 5432
-      DB_USER: galeon
-      DB_PASSWORD: galeon
-      DB_DATABASE: galeon_test
-      REDIS_HOST: 127.0.0.1
-      REDIS_PORT: 6379
-      REDIS_PASSWORD: ''
-      CHAIN_ID: 5003
-      ALLOWED_CHAIN_IDS: 5003,5000
-      RPC_URL: https://rpc.sepolia.mantle.xyz
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: 'pnpm'
-
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @galeon/config build
-      - run: pnpm --filter @galeon/stealth build
-      - run: pnpm --filter @galeon/api --fail-if-no-match test:coverage
-      - run: node scripts/coverage.mjs apps/api >> "$GITHUB_STEP_SUMMARY"
-
-  legacy-contracts:
-    name: Legacy Mantle / Contracts
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: 'pnpm'
-
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @galeon/contracts --fail-if-no-match test
-      - run: pnpm --filter @galeon/contracts --fail-if-no-match test:coverage
-      - run: node scripts/coverage.mjs packages/contracts >> "$GITHUB_STEP_SUMMARY"
-
-  legacy-indexer:
-    name: Legacy Mantle / Indexer
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: 'pnpm'
-
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @galeon/config build
-      - run: pnpm --filter @galeon/stealth build
-      - run: pnpm --filter @galeon/indexer --fail-if-no-match test:coverage
-      - run: node scripts/coverage.mjs apps/indexer >> "$GITHUB_STEP_SUMMARY"
-
   gate:
     name: CI gate
-    needs:
-      [
-        proofs,
-        lint,
-        typecheck,
-        test-stealth,
-        test-wallet-core,
-        legacy-build,
-        legacy-api,
-        legacy-contracts,
-        legacy-indexer,
-      ]
+    needs: [proofs, lint, typecheck, test-stealth, test-wallet-core]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
       - run: node scripts/ci-gate.mjs
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           NEEDS: ${{ toJSON(needs) }}

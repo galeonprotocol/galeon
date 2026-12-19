@@ -1,0 +1,67 @@
+# Repository layout for the 2027 build
+
+This is the target layout of this repository for the 2027 design described in
+[decision record 0001](decisions/0001-2027-architecture.md). Folders marked
+"planned" don't exist yet. Each one is created in the pull request that adds its
+first code, so the tree only ever shows work that is real. Nothing here is
+deployed or audited.
+
+```
+galeon/
+├── apps/
+│   ├── site/                # Public site (exists)
+│   ├── app/                 # Recipient wallet (planned)
+│   └── dashboard/           # Organization dashboard (planned)
+├── packages/
+│   ├── wallet-core/         # Wallet logic (exists)
+│   ├── stealth/             # Stealth addresses (exists)
+│   ├── circuits/            # Proof circuits (planned)
+│   ├── prover/              # Rust/WebAssembly prover (planned)
+│   ├── protocol-contracts/  # Contracts, separate authorship (exists)
+│   ├── eslint-config/       # Shared lint rules (exists)
+│   └── 0xbow/               # Upstream reference, uninitialized
+├── research/2027/           # Feasibility runs
+└── docs/                    # Decision records, this file, litepaper
+```
+
+## Apps
+
+- **`apps/site`** is the Next.js marketing site at
+  [galeonprotocol.org](https://www.galeonprotocol.org). It holds no wallet code.
+- **`apps/app`** will be the wallet that people receive and withdraw with. It is
+  a client-only static web app: keys, notes and proofs stay on the device, and
+  no Galeon server sees them. It has to run on low-end devices.
+- **`apps/dashboard`** will be the tool organizations use to send payouts and
+  look after the accounts they manage for recipients.
+
+## Packages
+
+- **`packages/wallet-core`** holds the wallet logic that both apps share: keys
+  from one recovery phrase, notes, scanning and restore.
+- **`packages/stealth`** is the EIP-5564/6538 stealth address library, carried
+  over from the 2025 prototype. It needs review before reuse.
+- **`packages/circuits`** will hold the circuits the vault verifies, built on the
+  Privacy Pools v2 circuit logic and moved to the BLS12-381 curve, with their
+  build scripts and test keys.
+- **`packages/prover`** will be the prover the wallet calls, written in Rust with
+  arkworks and compiled to WebAssembly. Where a browser can't run it, the wallet
+  falls back to snarkjs behind the same interface.
+- **`packages/protocol-contracts`** is the contract workspace. Only the
+  designated contract author writes code there, in an isolated checkout, as
+  [CONTRIBUTING.md](../CONTRIBUTING.md) describes. Other work doesn't open it.
+- **`packages/0xbow`** is the upstream submodule, kept for reference and left
+  uninitialized. Nothing builds from it, and the new contracts are not derived
+  from it.
+- **`packages/eslint-config`** is shared lint configuration.
+
+## Other folders
+
+- **`research/2027`** holds the feasibility runs the decision record cites.
+  Anyone can repeat them.
+- **`docs`** holds the decision records, this file, the architecture diagram,
+  the dependency inventory and the [v0.1 litepaper](litepaper-v0.1.md). The
+  litepaper describes the 2025 prototype, so the decision record wins where
+  they differ.
+
+The 2025 Mantle prototype is not part of this layout. It is kept at the tag
+[`mantle-legacy-v1`](https://github.com/galeonprotocol/galeon/releases/tag/mantle-legacy-v1).

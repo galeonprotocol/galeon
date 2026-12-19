@@ -1,4 +1,12 @@
 packages:
-  - "apps/*"
-  - "packages/*"
-  - "!packages/0xbow" # Exclude submodule (read-only reference)
+  - 'apps/*'
+  - 'packages/*'
+  - '!packages/0xbow' # Exclude submodule (read-only reference)
+
+overrides:
+  js-yaml@4: ^4.3.2
+  ws@8: ^8.23.0
+
+# esbuild ships its binary as an optional dependency, so its install script is not needed.
+allowBuilds:
+  esbuild: false

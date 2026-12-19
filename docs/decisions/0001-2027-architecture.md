@@ -105,7 +105,15 @@ Testnet only. The first alpha enables three operations: deposit, single-input wi
 
 ### 7. The Mantle prototype
 
-The Mantle deployment stays as an experimental prototype. It is not maintained, and nothing is migrated from it. The old merge-deposit circuit is excluded from any reviewed release. Its files in this repo, including `apps/web/public/circuits/mergeDeposit_final.zkey`, belong to the 2025 prototype only. The new system has no merge circuit and uses none of them.
+The Mantle deployment stays as an experimental prototype. It is not maintained, and nothing is migrated from it. Its source is preserved at the tag [`mantle-legacy-v1`](https://github.com/galeonprotocol/galeon/releases/tag/mantle-legacy-v1) and has been removed from `main`. The old merge-deposit circuit is excluded from any reviewed release; its files, including `mergeDeposit_final.zkey`, belong to the 2025 prototype only, and the new system uses none of them.
+
+**What carries over from 2025.** No prototype code runs in the 2027 system except the stealth library, which is being reworked to match the ERC-5564 reference and derive keys from the seed only. The ideas carry over:
+
+- **Ports**, named links for receiving payments, lead to the 2027 receive links.
+- **Shipwreck**, the prototype's compliance reports, is the starting point for selective disclosure to auditors.
+- **Merge-on-deposit** addressed many small payments to one person. The problem stays open in the 2027 design work, with a different approach.
+- **Receipt anchoring** points toward a pool that commits to a complete, ordered record of payments, so that missing records can be detected.
+- **The deployment itself** showed that a small team can ship stealth payments and a privacy pool end to end.
 
 ### 8. Proof system
 

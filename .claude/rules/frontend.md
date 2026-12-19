@@ -1,27 +1,25 @@
 ---
-paths: apps/web/**/*.{ts,tsx}
+paths: apps/site/**/*.{ts,tsx}
 ---
 
-# Frontend (Next.js 15 + React 19)
+# Public site (Next.js 16 + React 19)
 
 - App Router only (not Pages Router)
 - Server Components by default, `'use client'` when needed
-- Tailwind v4 + shadcn/ui for styling
-- wagmi v2 + viem for wallet ops
-- TanStack Query for server state
+- Tailwind v4 for the error pages; the site's own styles live in `app/(marketing)/styles/`
+- No wallet code on the public site
 
 ## Structure
 
 ```
-app/           # Routes + layouts
-components/ui/ # shadcn components
-components/    # Feature components
-hooks/         # Custom hooks
-lib/           # Utilities
+app/(marketing)/ # Pages, layout and styles
+components/      # Site sections, brand marks, ui/ for the error page
+content/         # Page copy
+lib/             # Site identity, metadata, social cards, hero mark engine
 ```
 
 ## Rules
 
 - One component per file
-- Handle wallet errors gracefully
-- Show loading states during transactions
+- Copy lives in `content/`, not in components
+- Follow `apps/site/DESIGN.md`

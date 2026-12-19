@@ -1,13 +1,25 @@
 # Galeon
 
-Open-source privacy protocol: EIP-5564 stealth addresses, privacy pools and selective disclosure. Started at the Mantle Hackathon 2025.
+Open-source privacy protocol: EIP-5564 stealth addresses, privacy pools and selective disclosure. Started at the Mantle Hackathon 2025. The 2025 prototype (web app, API, indexer, contracts, pool SDK) is kept at the tag `mantle-legacy-v1` and is no longer on `main`; its contracts stay deployed on Mantle, unmaintained and unaudited. `main` holds the 2027 work and the public site.
+
+## Structure
+
+- `apps/site` - Public site (galeonprotocol.org). No wallet code.
+- `packages/wallet-core` - Wallet logic for the 2027 vault (keys, notes, scan, restore on BLS12-381)
+- `packages/stealth` - EIP-5564/6538 stealth address library, from the prototype
+- `packages/protocol-contracts` - Clean-room contract workspace (designated contract author only)
+- `packages/0xbow` - Upstream submodule, kept uninitialized
+- `packages/eslint-config` - Shared ESLint configuration
+- `research/2027` - Feasibility runs behind the decision record
+- `docs/decisions` - Decision records; `0001-2027-architecture.md` is the 2027 design
+- `docs/architecture.md` - Target 2027 layout, including planned folders
+
+Clean-room boundary: never open, read, search or list `packages/protocol-contracts` (designated contract author only) or `packages/0xbow` (keep it uninitialized), and never write contract code outside that workspace. See `AGENTS.md`.
 
 ## Critical Files
 
 - `galeon-hackathon-plan.md` - **DO NOT MODIFY** unless explicitly requested
-- `PROGRESS.md` - Global progress tracker (update on major milestones)
-- `apps/*/PROGRESS.md` - App-specific progress
-- `packages/*/PROGRESS.md` - Package-specific progress
+- `packages/*/PROGRESS.md` - Package-specific progress (update on major milestones)
 
 ## Repository and Ops
 
@@ -15,7 +27,7 @@ Open-source privacy protocol: EIP-5564 stealth addresses, privacy pools and sele
 - This repo stays **public**. Security-sensitive work (unfixed vulnerabilities, review findings before fixes) stays private until fixed.
 - All non-code work (grant status, deadlines, decisions, contracts, money rules) lives in the private repo `galeonprotocol/galeon-ops` (local: `../galeon-ops`). Read its `CLAUDE.md`, `STATUS.md` and `DEADLINES.md` before planning work, and record decisions there, not here. Never copy private ops content into this public repo.
 - Technical work is tracked here (issues, PRs, public project board); ops tasks are tracked in `galeon-ops`.
-- Vercel (`galeon-web`) is connected to this repo. Railway is intentionally **not** connected while production is stopped: reconnecting makes every push to `main` redeploy the worker and scheduler.
+- Vercel (`galeon-web`) is connected to this repo and builds the public site from `apps/site`. Railway is not connected: the 2025 backend it hosted is no longer on `main`. Don't reconnect it without explicit approval.
 
 ## Sensitive-content review before every push (mandatory)
 
@@ -39,8 +51,7 @@ pnpm dev              # Start all in dev mode
 pnpm build            # Build all
 pnpm typecheck        # TypeScript check
 pnpm test             # Run tests
-pnpm --filter web dev # Frontend only
-pnpm --filter api dev # Backend only
+pnpm --filter @galeon/site dev # Public site only
 ```
 
 ## Code Standards
@@ -48,7 +59,7 @@ pnpm --filter api dev # Backend only
 - **Files**: <300 LOC target, 1000 max
 - **Functions**: <50 LOC
 - **No `any`**: Use strict TypeScript
-- **DRY**: Shared crypto logic in `packages/stealth`
+- **DRY**: Shared crypto logic in `packages/wallet-core` and `packages/stealth`
 
 ## Naming
 
@@ -68,7 +79,7 @@ pnpm --filter api dev # Backend only
 
 ## Stack
 
-Frontend: Next.js 16, React 19, Tailwind v4, wagmi v3
-Backend: AdonisJS 6, Lucid ORM, Transmit SSE
-Contracts: Solidity 0.8.24, Hardhat 2.28
-Crypto: @noble/curves 2.0, @noble/hashes 2.0
+Public site: Next.js 16, React 19, Tailwind v4
+Wallet core: TypeScript, BLS12-381, HPKE, Vitest
+Contracts: `packages/protocol-contracts`; toolchain choices need explicit approval (see `AGENTS.md`)
+Crypto: @noble/curves 2, @noble/hashes 2, @noble/ciphers 2

@@ -32,7 +32,6 @@ Thumbs.db
 
 # Testing
 coverage/
-/packages/contracts/coverage.json
 
 # Logs
 *.log
@@ -45,8 +44,8 @@ CLAUDE.local.md
 .mcp.json
 .claude/settings.local.json
 .claude/worktrees/
-apps/web/.agents/
-apps/web/.claude/
+apps/site/.agents/
+apps/site/.claude/
 
 # Hardhat
 cache/

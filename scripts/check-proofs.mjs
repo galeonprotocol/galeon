@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto'
 import { lstatSync, readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-const prototype = '068556e8275073069cd5a8d70a0cfd15eb7c7529'
 const gitPaths = (...args) =>
   execFileSync('git', args, { encoding: 'utf8' }).split('\0').filter(Boolean)
 
@@ -48,31 +47,8 @@ export function checkArtifacts(paths, manifest, digest) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  // Exempt only unchanged prototype files. Renames and new files get checked.
-  const exceptions = [
-    'apps/web/public/circuits',
-    'packages/contracts/contracts',
-    'packages/pool/src',
-    ...['Entrypoint', 'PrivacyPoolSimple', 'PrivacyPoolComplex'].map(
-      (name) => 'packages/contracts/test/Galeon' + name + '.test.ts'
-    ),
-  ]
-  const unchanged = new Set(
-    gitPaths('ls-tree', '-rz', '--name-only', prototype, '--', ...exceptions)
-  )
-  for (const path of gitPaths(
-    'diff',
-    '--no-renames',
-    '--name-only',
-    '-z',
-    prototype,
-    '--',
-    ...exceptions
-  )) {
-    unchanged.delete(path)
-  }
   const paths = gitPaths('ls-files', '-z', '--cached', '--others', '--exclude-standard').filter(
-    (path) => !unchanged.has(path) && !/^packages\/0xbow(?:\/|$)/.test(path)
+    (path) => !/^packages\/0xbow(?:\/|$)/.test(path)
   )
   if (process.argv[2] === 'artifacts') {
     checkArtifacts(paths, JSON.parse(read('config/proof-artifacts.json')), (path) =>

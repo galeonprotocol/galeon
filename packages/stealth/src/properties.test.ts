@@ -33,8 +33,8 @@ const portIndexArb = fc.integer({ min: 0, max: 1000000 })
 
 describe('Property-based Tests', () => {
   describe('Key Derivation Properties', () => {
-    it('deriveStealthKeys is deterministic', () => {
-      fc.assert(
+    it('deriveStealthKeys is deterministic', async () => {
+      await fc.assert(
         fc.property(signatureArb, (sig) => {
           const keys1 = deriveStealthKeys(sig)
           const keys2 = deriveStealthKeys(sig)
@@ -47,8 +47,8 @@ describe('Property-based Tests', () => {
       )
     })
 
-    it('derivePortKeys produces different keys for different indices', () => {
-      fc.assert(
+    it('derivePortKeys produces different keys for different indices', async () => {
+      await fc.assert(
         fc.property(signatureArb, portIndexArb, (sig, index) => {
           const keys1 = derivePortKeys(sig, index)
           const keys2 = derivePortKeys(sig, index + 1)
@@ -63,8 +63,8 @@ describe('Property-based Tests', () => {
       )
     })
 
-    it('meta-address round-trips through parse/format', () => {
-      fc.assert(
+    it('meta-address round-trips through parse/format', async () => {
+      await fc.assert(
         fc.property(signatureArb, (sig) => {
           const keys = deriveStealthKeys(sig)
           const parsed = parseStealthMetaAddress(keys.stealthMetaAddress)
@@ -79,8 +79,8 @@ describe('Property-based Tests', () => {
       )
     })
 
-    it('spending and viewing keys are independent', () => {
-      fc.assert(
+    it('spending and viewing keys are independent', async () => {
+      await fc.assert(
         fc.property(signatureArb, (sig) => {
           const keys = deriveStealthKeys(sig)
 
@@ -94,8 +94,8 @@ describe('Property-based Tests', () => {
   })
 
   describe('Stealth Address Properties', () => {
-    it('generate → derive produces matching address (symmetry)', () => {
-      fc.assert(
+    it('generate → derive produces matching address (symmetry)', async () => {
+      await fc.assert(
         fc.property(signatureArb, privateKeyArb, (sig, ephemeralKey) => {
           const keys = deriveStealthKeys(sig)
 
@@ -119,8 +119,8 @@ describe('Property-based Tests', () => {
       )
     })
 
-    it('view tag is consistent between generation and computation', () => {
-      fc.assert(
+    it('view tag is consistent between generation and computation', async () => {
+      await fc.assert(
         fc.property(signatureArb, privateKeyArb, (sig, ephemeralKey) => {
           const keys = deriveStealthKeys(sig)
 
@@ -137,8 +137,8 @@ describe('Property-based Tests', () => {
       )
     })
 
-    it('different ephemeral keys produce different stealth addresses', () => {
-      fc.assert(
+    it('different ephemeral keys produce different stealth addresses', async () => {
+      await fc.assert(
         fc.property(signatureArb, privateKeyArb, privateKeyArb, (sig, eph1, eph2) => {
           // Skip if ephemeral keys are the same
           if (bytesToHex(eph1) === bytesToHex(eph2)) return true
@@ -158,8 +158,8 @@ describe('Property-based Tests', () => {
   })
 
   describe('View Tag Properties', () => {
-    it('view tag is in valid range [0, 255]', () => {
-      fc.assert(
+    it('view tag is in valid range [0, 255]', async () => {
+      await fc.assert(
         fc.property(signatureArb, privateKeyArb, (sig, ephemeralKey) => {
           const keys = deriveStealthKeys(sig)
 
@@ -206,10 +206,12 @@ describe('Property-based Tests', () => {
   })
 
   describe('Input Validation Properties', () => {
-    it('hexToBytes rejects odd-length strings', () => {
-      fc.assert(
+    it('hexToBytes rejects odd-length strings', async () => {
+      await fc.assert(
         fc.property(
-          fc.hexaString({ minLength: 1, maxLength: 100 }).filter((s) => s.length % 2 === 1),
+          fc
+            .string({ unit: fc.constantFrom(...'0123456789abcdef'), minLength: 1, maxLength: 100 })
+            .filter((s) => s.length % 2 === 1),
           (oddHex) => {
             expect(() => hexToBytes(oddHex)).toThrow('odd length')
           }
@@ -218,7 +220,7 @@ describe('Property-based Tests', () => {
       )
     })
 
-    it('hexToBytes rejects invalid characters', () => {
+    it('hexToBytes rejects invalid characters', async () => {
       const invalidHexArb = fc.string({ minLength: 2, maxLength: 10 }).filter((s) => {
         // Must have even length
         if (s.length % 2 !== 0) return false
@@ -228,7 +230,7 @@ describe('Property-based Tests', () => {
         return clean.length > 0 && /[^0-9a-fA-F]/.test(clean)
       })
 
-      fc.assert(
+      await fc.assert(
         fc.property(invalidHexArb, (invalidHex) => {
           expect(() => hexToBytes(invalidHex)).toThrow('invalid characters')
         }),
@@ -236,8 +238,8 @@ describe('Property-based Tests', () => {
       )
     })
 
-    it('bytesToHex → hexToBytes round-trips', () => {
-      fc.assert(
+    it('bytesToHex → hexToBytes round-trips', async () => {
+      await fc.assert(
         fc.property(fc.uint8Array({ minLength: 1, maxLength: 100 }), (bytes) => {
           const hex = bytesToHex(bytes)
           const back = hexToBytes(hex)

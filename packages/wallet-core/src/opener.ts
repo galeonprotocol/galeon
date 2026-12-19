@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Ways to open many envelopes for one viewing key. All give the same plaintexts.
+import { randomBytes, toHex } from './bytes.js'
 import { ENVELOPE_INFO, type OpenJob, hpkeOpen } from './envelope.js'
-import { kem } from './envelope-suite.js'
+import { kem, suite } from './envelope-suite.js'
+import { check } from './errors.js'
 import { openFirst, recipientKey } from './hpke-open.js'
 import { type X25519, nobleX25519 } from './x25519.js'
 
 /** Opens a batch of envelopes. Each result is the plaintext, or `null` if not for this key. */
 export interface EnvelopeOpener {
   openAll(view: CryptoKeyPair, jobs: readonly OpenJob[]): Promise<(Uint8Array | null)[]>
+  /**
+   * Optional: tests every backend the opener splits batches across, such as each worker of
+   * a pool, and throws `opener` if one gives a wrong result. {@link checkOpener} calls it.
+   */
+  check?(view: CryptoKeyPair): Promise<void>
 }
 
 /**
@@ -40,4 +47,52 @@ export const hpkeOpener: EnvelopeOpener = {
     for (const j of jobs) out.push(await hpkeOpen(view, j))
     return out
   },
+}
+
+/** A test message sealed to a viewing key, and a check of what an opener made of it. */
+export interface OpenerTest {
+  /** The sealed message, then a copy whose bound data was changed. */
+  readonly jobs: readonly OpenJob[]
+  /** Throws `opener` unless `out` is the message and then `null`. */
+  verify(out: unknown): void
+}
+
+/** Seals a fresh test message to `view` with the HPKE library. */
+export async function openerTest(view: CryptoKeyPair): Promise<OpenerTest> {
+  const message = randomBytes(32)
+  const aad = randomBytes(32)
+  const sender = await suite.createSenderContext({
+    recipientPublicKey: view.publicKey,
+    info: ENVELOPE_INFO,
+  })
+  const ct = new Uint8Array(await sender.seal(message, aad))
+  const enc = new Uint8Array(sender.enc)
+  const changed = aad.map((x, i) => (i === 0 ? x ^ 1 : x))
+  return {
+    jobs: [
+      { enc, ct, aad },
+      { enc, ct, aad: changed },
+    ],
+    verify(out) {
+      const ok =
+        Array.isArray(out) &&
+        out.length === 2 &&
+        out[0] instanceof Uint8Array &&
+        toHex(out[0]) === toHex(message) &&
+        out[1] === null
+      check(ok, 'opener')
+    },
+  }
+}
+
+/**
+ * Opens an {@link openerTest} through `opener`, then runs the opener's own `check`, if it has
+ * one, for backends a single batch does not reach. Throws `opener` on a wrong result, so a
+ * broken backend fails the scan instead of finding no notes. Errors the opener throws are
+ * passed on.
+ */
+export async function checkOpener(opener: EnvelopeOpener, view: CryptoKeyPair): Promise<void> {
+  const test = await openerTest(view)
+  test.verify(await opener.openAll(view, test.jobs))
+  await opener.check?.(view)
 }
