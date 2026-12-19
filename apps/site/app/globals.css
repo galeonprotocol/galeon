@@ -1,5 +1,4 @@
 @import 'tailwindcss';
-@import './tw-animate.css';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -69,22 +68,7 @@
   --color-cyan-600: #0891b2;
   --color-cyan-700: #0e7490;
 
-  /* Wood & Brass Tones (shipwreck warmth) */
-  --color-wood-50: #faf8f5;
-  --color-wood-100: #f5f0e8;
-  --color-wood-200: #e8dcc8;
-  --color-wood-300: #d4c4a8;
-  --color-wood-400: #b8a07a;
-  --color-wood-500: #9c8258;
-  --color-wood-600: #826b45;
-  --color-wood-700: #6b5638;
-  --color-brass-400: #d4a855;
-  --color-brass-500: #b8942e;
-
-  /* Underwater Glass tokens */
-  --glass-underwater: rgba(8, 145, 178, 0.08);
-  --glass-underwater-border: rgba(8, 145, 178, 0.15);
-  --glass-wood-accent: rgba(156, 130, 88, 0.12);
+  /* Glass card shadows (error page) */
   --shadow-caustic: 0 4px 24px rgba(6, 182, 212, 0.1);
   --shadow-caustic-hover: 0 8px 32px rgba(6, 182, 212, 0.15);
 }
@@ -192,7 +176,7 @@
 }
 
 /* =============================================================================
-   DARK MODE (For future use - currently light-only for hackathon)
+   DARK MODE
    ============================================================================= */
 .dark {
   --background: #141418;
@@ -284,114 +268,5 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
-  }
-}
-
-/* =============================================================================
-   COMPONENT UTILITIES
-   ============================================================================= */
-/* =============================================================================
-   WAVE & SEA ANIMATIONS (Receipt page)
-   ============================================================================= */
-@keyframes wave-slow {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  50% {
-    transform: translateX(-25px);
-  }
-}
-
-@keyframes wave-medium {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  50% {
-    transform: translateX(25px);
-  }
-}
-
-@keyframes wave-fast {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  50% {
-    transform: translateX(-15px);
-  }
-}
-
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0) scale(1);
-    opacity: 0.3;
-  }
-  50% {
-    transform: translateY(-20px) scale(1.1);
-    opacity: 0.6;
-  }
-}
-
-@layer components {
-  /* Wave animations */
-  .animate-wave-slow {
-    animation: wave-slow 8s ease-in-out infinite;
-  }
-
-  .animate-wave-medium {
-    animation: wave-medium 6s ease-in-out infinite;
-  }
-
-  .animate-wave-fast {
-    animation: wave-fast 4s ease-in-out infinite;
-  }
-
-  .animate-float {
-    animation: float 6s ease-in-out infinite;
-  }
-
-  /* Glass card effect */
-  .glass-card {
-    background: var(--glass-background);
-    backdrop-filter: blur(var(--glass-blur));
-    -webkit-backdrop-filter: blur(var(--glass-blur));
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-glass);
-  }
-
-  /* Text shadow for glass backgrounds */
-  .glass-text-safe {
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
-  }
-
-  /* Focus ring utility */
-  .focus-ring {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-  }
-
-  /* Underwater glass effect with fallback
-     Per Josh W. Comeau: low opacity (10-20%) for the blur to show through */
-  .glass-underwater {
-    background: rgba(255, 255, 255, 0.9);
-    border: 1px solid rgba(255, 255, 255, 0.5);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-caustic);
-  }
-
-  @supports (backdrop-filter: blur(16px)) {
-    .glass-underwater {
-      background: rgba(255, 255, 255, 0.15);
-      backdrop-filter: blur(16px) saturate(180%);
-      -webkit-backdrop-filter: blur(16px) saturate(180%);
-      border: 1px solid rgba(255, 255, 255, 0.3);
-      box-shadow:
-        var(--shadow-caustic),
-        inset 0 1px 0 rgba(255, 255, 255, 0.5);
-    }
   }
 }

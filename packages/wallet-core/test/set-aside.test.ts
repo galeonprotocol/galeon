@@ -311,6 +311,8 @@ describe('received notes', () => {
     const { chain, first } = await sandwich(async () => {})
     await spend(chain, w, first, [{ owner: w.owner, value: 1n }])
     const { found } = await scan(w, chain.log)
+    // The first and last deposits and the change; an empty scan would pass the checks below
+    expect(found).toHaveLength(3)
     expect(found.every((f) => !f.received)).toBe(true)
     for (const f of found) expect(requireSourceProvable(f)).toEqual(f.note)
   })
