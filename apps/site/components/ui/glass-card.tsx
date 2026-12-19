@@ -87,7 +87,7 @@ const GlassCardTitle = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTM
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn('text-foreground text-lg font-semibold leading-none tracking-tight', className)}
+      className={cn('text-foreground text-lg leading-none font-semibold tracking-tight', className)}
       {...props}
     />
   )

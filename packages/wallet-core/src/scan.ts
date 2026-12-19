@@ -34,8 +34,7 @@ export interface EnvelopeAt {
  * its commitment and can be spent, but must never support a proof of source.
  */
 export type Provenance =
-  | { readonly verified: true }
-  | { readonly verified: false; readonly reason: string }
+  { readonly verified: true } | { readonly verified: false; readonly reason: string }
 
 export interface FoundNote {
   readonly note: Note

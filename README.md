@@ -63,8 +63,8 @@ The 2025 prototype (web app, API, indexer, contracts and pool SDK) is at the tag
 
 ### Prerequisites
 
-- Node.js 22+
-- pnpm 10.6+
+- Node.js 26 (current LTS, see `.nvmrc`)
+- pnpm 12 (pinned in `packageManager`)
 
 ### Installation
 
