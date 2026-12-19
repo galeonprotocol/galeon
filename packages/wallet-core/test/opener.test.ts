@@ -128,6 +128,25 @@ describe('opener check before a scan', () => {
     }
   })
 
+  it('rejects a pool where only a later worker is broken', async () => {
+    for (const bad of [1, 2, 3]) {
+      let spawned = 0
+      const spawn = (): OpenWorker => {
+        if (spawned++ !== bad) return inThread()
+        const w: OpenWorker = {
+          onmessage: null,
+          postMessage: (req) =>
+            w.onmessage?.({ data: { id: req.id, results: req.jobs.map(() => null) } }),
+          terminate() {},
+        }
+        return w
+      }
+      const pool = workerOpener({ spawn, size: 4, backend: 'noble' })
+      expect(await rejection(() => checkOpener(pool, s.rotated.view))).toBe('opener')
+      pool.close()
+    }
+  })
+
   it('stops a scan with a broken opener instead of returning an empty wallet', async () => {
     let calls = 0
     const silent: EnvelopeOpener = {
