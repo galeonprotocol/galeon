@@ -1,0 +1,12 @@
+# Clean room for Codex. The sandbox can't read packages/protocol-contracts or
+# packages/0xbow. Codex applies this file only when the project is trusted.
+# See AGENTS.md, section "Clean room".
+default_permissions = "galeon"
+
+[permissions.galeon]
+extends = ":workspace"
+
+[permissions.galeon.filesystem.":workspace_roots"]
+"." = "write"
+"packages/protocol-contracts" = "none"
+"packages/0xbow" = "none"

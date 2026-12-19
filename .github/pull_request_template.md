@@ -9,7 +9,7 @@ Writing guide: .claude/skills/galeon-writing/references/pull-request.md
 <!-- Add the result to each line, or "Not applicable" and why. -->
 
 - [ ] Checks run, their results, and any skipped with the reason:
-- [ ] Line coverage of affected packages, explaining any decrease:
+- [ ] Line coverage of affected packages, before and after (it must not drop):
 - [ ] Proof or value paths, results with valid and altered real proofs:
 
 ## Provenance

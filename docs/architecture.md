@@ -34,6 +34,20 @@ galeon/
 - **`apps/dashboard`** will be the tool organizations use to send payouts and
   look after the accounts they manage for recipients.
 
+### Ready for collection and helper flows
+
+People who receive hundreds or thousands of small payments will get two flows
+after the MVP: a collection address and an opt-in helper. Neither ships in the
+MVP, and their designs will come in their own decision records. The wallet is
+built ready for them from its first version, so adding them doesn't mean
+reworking it:
+
+- the balance model has room for states other than spendable, such as funds
+  waiting at a collection address or with a helper the person chose;
+- routes are organized so the new screens slot in beside the existing ones;
+- user messages are kept in one place, with room for the texts these flows
+  need.
+
 ## Packages
 
 - **`packages/wallet-core`** holds the wallet logic that both apps share: keys

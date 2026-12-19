@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Encrypted note envelopes. Layout: version (1) | enc (32) | nonce (32) | ciphertext.
+// Encrypted note envelopes. Layout: header (version, KEM id, enc, nonce) | ciphertext.
 import { DecapError, DeserializeError, HpkeError, OpenError } from '@hpke/core'
 import { concatBytes, fromHex, randomBytes, toBigInt, toHex, uint, utf8ToBytes } from './bytes.js'
 import { type VaultConfig, depositId, domain, vaultConfig } from './config.js'
+import { HEADER_SIZE, checkIds, envelopeHeader, envelopeParts } from './envelope-header.js'
 import { kem, suite } from './envelope-suite.js'
 import { check } from './errors.js'
 import { FIELD_BYTES, H, field } from './field.js'
@@ -10,12 +11,10 @@ import { type Note, commitment, precommitment } from './notes.js'
 
 const W = FIELD_BYTES
 const INFO = utf8ToBytes('Galeon/v1')
-const HEADER = 1 + 32 + 32
 /** Plaintext: secret, value, token, label, origin, id, source tx, source index, parent. */
 const PLAIN = W + 16 + 20 + W + W + 32 + 32 + 4 + W
 /** Envelope size in bytes. */
-export const ENVELOPE_SIZE = HEADER + PLAIN + 16
-export const ENVELOPE_VERSION = 1
+export const ENVELOPE_SIZE = HEADER_SIZE + PLAIN + 16
 
 export const ROLES = ['deposit', 'transfer', 'asp'] as const
 export type Role = (typeof ROLES)[number]
@@ -78,12 +77,15 @@ function validate(c: VaultConfig, n: Note, role: Role, cm: bigint): Note {
   return n
 }
 
-/** Checks the size, encoding and version of an envelope without opening it. */
+/**
+ * Checks the encoding, version, KEM id and size of an envelope without opening it. The ids
+ * come before the size, since another version or suite may have another size.
+ */
 export function checkHeader(wire: unknown): asserts wire is string {
-  const ok =
-    typeof wire === 'string' && wire.length === 2 * ENVELOPE_SIZE && /^[0-9a-f]+$/.test(wire)
-  check(ok, 'length')
-  check(wire.startsWith('01'), 'version')
+  const hex = typeof wire === 'string' && wire.length % 2 === 0 && /^[0-9a-f]+$/.test(wire)
+  check(hex, 'length')
+  checkIds(fromHex(wire.slice(0, 4)))
+  check(wire.length === 2 * ENVELOPE_SIZE, 'length')
 }
 
 export interface SealTarget {
@@ -102,7 +104,7 @@ export async function seal(config: VaultConfig, n: Note, to: SealTarget): Promis
   const recipientPublicKey = await kem.deserializePublicKey(fromHex(pub))
   const sender = await suite.createSenderContext({ recipientPublicKey, info: INFO })
   const enc = new Uint8Array(sender.enc)
-  const header = concatBytes(uint(ENVELOPE_VERSION, 1), enc, randomBytes(32))
+  const header = envelopeHeader(enc, randomBytes(32))
   const bytes = encode(n)
   const back = decode(bytes, n.owner)
   // A transfer only has to open its commitment: change keeps its input's history as it is.
@@ -144,9 +146,8 @@ export interface OpenJob {
 /** Splits an envelope whose header was checked into the parts an opener needs. */
 export function envelopeJob(config: VaultConfig, wire: string, at: OpenTarget): OpenJob {
   const c = vaultConfig(config)
-  const b = fromHex(wire)
-  const data = aad(c, at.role, at.slot, at.commitment, b.subarray(0, HEADER))
-  return { enc: b.subarray(1, 33), ct: b.subarray(HEADER), aad: data }
+  const { header, enc, ct } = envelopeParts(fromHex(wire))
+  return { enc, ct, aad: aad(c, at.role, at.slot, at.commitment, header) }
 }
 
 /** Opens one envelope with the HPKE library. `null` if it is not for this key. */

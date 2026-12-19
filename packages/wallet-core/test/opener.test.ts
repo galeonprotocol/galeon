@@ -8,6 +8,8 @@ import {
   type EnvelopeOpener,
   answerOpen,
   checkHeader,
+  ENVELOPE_KEM,
+  HEADER_SIZE,
   checkOpener,
   envelopeJob,
   hpkeOpener,
@@ -18,6 +20,7 @@ import {
   scan,
   workerOpener,
 } from '../src/index.js'
+import { openerTest } from '../src/opener.js'
 import { type Scenario, scenario } from './fixture.js'
 import { rejection } from './helpers.js'
 
@@ -126,6 +129,29 @@ describe('opener check before a scan', () => {
     for (const opener of broken) {
       expect(await rejection(() => checkOpener(opener, s.rotated.view))).toBe('opener')
     }
+  })
+
+  it('seals its test message under the current header, bound as associated data', async () => {
+    const test = await openerTest(s.rotated.view)
+    const [good, changed] = test.jobs
+    const header = good.aad.subarray(good.aad.length - HEADER_SIZE)
+    expect(Buffer.from(header.subarray(0, 2)).toString('hex')).toBe('0201')
+    expect(Buffer.from(header.subarray(2, 34))).toEqual(Buffer.from(good.enc))
+    const diff = [...good.aad].flatMap((x, i) => (x === changed.aad[i] ? [] : [i]))
+    expect(diff).toEqual([good.aad.length - HEADER_SIZE + 1])
+    expect(changed.aad[diff[0]]).toBe(ENVELOPE_KEM.X25519_MLKEM)
+  })
+
+  it('rejects an opener that ignores the bound header', async () => {
+    const real = localOpener(nobleX25519)
+    const unbound: EnvelopeOpener = {
+      openAll: (view, jobs) =>
+        real.openAll(
+          view,
+          jobs.map((j) => ({ ...j, aad: jobs[0].aad }))
+        ),
+    }
+    expect(await rejection(() => checkOpener(unbound, s.rotated.view))).toBe('opener')
   })
 
   it('rejects a pool where only a later worker is broken', async () => {

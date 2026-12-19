@@ -24,6 +24,10 @@ updates:
       # @noble/hashes with them, by hand, so only one copy of each ships.
       - dependency-name: '@noble/curves'
       - dependency-name: '@noble/hashes'
+      # typescript-eslint supports TypeScript below 6.1 only. Take TypeScript majors by hand
+      # once typescript-eslint supports them.
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: github-actions
     directory: '/'

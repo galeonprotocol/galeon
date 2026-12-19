@@ -23,6 +23,7 @@ import {
   viewingKem,
 } from '../src/index.js'
 import { concatBytes, fromHex, randomBytes, toHex, uint } from '../src/bytes.js'
+import { envelopeHeader } from '../src/envelope-header.js'
 import { suite } from '../src/envelope-suite.js'
 import { CONFIG, Chain, PHRASE, UNIT, deposit, makeAsp, spend } from './fixture.js'
 import { rejection } from './helpers.js'
@@ -55,7 +56,7 @@ async function encrypt(pub: string, plain: Uint8Array, cm: bigint): Promise<stri
   const recipientPublicKey = await viewingKem.deserializePublicKey(fromHex(pub))
   const info = new TextEncoder().encode('Galeon/v1')
   const sender = await suite.createSenderContext({ recipientPublicKey, info })
-  const header = concatBytes(uint(1, 1), new Uint8Array(sender.enc), randomBytes(32))
+  const header = envelopeHeader(new Uint8Array(sender.enc), randomBytes(32))
   const aad = concatBytes(domain(CONFIG), uint(0, 1), uint(0, 2), uint(cm), header)
   return toHex(concatBytes(header, new Uint8Array(await sender.seal(plain, aad))))
 }
@@ -95,19 +96,40 @@ const UNUSABLE: Record<string, Unusable> = {
     return null
   },
   short: async (chain) => {
-    chain.rawDeposit(H1(random()), 1n, '01' + '00'.repeat(10))
+    chain.rawDeposit(H1(random()), 1n, '0201' + '00'.repeat(10))
     return 'length'
   },
   'not hex': async (chain) => {
-    chain.rawDeposit(H1(random()), 1n, 'zz'.repeat(313))
+    chain.rawDeposit(H1(random()), 1n, 'zz'.repeat(314))
     return 'length'
   },
   'unknown version': async (chain) => {
     const n = falseHistory(3n)
     const cm = commitment(n)
     const wire = await encrypt(w.registration.pub, plaintext(n), cm)
-    chain.rawDeposit(cm, 3n, '02' + wire.slice(2))
-    return 'version'
+    chain.rawDeposit(cm, 3n, '03' + wire.slice(2))
+    return 'envelope version'
+  },
+  'version 1 layout': async (chain) => {
+    const n = falseHistory(3n)
+    const cm = commitment(n)
+    const wire = await encrypt(w.registration.pub, plaintext(n), cm)
+    chain.rawDeposit(cm, 3n, '01' + wire.slice(4))
+    return 'envelope version'
+  },
+  'unknown KEM id': async (chain) => {
+    const n = falseHistory(3n)
+    const cm = commitment(n)
+    const wire = await encrypt(w.registration.pub, plaintext(n), cm)
+    chain.rawDeposit(cm, 3n, '02ff' + wire.slice(4))
+    return 'envelope kem'
+  },
+  'reserved hybrid KEM id': async (chain) => {
+    const n = falseHistory(3n)
+    const cm = commitment(n)
+    const wire = await encrypt(w.registration.pub, plaintext(n), cm)
+    chain.rawDeposit(cm, 3n, '0202' + wire.slice(4))
+    return 'envelope kem'
   },
   'does not open': async (chain) => {
     const n = falseHistory(4n)
@@ -134,7 +156,7 @@ async function unusableKey(chain: Chain): Promise<null> {
   const n = falseHistory(7n)
   const cm = commitment(n)
   const wire = await encrypt(w.registration.pub, plaintext(n), cm)
-  chain.rawDeposit(cm, 7n, wire.slice(0, 2) + '00'.repeat(32) + wire.slice(66))
+  chain.rawDeposit(cm, 7n, wire.slice(0, 4) + '00'.repeat(32) + wire.slice(68))
   return null
 }
 UNUSABLE['unusable one-use key'] = unusableKey
