@@ -20,6 +20,10 @@ updates:
       - dependency-name: 'snarkjs'
       - dependency-name: 'poseidon-*'
       - dependency-name: '@zk-kit/*'
+      # @scure/bip32 and @scure/bip39 pin exact @noble versions. Move @noble/curves and
+      # @noble/hashes with them, by hand, so only one copy of each ships.
+      - dependency-name: '@noble/curves'
+      - dependency-name: '@noble/hashes'
 
   - package-ecosystem: github-actions
     directory: '/'

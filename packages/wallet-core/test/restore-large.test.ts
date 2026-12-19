@@ -67,6 +67,7 @@ async function compare(payments: number) {
 
 describe('restore of a generated history', () => {
   it('gives the same notes, balance and history at 1,000 payments', () => compare(1_000), 120_000)
+  // Opt-in, not a lost test: it takes minutes, so CI runs the 1,000-payment case above only
   it.runIf(process.env.WALLET_LARGE)(
     'gives the same notes, balance and history at 10,000 payments',
     () => compare(10_000),

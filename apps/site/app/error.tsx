@@ -5,7 +5,7 @@
  *
  * Catches render/runtime errors thrown anywhere below the root layout so a
  * single throw degrades gracefully instead of white-screening the whole app.
- * The root layout (including the ocean gradient background) stays mounted.
+ * The root layout stays mounted.
  */
 
 import { useEffect } from 'react'

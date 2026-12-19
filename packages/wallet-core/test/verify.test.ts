@@ -104,12 +104,16 @@ describe('restore progress', () => {
   it('starts over when the prefix, the mode or the saved state differs', async () => {
     const store = new MemoryProgressStore()
     const full = { mode: 'full' as const }
-    await verifyHistory(CONFIG, log, {
-      ...full,
-      progress: new Interrupting(store, 1),
-      every: 8,
-    }).catch(() => {})
-    const saved = (await store.load()) as RestoreProgress
+    await expect(
+      verifyHistory(CONFIG, log, { ...full, progress: new Interrupting(store, 1), every: 8 })
+    ).rejects.toThrow('interrupted')
+    const saved = await store.load()
+    if (saved === null) throw new Error('no progress was saved before the interruption')
+    expect(saved.index).toBeGreaterThan(0)
+    // Control: the unchanged log resumes from the saved state, so the zeros below mean something
+    expect((await verifyHistory(CONFIG, log, { ...full, progress: store })).resumedFrom).toBe(
+      saved.index + 1
+    )
     const changed = structuredClone(log)
     changed[3] = { ...changed[3], blockHash: 'ab'.repeat(32) }
     const runs = [
