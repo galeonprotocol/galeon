@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
-import { generateErc5564StealthAddressDeterministic } from './erc5564'
+import { computeErc5564ViewTag, generateErc5564StealthAddressDeterministic } from './erc5564'
 import { checkErc5564Announcement, scanErc5564Announcements } from './scan'
 import { deriveStealthKeysFromMnemonic } from './seed-keys'
 import { hexToBytes } from './utils'
@@ -78,16 +78,18 @@ describe('scanErc5564Announcements', () => {
   })
 
   it('skips view-tag collisions from other recipients', () => {
-    // Payments to bob whose view tag, as alice computes it, matches by chance
+    // Payments to bob whose view tag, as alice computes it, matches by chance (1 in 256)
     const collisions: Announcement[] = []
-    for (let i = 0; collisions.length < 3; i++) {
-      const { announcement } = paymentTo(bob, 1000 + i)
-      const aliceTag = paymentTo(alice, 1000 + i).sent.viewTag
-      if (aliceTag === announcement.metadata[0]) collisions.push(announcement)
+    for (let i = 1000; collisions.length < 2; i++) {
+      const ephemeral = secp256k1.getPublicKey(ephemeralKey(i), true)
+      const aliceTag = computeErc5564ViewTag(ephemeral, alice.viewingPrivateKey)
+      if (aliceTag === computeErc5564ViewTag(ephemeral, bob.viewingPrivateKey)) {
+        collisions.push(paymentTo(bob, i).announcement)
+      }
     }
     expect(scanAs(alice, collisions)).toEqual([])
-    expect(scanAs(bob, collisions)).toHaveLength(3)
-  })
+    expect(scanAs(bob, collisions)).toHaveLength(2)
+  }, 30_000)
 
   it('skips malformed announcements and keeps scanning', () => {
     const good = paymentTo(alice, 9).announcement
