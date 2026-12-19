@@ -93,25 +93,20 @@ pnpm test         # Run tests
 
 ## Packages
 
-| Workspace                                           | Status                                       |
-| --------------------------------------------------- | -------------------------------------------- |
-| [Protocol contracts](./packages/protocol-contracts) | Independent implementation workspace         |
-| [Wallet core](./packages/wallet-core)               | Prototype for the 2027 design, not reviewed  |
-| [Stealth](./packages/stealth)                       | From the 2025 prototype, review before reuse |
-| [Site](./apps/site)                                 | Public site                                  |
-| `packages/eslint-config`                            | Shared tooling                               |
+| Workspace                                           | Status                                      |
+| --------------------------------------------------- | ------------------------------------------- |
+| [Protocol contracts](./packages/protocol-contracts) | Independent implementation workspace        |
+| [Wallet core](./packages/wallet-core)               | Prototype for the 2027 design, not reviewed |
+| [Stealth](./packages/stealth)                       | ERC-5564 scheme 1, not audited              |
+| [Site](./apps/site)                                 | Public site                                 |
+| `packages/eslint-config`                            | Shared tooling                              |
 
 ### [@galeon/stealth](./packages/stealth)
 
-Stealth address library implementing EIP-5564 and EIP-6538:
-
-- Key derivation from wallet signatures (`deriveStealthKeys`, `derivePortKeys`)
-- Stealth address generation (`generateStealthAddress`)
-- Payment preparation for EOA and stealth recipients (`prepareEOAPayment`, `prepareStealthPayment`)
-- Payment scanning and collection with view tag filtering
-- Per-port key isolation for privacy
-
-**Tests**: 46 passing
+ERC-5564 scheme 1 stealth addresses, checked against 200 vectors from the
+ScopeLift reference SDK. Spending and viewing keys are derived from a BIP-39
+seed, on a path that is still a proposal pending review. See the
+[package README](./packages/stealth/README.md).
 
 ## Tech Stack
 
