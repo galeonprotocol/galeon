@@ -27,7 +27,7 @@ import {
 
 // 1. Recipient: derive stealth keys from the wallet's seed phrase
 const keys = deriveStealthKeysFromMnemonic(mnemonic)
-console.log(keys.stealthMetaAddress) // st:eth:0x...
+console.log(keys.stealthMetaAddress) // st:base:0x...
 
 // 2. Payer: generate a one-time stealth address
 const { stealthAddress, ephemeralPublicKey, viewTag } =
@@ -100,7 +100,7 @@ it passes to `deriveStealthKeysFromSeed` and the keys it gets back.
 | `deriveStealthKeysFromSeed(seed, { account })`                      | `StealthKeys` from a 16 to 64-byte seed.                                       |
 | `stealthKeyPaths(account?)`                                         | The spending and viewing BIP-32 paths.                                         |
 | `parseStealthMetaAddress(metaAddress)`                              | The two compressed public keys. Throws unless both are on the curve.           |
-| `formatStealthMetaAddress(spendingPublicKey, viewingPublicKey)`     | `st:eth:0x<spending:33><viewing:33>`                                           |
+| `formatStealthMetaAddress(spendingPublicKey, viewingPublicKey)`     | `st:base:0x<spending:33><viewing:33>`                                          |
 
 ### Payments and scanning
 

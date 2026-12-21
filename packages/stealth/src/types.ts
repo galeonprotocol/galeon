@@ -3,10 +3,10 @@
  */
 
 /**
- * Stealth meta-address: `st:eth:0x` followed by the 33-byte compressed
+ * Stealth meta-address: `st:base:0x` followed by the 33-byte compressed
  * spending public key and the 33-byte compressed viewing public key.
  */
-export type StealthMetaAddress = `st:eth:0x${string}`
+export type StealthMetaAddress = `st:base:0x${string}`
 
 /** Spending and viewing key pairs and the meta-address they publish */
 export interface StealthKeys {

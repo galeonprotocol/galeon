@@ -13,7 +13,7 @@ It has not been audited. The seed derivation path is a proposal pending review.
 - [x] `erc5564.ts` - address generation, view tag and stealth private key, hashing the 33-byte compressed shared point
 - [x] `scan.ts` - announcement scanning with the viewing private key and the spending public key, metadata returned unparsed
 - [x] `seed-keys.ts` - BIP-39 (English and Spanish) / BIP-32 keys on `m/5564'/60'/{account}'/{0,1}'`
-- [x] `meta-address.ts` - `st:eth:` meta-addresses, keys checked to be on the curve
+- [x] `meta-address.ts` - `st:base:` meta-addresses, keys checked to be on the curve
 - [x] `utils.ts` - validated hex and byte helpers
 
 ## 2026-12-21: review follow-ups
@@ -23,6 +23,10 @@ It has not been audited. The seed derivation path is a proposal pending review.
 - The seed and the private keys of the BIP-32 nodes on the way to the result are cleared after use. Library temporaries are not
 - A meta-address with a repeated `0x` is rejected
 - The vector generator has its own lockfile in `scripts/vectors`, so the SDK no longer brings `@noble` 1.x into the repository's lockfile
+
+## 2026-12-21: meta-addresses name Base
+
+- Meta-addresses start with `st:base:`, because Base is the primary network ([decision record 0001](../../docs/decisions/0001-2027-architecture.md)). Any other prefix is rejected.
 
 ## 2026-12-19: prototype paths removed
 
@@ -43,7 +47,7 @@ Private keys are now range-checked everywhere, including the recipient keys in a
 
 ## Tests
 
-`pnpm --filter @galeon/stealth test:coverage`: 288 tests, 100% of lines.
+`pnpm --filter @galeon/stealth test:coverage`: 289 tests, 100% of lines.
 
 - [x] ERC-5564 reference vectors (200), plus a wrong view tag on each
 - [x] Seed derivation pinned against BIP-39 reference seeds, and Spanish phrases against a seed computed by Node
@@ -54,6 +58,7 @@ Private keys are now range-checked everywhere, including the recipient keys in a
 
 ## Next
 
+- [ ] Take the prefix from the chain profile, with `st:basesep:` proposed for Base Sepolia, before a testnet wallet shows an address
 - [ ] Review of the seed derivation path before any wallet ships with it
 
 ## Notes

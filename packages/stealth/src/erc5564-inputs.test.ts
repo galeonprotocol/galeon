@@ -97,7 +97,7 @@ describe('ephemeral public key', () => {
 })
 
 describe('stealth meta-address', () => {
-  const hexPart = keys.stealthMetaAddress.slice('st:eth:0x'.length)
+  const hexPart = keys.stealthMetaAddress.slice('st:base:0x'.length)
 
   it('round-trips through parse and format', () => {
     const parsed = parseStealthMetaAddress(keys.stealthMetaAddress)
@@ -109,13 +109,14 @@ describe('stealth meta-address', () => {
   })
 
   it.each([
-    ['another prefix', `st:mnt:0x${hexPart}`, 'must start with "st:eth:0x"'],
-    ['no 0x', `st:eth:${hexPart}`, 'must start with "st:eth:0x"'],
-    ['a repeated 0x', `st:eth:0x0x${hexPart}`, 'repeated 0x prefix'],
-    ['an odd number of hex digits', `st:eth:0x${hexPart.slice(1)}`, 'odd length'],
-    ['65 bytes', `st:eth:0x${hexPart.slice(2)}`, 'expected 66 bytes, got 65'],
-    ['bad hex', `st:eth:0x${'zz'.repeat(66)}`, 'invalid characters'],
-    ['an empty key part', 'st:eth:0x', 'empty'],
+    ['an Ethereum address', `st:eth:0x${hexPart}`, 'must start with "st:base:0x"'],
+    ['a prototype address', `st:mnt:0x${hexPart}`, 'must start with "st:base:0x"'],
+    ['no 0x', `st:base:${hexPart}`, 'must start with "st:base:0x"'],
+    ['a repeated 0x', `st:base:0x0x${hexPart}`, 'repeated 0x prefix'],
+    ['an odd number of hex digits', `st:base:0x${hexPart.slice(1)}`, 'odd length'],
+    ['65 bytes', `st:base:0x${hexPart.slice(2)}`, 'expected 66 bytes, got 65'],
+    ['bad hex', `st:base:0x${'zz'.repeat(66)}`, 'invalid characters'],
+    ['an empty key part', 'st:base:0x', 'empty'],
   ])('rejects %s', (_, address, message) => {
     expect(() => parseStealthMetaAddress(address as StealthMetaAddress)).toThrow(message)
   })
@@ -124,13 +125,13 @@ describe('stealth meta-address', () => {
     const off = bytesToHex(OFF_CURVE)
     const view = bytesToHex(keys.viewingPublicKey)
     const spend = bytesToHex(keys.spendingPublicKey)
-    expect(() => parseStealthMetaAddress(`st:eth:0x${off}${view}`)).toThrow(
+    expect(() => parseStealthMetaAddress(`st:base:0x${off}${view}`)).toThrow(
       'Spending public key is not a valid secp256k1 point'
     )
-    expect(() => parseStealthMetaAddress(`st:eth:0x${spend}${off}`)).toThrow(
+    expect(() => parseStealthMetaAddress(`st:base:0x${spend}${off}`)).toThrow(
       'Viewing public key is not a valid secp256k1 point'
     )
-    expect(() => generateErc5564StealthAddress(`st:eth:0x${spend}${off}`)).toThrow(
+    expect(() => generateErc5564StealthAddress(`st:base:0x${spend}${off}`)).toThrow(
       'not a valid secp256k1 point'
     )
   })
