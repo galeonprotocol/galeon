@@ -1,22 +1,14 @@
 /**
- * Stealth address types for EIP-5564 implementation.
+ * Types for ERC-5564 scheme 1 stealth addresses.
  */
 
 /**
- * Stealth meta-address chain prefix.
- *
- * - "eth" = Standard EIP-5564 (Ethereum mainnet, Arbitrum, etc.)
- * - "mnt" = Mantle-branded (same crypto, just different prefix for UX)
+ * Stealth meta-address: `st:eth:0x` followed by the 33-byte compressed
+ * spending public key and the 33-byte compressed viewing public key.
  */
-export type StealthChainPrefix = 'eth' | 'mnt'
+export type StealthMetaAddress = `st:eth:0x${string}`
 
-/**
- * Stealth meta-address format.
- * Supports both standard EIP-5564 prefix (st:eth:) and Mantle-branded (st:mnt:).
- */
-export type StealthMetaAddress = `st:${StealthChainPrefix}:0x${string}`
-
-/** Stealth key pair containing spending and viewing keys */
+/** Spending and viewing key pairs and the meta-address they publish */
 export interface StealthKeys {
   spendingPrivateKey: Uint8Array
   spendingPublicKey: Uint8Array
@@ -32,10 +24,11 @@ export interface StealthAddressResult {
   viewTag: number
 }
 
-/** On-chain announcement event data */
+/** On-chain ERC-5564 announcement event data */
 export interface Announcement {
   stealthAddress: `0x${string}`
   ephemeralPubKey: Uint8Array
+  /** Announcement metadata; byte 0 is the view tag */
   metadata: Uint8Array
   txHash: `0x${string}`
   blockNumber: bigint
@@ -45,49 +38,8 @@ export interface Announcement {
 export interface ScannedPayment {
   stealthAddress: `0x${string}`
   stealthPrivateKey: Uint8Array
-  amount: bigint
-  token: `0x${string}` | null
-  receiptHash: `0x${string}`
-  portId: `0x${string}` | null
+  /** The announcement's metadata, unparsed; byte 0 is the view tag */
+  metadata: Uint8Array
   txHash: `0x${string}`
   blockNumber: bigint
-}
-
-/** Chain configuration */
-export interface ChainConfig {
-  chainId: number
-  name: string
-  rpcUrl: string
-  explorer: string
-  nativeCurrency: {
-    name: string
-    symbol: string
-    decimals: number
-  }
-  contracts: {
-    announcer: `0x${string}`
-    registry: `0x${string}`
-    galeon: `0x${string}`
-  }
-}
-
-/** Supported token configuration */
-export interface TokenConfig {
-  address: `0x${string}`
-  symbol: string
-  decimals: number
-}
-
-/**
- * Privacy Pool master keys.
- *
- * These are derived deterministically from a wallet signature and used
- * to generate deposit/withdrawal nullifiers and secrets. The actual
- * precommitments are computed using Poseidon hash in the frontend SDK.
- */
-export interface PoolKeys {
-  /** Master key for deriving deposit/withdrawal nullifiers */
-  masterNullifier: Uint8Array
-  /** Master key for deriving deposit/withdrawal secrets */
-  masterSecret: Uint8Array
 }

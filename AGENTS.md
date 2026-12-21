@@ -19,7 +19,7 @@ design.
 - `apps/site`: public site (galeonprotocol.org). No wallet code.
 - `packages/wallet-core`: wallet logic for the 2027 vault (keys, notes, scan,
   restore on BLS12-381).
-- `packages/stealth`: EIP-5564/6538 stealth address library, from the prototype.
+- `packages/stealth`: ERC-5564 scheme 1 stealth address library, keys from a BIP-39 seed.
 - `packages/protocol-contracts`: clean-room contract workspace. Closed to agents.
 - `packages/0xbow`: upstream submodule, kept uninitialized. Closed to agents.
 - `packages/eslint-config`: shared ESLint configuration.

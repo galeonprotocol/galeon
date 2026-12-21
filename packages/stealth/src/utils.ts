@@ -1,8 +1,6 @@
 /**
- * Utility functions for hex/bytes conversion.
- *
- * We use our own implementations to avoid TypeScript subpath export issues
- * with @noble/hashes/utils.
+ * Hex and byte helpers that validate their input and accept an optional 0x
+ * prefix.
  */
 
 /** Valid hex character pattern */
@@ -82,7 +80,7 @@ export function bytesToHex(bytes: Uint8Array): string {
  *
  * @param scalar - BigInt value
  * @returns 32-byte Uint8Array
- * @throws Error if scalar is negative
+ * @throws Error if scalar is negative or wider than 32 bytes
  */
 export function scalarToBytes(scalar: bigint): Uint8Array {
   if (typeof scalar !== 'bigint') {
@@ -92,7 +90,7 @@ export function scalarToBytes(scalar: bigint): Uint8Array {
     throw new Error('Scalar must be non-negative')
   }
   const hex = scalar.toString(16).padStart(64, '0')
-  return hexToBytes(hex)
+  return hexToBytes(hex, 32)
 }
 
 /**

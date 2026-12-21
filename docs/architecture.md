@@ -52,8 +52,9 @@ reworking it:
 
 - **`packages/wallet-core`** holds the wallet logic that both apps share: keys
   from one recovery phrase, notes, scanning and restore.
-- **`packages/stealth`** is the EIP-5564/6538 stealth address library, carried
-  over from the 2025 prototype. It needs review before reuse.
+- **`packages/stealth`** is the ERC-5564 scheme 1 stealth address library,
+  with keys derived from the recovery phrase. It started in the 2025 prototype,
+  keeps none of the prototype's paths, and has not been audited.
 - **`packages/circuits`** will hold the circuits the vault verifies, built on the
   Privacy Pools v2 circuit logic and moved to the BLS12-381 curve, with their
   build scripts and test keys.
