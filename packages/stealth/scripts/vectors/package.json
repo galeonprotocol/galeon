@@ -1,0 +1,14 @@
+{
+  "name": "@galeon/stealth-vectors",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "tsx generate.mjs"
+  },
+  "dependencies": {
+    "@noble/curves": "2.5.0",
+    "@noble/hashes": "2.5.0",
+    "@scopelift/stealth-address-sdk": "1.0.0-beta.5",
+    "tsx": "4.23.16"
+  }
+}

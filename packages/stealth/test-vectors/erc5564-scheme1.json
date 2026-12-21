@@ -1,6 +1,6 @@
 {
   "description": "ERC-5564 scheme 1 vectors from @scopelift/stealth-address-sdk",
-  "generator": "packages/stealth/scripts/generate-erc5564-vectors.mjs",
+  "generator": "packages/stealth/scripts/vectors/generate.mjs",
   "schemeId": 1,
   "columns": [
     "spendingPrivateKey",
