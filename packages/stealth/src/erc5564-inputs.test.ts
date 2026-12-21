@@ -111,6 +111,7 @@ describe('stealth meta-address', () => {
   it.each([
     ['another prefix', `st:mnt:0x${hexPart}`, 'must start with "st:eth:0x"'],
     ['no 0x', `st:eth:${hexPart}`, 'must start with "st:eth:0x"'],
+    ['a repeated 0x', `st:eth:0x0x${hexPart}`, 'repeated 0x prefix'],
     ['an odd number of hex digits', `st:eth:0x${hexPart.slice(1)}`, 'odd length'],
     ['65 bytes', `st:eth:0x${hexPart.slice(2)}`, 'expected 66 bytes, got 65'],
     ['bad hex', `st:eth:0x${'zz'.repeat(66)}`, 'invalid characters'],

@@ -4,13 +4,14 @@
  * Recipients scan on-chain announcements to find payments sent to them. The
  * view tag in the first metadata byte skips 255 of 256 announcements that
  * belong to someone else after one ECDH each.
+ *
+ * A scan takes the viewing private key and the spending public key, never the
+ * spending private key, so it can run on a device that cannot spend. To spend a
+ * payment, call `deriveErc5564StealthPrivateKey` with its `ephemeralPubKey`.
  */
 
-import {
-  computeErc5564ViewTag,
-  deriveErc5564StealthPrivateKey,
-  validatePrivateKey,
-} from './erc5564'
+import { computeErc5564StealthAddress, computeErc5564ViewTag, validatePrivateKey } from './erc5564'
+import { assertCompressedPoint } from './meta-address'
 import type { Announcement, ScannedPayment } from './types'
 
 /** True if the announcement has a view tag, a 33-byte ephemeral key and an address. */
@@ -32,22 +33,22 @@ function isWellFormed(announcement: Announcement): boolean {
  */
 function matchAnnouncement(
   announcement: Announcement,
-  spendingPrivateKey: Uint8Array,
+  spendingPublicKey: Uint8Array,
   viewingPrivateKey: Uint8Array
 ): ScannedPayment | null {
   if (!isWellFormed(announcement)) {
     return null
   }
 
-  let derived: { stealthAddress: `0x${string}`; stealthPrivateKey: Uint8Array }
+  let stealthAddress: `0x${string}`
   try {
     const viewTag = computeErc5564ViewTag(announcement.ephemeralPubKey, viewingPrivateKey)
     if (announcement.metadata[0] !== viewTag) {
       return null
     }
-    derived = deriveErc5564StealthPrivateKey(
+    stealthAddress = computeErc5564StealthAddress(
       announcement.ephemeralPubKey,
-      spendingPrivateKey,
+      spendingPublicKey,
       viewingPrivateKey
     )
   } catch {
@@ -56,24 +57,21 @@ function matchAnnouncement(
   }
 
   // A view tag matches by chance once in 256 announcements: compare addresses
-  if (derived.stealthAddress !== announcement.stealthAddress.toLowerCase()) {
+  if (stealthAddress !== announcement.stealthAddress.toLowerCase()) {
     return null
   }
 
   return {
-    stealthAddress: derived.stealthAddress,
-    stealthPrivateKey: derived.stealthPrivateKey,
+    stealthAddress,
+    ephemeralPubKey: announcement.ephemeralPubKey,
     metadata: announcement.metadata,
     txHash: announcement.txHash,
     blockNumber: announcement.blockNumber,
   }
 }
 
-function validateRecipientKeys(
-  spendingPrivateKey: Uint8Array,
-  viewingPrivateKey: Uint8Array
-): void {
-  validatePrivateKey(spendingPrivateKey, 'Spending private key')
+function validateRecipientKeys(spendingPublicKey: Uint8Array, viewingPrivateKey: Uint8Array): void {
+  assertCompressedPoint(spendingPublicKey, 'Spending public key')
   validatePrivateKey(viewingPrivateKey, 'Viewing private key')
 }
 
@@ -84,21 +82,21 @@ function validateRecipientKeys(
  * stealth address and keeps the announcements whose address matches.
  *
  * @param announcements - On-chain announcements to scan
- * @param spendingPrivateKey - Recipient's 32-byte spending private key in [1, n-1]
+ * @param spendingPublicKey - Recipient's 33-byte compressed spending public key
  * @param viewingPrivateKey - Recipient's 32-byte viewing private key in [1, n-1]
  * @returns Payments belonging to these keys
- * @throws Error if a private key is invalid
+ * @throws Error if a key is invalid
  */
 export function scanErc5564Announcements(
   announcements: Announcement[],
-  spendingPrivateKey: Uint8Array,
+  spendingPublicKey: Uint8Array,
   viewingPrivateKey: Uint8Array
 ): ScannedPayment[] {
-  validateRecipientKeys(spendingPrivateKey, viewingPrivateKey)
+  validateRecipientKeys(spendingPublicKey, viewingPrivateKey)
 
   const payments: ScannedPayment[] = []
   for (const announcement of announcements) {
-    const payment = matchAnnouncement(announcement, spendingPrivateKey, viewingPrivateKey)
+    const payment = matchAnnouncement(announcement, spendingPublicKey, viewingPrivateKey)
     if (payment !== null) payments.push(payment)
   }
   return payments
@@ -108,13 +106,13 @@ export function scanErc5564Announcements(
  * Check one announcement against these keys.
  *
  * @returns Payment details if it belongs to these keys, null otherwise
- * @throws Error if a private key is invalid
+ * @throws Error if a key is invalid
  */
 export function checkErc5564Announcement(
   announcement: Announcement,
-  spendingPrivateKey: Uint8Array,
+  spendingPublicKey: Uint8Array,
   viewingPrivateKey: Uint8Array
 ): ScannedPayment | null {
-  validateRecipientKeys(spendingPrivateKey, viewingPrivateKey)
-  return matchAnnouncement(announcement, spendingPrivateKey, viewingPrivateKey)
+  validateRecipientKeys(spendingPublicKey, viewingPrivateKey)
+  return matchAnnouncement(announcement, spendingPublicKey, viewingPrivateKey)
 }

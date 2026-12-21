@@ -13,7 +13,8 @@
  *   for EVM chains.
  * - {account} is a non-negative integer below 2^31, for separate identities.
  * - Every level is hardened, so leaking the viewing key (or any public key)
- *   reveals nothing about the spending key or other accounts.
+ *   reveals nothing about the spending key or other accounts. The viewing key
+ *   together with the private key of one payment does reveal the spending key.
  *
  * A wallet restored from the same mnemonic and passphrase derives the same
  * keys. The path is a proposal and is not final until it has been reviewed.
@@ -23,6 +24,7 @@ import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { HDKey } from '@scure/bip32'
 import { mnemonicToSeedSync, validateMnemonic } from '@scure/bip39'
 import { wordlist as english } from '@scure/bip39/wordlists/english.js'
+import { wordlist as spanish } from '@scure/bip39/wordlists/spanish.js'
 import { formatStealthMetaAddress } from './meta-address'
 import type { StealthKeys } from './types'
 
@@ -50,15 +52,23 @@ export function stealthKeyPaths(account = 0): { spending: string; viewing: strin
   return { spending: `${base}/0'`, viewing: `${base}/1'` }
 }
 
+/** Private key at a path. Clears each intermediate key once its child is derived. */
 function childPrivateKey(root: HDKey, path: string): Uint8Array {
-  const key = root.derive(path).privateKey
+  let node = root
+  for (const level of path.split('/').slice(1)) {
+    const child = node.derive(`m/${level}`)
+    if (node !== root) node.wipePrivateData()
+    node = child
+  }
+  const key = node.privateKey
+  node.wipePrivateData()
   if (!key) throw new Error(`No private key at ${path}`)
   return key
 }
 
 /**
  * Derive stealth keys from a BIP-39 seed (the 64-byte output of
- * mnemonic-to-seed).
+ * mnemonic-to-seed). The caller owns the seed and must clear it after use.
  *
  * @param seed - BIP-39 seed, 16 to 64 bytes
  * @param options - Account index
@@ -81,8 +91,14 @@ export function deriveStealthKeysFromSeed(
   const paths = stealthKeyPaths(options.account ?? 0)
   const root = HDKey.fromMasterSeed(seed)
 
-  const spendingPrivateKey = childPrivateKey(root, paths.spending)
-  const viewingPrivateKey = childPrivateKey(root, paths.viewing)
+  let spendingPrivateKey: Uint8Array
+  let viewingPrivateKey: Uint8Array
+  try {
+    spendingPrivateKey = childPrivateKey(root, paths.spending)
+    viewingPrivateKey = childPrivateKey(root, paths.viewing)
+  } finally {
+    root.wipePrivateData()
+  }
   const spendingPublicKey = secp256k1.getPublicKey(spendingPrivateKey, true)
   const viewingPublicKey = secp256k1.getPublicKey(viewingPrivateKey, true)
 
@@ -96,13 +112,15 @@ export function deriveStealthKeysFromSeed(
 }
 
 /**
- * Derive stealth keys from a BIP-39 mnemonic (English wordlist) and optional
- * passphrase.
+ * Derive stealth keys from a BIP-39 mnemonic (English or Spanish wordlist)
+ * and optional passphrase. The seed depends on the words alone, so a phrase
+ * gives the same keys whichever list it is checked against. Clears the seed
+ * before returning.
  *
  * @param mnemonic - BIP-39 mnemonic phrase
  * @param passphrase - Optional BIP-39 passphrase. Defaults to ''.
  * @param options - Account index
- * @throws Error if the mnemonic is not a valid English BIP-39 phrase
+ * @throws Error if the mnemonic is not a valid English or Spanish BIP-39 phrase
  */
 export function deriveStealthKeysFromMnemonic(
   mnemonic: string,
@@ -110,8 +128,13 @@ export function deriveStealthKeysFromMnemonic(
   options: SeedStealthKeyOptions = {}
 ): StealthKeys {
   const normalized = mnemonic.trim().split(/\s+/).join(' ')
-  if (!validateMnemonic(normalized, english)) {
-    throw new Error('Invalid BIP-39 mnemonic')
+  if (![english, spanish].some((wordlist) => validateMnemonic(normalized, wordlist))) {
+    throw new Error('Invalid BIP-39 mnemonic: expected an English or Spanish phrase')
   }
-  return deriveStealthKeysFromSeed(mnemonicToSeedSync(normalized, passphrase), options)
+  const seed = mnemonicToSeedSync(normalized, passphrase)
+  try {
+    return deriveStealthKeysFromSeed(seed, options)
+  } finally {
+    seed.fill(0)
+  }
 }

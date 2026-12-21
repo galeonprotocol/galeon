@@ -10,7 +10,7 @@
 
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { keccak_256 } from '@noble/hashes/sha3.js'
-import { parseStealthMetaAddress } from './meta-address'
+import { assertCompressedPoint, parseStealthMetaAddress } from './meta-address'
 import { bytesToHex, scalarToBytes, validateBytes } from './utils'
 import type { StealthAddressResult, StealthMetaAddress } from './types'
 
@@ -57,6 +57,16 @@ function publicKeyToAddress(publicKey: Uint8Array): `0x${string}` {
   return `0x${bytesToHex(hash.slice(-20))}`
 }
 
+/** Address of P_stealth = P_spending + hash(shared secret) * G. */
+function stealthAddressFrom(
+  sharedSecret: Uint8Array,
+  spendingPublicKey: Uint8Array
+): `0x${string}` {
+  const tweak = secp256k1.Point.BASE.multiply(bytesToBigInt(sharedSecret) % CURVE_ORDER)
+  const stealthPoint = secp256k1.Point.fromBytes(spendingPublicKey).add(tweak)
+  return publicKeyToAddress(stealthPoint.toBytes(true))
+}
+
 /**
  * Generate an ERC-5564 stealth address for a payment, with a random
  * ephemeral key.
@@ -100,12 +110,8 @@ export function generateErc5564StealthAddressDeterministic(
   const { spendingPublicKey, viewingPublicKey } = parseStealthMetaAddress(stealthMetaAddress)
   const sharedSecret = hashSharedSecret(ephemeralPrivateKey, viewingPublicKey)
 
-  // P_stealth = P_spending + hash(shared secret) * G
-  const tweak = secp256k1.Point.BASE.multiply(bytesToBigInt(sharedSecret) % CURVE_ORDER)
-  const stealthPoint = secp256k1.Point.fromBytes(spendingPublicKey).add(tweak)
-
   return {
-    stealthAddress: publicKeyToAddress(stealthPoint.toBytes(true)),
+    stealthAddress: stealthAddressFrom(sharedSecret, spendingPublicKey),
     ephemeralPublicKey: secp256k1.getPublicKey(ephemeralPrivateKey, true),
     viewTag: sharedSecret[0],
   }
@@ -129,7 +135,33 @@ export function computeErc5564ViewTag(
 }
 
 /**
- * ERC-5564 stealth private key and address for an announcement.
+ * ERC-5564 stealth address for an announcement, computed without the spending
+ * private key. A device that holds only the viewing key can find payments with
+ * it, but cannot spend them.
+ *
+ * @param ephemeralPublicKey - 33-byte compressed ephemeral public key
+ * @param spendingPublicKey - Recipient's 33-byte compressed spending public key
+ * @param viewingPrivateKey - Recipient's 32-byte viewing private key in [1, n-1]
+ * @throws Error if a key is invalid or not on the curve
+ */
+export function computeErc5564StealthAddress(
+  ephemeralPublicKey: Uint8Array,
+  spendingPublicKey: Uint8Array,
+  viewingPrivateKey: Uint8Array
+): `0x${string}` {
+  assertCompressedPoint(spendingPublicKey, 'Spending public key')
+  validatePrivateKey(viewingPrivateKey, 'Viewing private key')
+  return stealthAddressFrom(
+    hashSharedSecret(viewingPrivateKey, ephemeralPublicKey),
+    spendingPublicKey
+  )
+}
+
+/**
+ * ERC-5564 stealth private key and address for an announcement. Call it when
+ * signing, with the `ephemeralPubKey` of a payment that a scan found. Never
+ * share the result: with the viewing private key it reveals the spending
+ * private key.
  *
  * @param ephemeralPublicKey - 33-byte compressed ephemeral public key
  * @param spendingPrivateKey - Recipient's 32-byte spending private key in [1, n-1]

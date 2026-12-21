@@ -9,7 +9,7 @@ import type { StealthMetaAddress } from './types'
 const PREFIX = 'st:eth:0x'
 
 /** Throw unless the bytes are a compressed secp256k1 point on the curve. */
-function assertCompressedPoint(bytes: Uint8Array, name: string): void {
+export function assertCompressedPoint(bytes: Uint8Array, name: string): void {
   if (bytes.length !== 33) {
     throw new Error(`${name} must be 33 bytes (compressed)`)
   }
@@ -34,7 +34,13 @@ export function parseStealthMetaAddress(stealthMetaAddress: StealthMetaAddress):
     throw new Error('Invalid stealth meta-address: must start with "st:eth:0x"')
   }
 
-  const bytes = hexToBytes(stealthMetaAddress.slice(PREFIX.length))
+  // hexToBytes drops a leading 0x, so a second one would give one address two spellings
+  const hex = stealthMetaAddress.slice(PREFIX.length)
+  if (hex.startsWith('0x')) {
+    throw new Error('Invalid stealth meta-address: repeated 0x prefix')
+  }
+
+  const bytes = hexToBytes(hex)
   if (bytes.length !== 66) {
     throw new Error(`Invalid stealth meta-address length: expected 66 bytes, got ${bytes.length}`)
   }
