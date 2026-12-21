@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url'
 
-const required = ['lint', 'typecheck', 'test-stealth', 'test-wallet-core', 'proofs']
+const required = ['lint', 'typecheck', 'test-stealth', 'test-wallet-core', 'test-site', 'proofs']
 
 export function checkGate(results) {
   const jobs = new Set([...required, ...Object.keys(results)])

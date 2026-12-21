@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkGate } from './ci-gate.mjs'
 
-const jobs = ['lint', 'typecheck', 'test-stealth', 'test-wallet-core', 'proofs']
+const jobs = ['lint', 'typecheck', 'test-stealth', 'test-wallet-core', 'test-site', 'proofs']
 const green = Object.fromEntries(jobs.map((job) => [job, { result: 'success' }]))
 
 test('require successful checks, including new jobs, and reject missing checks', () => {
