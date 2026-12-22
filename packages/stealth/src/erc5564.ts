@@ -11,6 +11,7 @@
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assertCompressedPoint, parseStealthMetaAddress } from './meta-address'
+import type { SupportedChainId } from './chains'
 import { bytesToHex, scalarToBytes, validateBytes } from './utils'
 import type { StealthAddressResult, StealthMetaAddress } from './types'
 
@@ -72,23 +73,27 @@ function stealthAddressFrom(
  * ephemeral key.
  *
  * @param stealthMetaAddress - Recipient's stealth meta-address
+ * @param chainId - Network the payment is made on
  * @returns Stealth address, ephemeral public key (33 bytes), and view tag
- * @throws Error if the meta-address is malformed
+ * @throws Error if the chain ID is unsupported, or the meta-address is malformed or for
+ *   another network
  *
  * @example
  * ```ts
  * const { stealthAddress, ephemeralPublicKey, viewTag } =
- *   generateErc5564StealthAddress(recipient.stealthMetaAddress)
+ *   generateErc5564StealthAddress(recipientMetaAddress, 8453)
  * // Pay stealthAddress, then announce ephemeralPublicKey with viewTag as
  * // the first metadata byte
  * ```
  */
 export function generateErc5564StealthAddress(
-  stealthMetaAddress: StealthMetaAddress
+  stealthMetaAddress: StealthMetaAddress,
+  chainId: SupportedChainId
 ): StealthAddressResult {
   return generateErc5564StealthAddressDeterministic(
     stealthMetaAddress,
-    secp256k1.utils.randomSecretKey()
+    secp256k1.utils.randomSecretKey(),
+    chainId
   )
 }
 
@@ -99,15 +104,21 @@ export function generateErc5564StealthAddress(
  *
  * @param stealthMetaAddress - Recipient's stealth meta-address
  * @param ephemeralPrivateKey - 32-byte ephemeral private key in [1, n-1]
- * @throws Error if the ephemeral key is invalid or the meta-address is malformed
+ * @param chainId - Network the payment is made on
+ * @throws Error if the ephemeral key is invalid, the chain ID is unsupported, or the
+ *   meta-address is malformed or for another network
  */
 export function generateErc5564StealthAddressDeterministic(
   stealthMetaAddress: StealthMetaAddress,
-  ephemeralPrivateKey: Uint8Array
+  ephemeralPrivateKey: Uint8Array,
+  chainId: SupportedChainId
 ): StealthAddressResult {
   validatePrivateKey(ephemeralPrivateKey, 'Ephemeral private key')
 
-  const { spendingPublicKey, viewingPublicKey } = parseStealthMetaAddress(stealthMetaAddress)
+  const { spendingPublicKey, viewingPublicKey } = parseStealthMetaAddress(
+    stealthMetaAddress,
+    chainId
+  )
   const sharedSecret = hashSharedSecret(ephemeralPrivateKey, viewingPublicKey)
 
   return {

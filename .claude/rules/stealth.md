@@ -20,7 +20,8 @@ Keep `@noble/*` on the version `@scure/*` depends on, so one copy ships.
 src/erc5564.ts       # Address generation, view tag, stealth private key
 src/scan.ts          # Announcement scanning
 src/seed-keys.ts     # BIP-39 / BIP-32 key derivation
-src/meta-address.ts  # st:eth: meta-addresses
+src/meta-address.ts  # st:base: and st:basesep: meta-addresses
+src/chains.ts        # Supported chain IDs and their short names
 src/utils.ts         # Validated hex and byte helpers
 src/types.ts         # Exported types
 ```

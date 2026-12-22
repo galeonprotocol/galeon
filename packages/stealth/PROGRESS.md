@@ -1,7 +1,7 @@
 # Stealth Library (packages/stealth) Progress
 
 > ERC-5564 scheme 1 stealth addresses with seed-based keys
-> Last updated: 2026-12-21
+> Last updated: 2026-12-22
 
 ## Status
 
@@ -13,8 +13,14 @@ It has not been audited. The seed derivation path is a proposal pending review.
 - [x] `erc5564.ts` - address generation, view tag and stealth private key, hashing the 33-byte compressed shared point
 - [x] `scan.ts` - announcement scanning with the viewing private key and the spending public key, metadata returned unparsed
 - [x] `seed-keys.ts` - BIP-39 (English and Spanish) / BIP-32 keys on `m/5564'/60'/{account}'/{0,1}'`
-- [x] `meta-address.ts` - `st:base:` meta-addresses, keys checked to be on the curve
+- [x] `meta-address.ts` - `st:base:` and `st:basesep:` meta-addresses, each accepted only on its own network, keys checked to be on the curve
+- [x] `chains.ts` - chain IDs and short names of the supported networks
 - [x] `utils.ts` - validated hex and byte helpers
+
+## 2026-12-22: testnet prefix
+
+- Formatting, parsing and paying take the chain ID. Base (8453) uses `st:base:` and Base Sepolia (84532) uses `st:basesep:`, and any other chain ID is rejected
+- `StealthKeys` no longer carries a meta-address, because the same keys serve both networks. Callers format the public keys for theirs
 
 ## 2026-12-21: review follow-ups
 
@@ -47,18 +53,19 @@ Private keys are now range-checked everywhere, including the recipient keys in a
 
 ## Tests
 
-`pnpm --filter @galeon/stealth test:coverage`: 289 tests, 100% of lines.
+`pnpm --filter @galeon/stealth test:coverage`: 306 tests, 100% of lines.
 
 - [x] ERC-5564 reference vectors (200), plus a wrong view tag on each
 - [x] Seed derivation pinned against BIP-39 reference seeds, and Spanish phrases against a seed computed by Node
 - [x] Invalid keys (zero, the curve order, above it, wrong length) and points off the curve
 - [x] Malformed meta-addresses and announcements
+- [x] Both networks, each refusing the other's address, and unsupported chain IDs
 - [x] View-tag mismatches and scan false positives, including real view-tag collisions
 - [x] Property-based tests (fast-check)
 
 ## Next
 
-- [ ] Take the prefix from the chain profile, with `st:basesep:` proposed for Base Sepolia, before a testnet wallet shows an address
+- [ ] Read the network from the chain profile of [decision record 0001](../../docs/decisions/0001-2027-architecture.md) once it exists, and pass its chain ID here
 - [ ] Review of the seed derivation path before any wallet ships with it
 
 ## Notes

@@ -6,6 +6,7 @@ import {
   generateErc5564StealthAddressDeterministic,
 } from './erc5564'
 import { checkErc5564Announcement, scanErc5564Announcements } from './scan'
+import { formatStealthMetaAddress } from './meta-address'
 import { deriveStealthKeysFromMnemonic } from './seed-keys'
 import { hexToBytes } from './utils'
 import type { Announcement, StealthKeys } from './types'
@@ -22,7 +23,11 @@ function ephemeralKey(i: number): Uint8Array {
 }
 
 function paymentTo(keys: StealthKeys, i: number, extra: Uint8Array = new Uint8Array()) {
-  const sent = generateErc5564StealthAddressDeterministic(keys.stealthMetaAddress, ephemeralKey(i))
+  const sent = generateErc5564StealthAddressDeterministic(
+    formatStealthMetaAddress(keys.spendingPublicKey, keys.viewingPublicKey, 8453),
+    ephemeralKey(i),
+    8453
+  )
   const announcement: Announcement = {
     stealthAddress: sent.stealthAddress,
     ephemeralPubKey: sent.ephemeralPublicKey,

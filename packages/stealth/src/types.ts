@@ -2,19 +2,21 @@
  * Types for ERC-5564 scheme 1 stealth addresses.
  */
 
-/**
- * Stealth meta-address: `st:base:0x` followed by the 33-byte compressed
- * spending public key and the 33-byte compressed viewing public key.
- */
-export type StealthMetaAddress = `st:base:0x${string}`
+import type { ChainShortName } from './chains'
 
-/** Spending and viewing key pairs and the meta-address they publish */
+/**
+ * Stealth meta-address: `st:<shortName>:0x` followed by the 33-byte compressed
+ * spending public key and the 33-byte compressed viewing public key. The short
+ * name is `base` or `basesep`.
+ */
+export type StealthMetaAddress = `st:${ChainShortName}:0x${string}`
+
+/** Spending and viewing key pairs. The same keys serve every network. */
 export interface StealthKeys {
   spendingPrivateKey: Uint8Array
   spendingPublicKey: Uint8Array
   viewingPrivateKey: Uint8Array
   viewingPublicKey: Uint8Array
-  stealthMetaAddress: StealthMetaAddress
 }
 
 /** Result of generating a stealth address for payment */

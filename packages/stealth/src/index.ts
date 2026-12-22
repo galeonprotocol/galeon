@@ -8,17 +8,21 @@
  * ```ts
  * import {
  *   deriveStealthKeysFromMnemonic,
+ *   formatStealthMetaAddress,
  *   generateErc5564StealthAddress,
  *   scanErc5564Announcements,
  * } from '@galeon/stealth'
  *
  * const keys = deriveStealthKeysFromMnemonic(mnemonic)
- * const payment = generateErc5564StealthAddress(keys.stealthMetaAddress)
+ * const metaAddress = formatStealthMetaAddress(keys.spendingPublicKey, keys.viewingPublicKey, 8453)
+ * const payment = generateErc5564StealthAddress(metaAddress, 8453)
  * const found = scanErc5564Announcements(announcements, keys.spendingPublicKey, keys.viewingPrivateKey)
  * ```
  */
 
 export * from './types'
+
+export type { ChainShortName, SupportedChainId } from './chains'
 
 export { parseStealthMetaAddress, formatStealthMetaAddress } from './meta-address'
 
