@@ -10,6 +10,7 @@ import {
   deriveStealthKeysFromSeed,
   stealthKeyPaths,
 } from './seed-keys'
+import { formatStealthMetaAddress } from './meta-address'
 import { deriveErc5564StealthPrivateKey, generateErc5564StealthAddress } from './erc5564'
 import { bytesToHex, hexToBytes } from './utils'
 
@@ -43,7 +44,7 @@ describe('deriveStealthKeysFromMnemonic', () => {
     expect(bytesToHex(keys.viewingPrivateKey)).toBe(
       '997030b808c0a70ccb9fe7e647a7790db53ee5baa333870fc6a20582b94013f1'
     )
-    expect(keys.stealthMetaAddress).toBe(
+    expect(formatStealthMetaAddress(keys.spendingPublicKey, keys.viewingPublicKey, 8453)).toBe(
       'st:base:0x027346ef4cc9362fe4c90ba060cc341eab788046139db0626e1b17908aed6c644102fc10565657ef01035e3197e43fdcbdc4017c8556cb8d43bcae7f68aa79f0d1b4'
     )
   })
@@ -160,7 +161,12 @@ describe('deriveStealthKeysFromSeed', () => {
 
   it('round-trips an ERC-5564 payment', () => {
     const keys = deriveStealthKeysFromMnemonic(MNEMONIC)
-    const sent = generateErc5564StealthAddress(keys.stealthMetaAddress)
+    const metaAddress = formatStealthMetaAddress(
+      keys.spendingPublicKey,
+      keys.viewingPublicKey,
+      84532
+    )
+    const sent = generateErc5564StealthAddress(metaAddress, 84532)
     const received = deriveErc5564StealthPrivateKey(
       sent.ephemeralPublicKey,
       keys.spendingPrivateKey,

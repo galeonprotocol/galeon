@@ -1,13 +1,12 @@
 /**
- * ERC-5564 stealth meta-addresses: `st:base:0x<spending:33><viewing:33>`.
+ * ERC-5564 stealth meta-addresses: `st:<shortName>:0x<spending:33><viewing:33>`,
+ * where the short name is the network's (see chains.ts).
  */
 
 import { secp256k1 } from '@noble/curves/secp256k1.js'
+import { metaAddressPrefix, type SupportedChainId } from './chains'
 import { bytesToHex, hexToBytes } from './utils'
 import type { StealthMetaAddress } from './types'
-
-// `base` is Base's registered short name. ERC-5564 uses it to name the chain to pay on.
-const PREFIX = 'st:base:0x'
 
 /** Throw unless the bytes are a compressed secp256k1 point on the curve. */
 export function assertCompressedPoint(bytes: Uint8Array, name: string): void {
@@ -24,19 +23,27 @@ export function assertCompressedPoint(bytes: Uint8Array, name: string): void {
 /**
  * Parse a stealth meta-address into its spending and viewing public keys.
  *
- * @param stealthMetaAddress - Meta-address in the format st:base:0x<spending:33><viewing:33>
- * @throws Error if the prefix, length or hex is invalid, or a key is not on the curve
+ * @param stealthMetaAddress - Meta-address in the format st:<shortName>:0x<spending:33><viewing:33>
+ * @param chainId - Network to pay on. Only its own prefix is accepted
+ * @throws Error if the chain ID is unsupported, the prefix, length or hex is invalid,
+ *   or a key is not on the curve
  */
-export function parseStealthMetaAddress(stealthMetaAddress: StealthMetaAddress): {
+export function parseStealthMetaAddress(
+  stealthMetaAddress: StealthMetaAddress,
+  chainId: SupportedChainId
+): {
   spendingPublicKey: Uint8Array
   viewingPublicKey: Uint8Array
 } {
-  if (!stealthMetaAddress.startsWith(PREFIX)) {
-    throw new Error('Invalid stealth meta-address: must start with "st:base:0x"')
+  const prefix = metaAddressPrefix(chainId)
+  if (!stealthMetaAddress.startsWith(prefix)) {
+    throw new Error(
+      `Invalid stealth meta-address: must start with "${prefix}" on chain ID ${chainId}`
+    )
   }
 
   // hexToBytes drops a leading 0x, so a second one would give one address two spellings
-  const hex = stealthMetaAddress.slice(PREFIX.length)
+  const hex = stealthMetaAddress.slice(prefix.length)
   if (hex.startsWith('0x')) {
     throw new Error('Invalid stealth meta-address: repeated 0x prefix')
   }
@@ -58,13 +65,16 @@ export function parseStealthMetaAddress(stealthMetaAddress: StealthMetaAddress):
  *
  * @param spendingPublicKey - 33-byte compressed spending public key
  * @param viewingPublicKey - 33-byte compressed viewing public key
- * @throws Error if a key is not a compressed point on the curve
+ * @param chainId - Network the address is for
+ * @throws Error if the chain ID is unsupported or a key is not a compressed point on the curve
  */
 export function formatStealthMetaAddress(
   spendingPublicKey: Uint8Array,
-  viewingPublicKey: Uint8Array
+  viewingPublicKey: Uint8Array,
+  chainId: SupportedChainId
 ): StealthMetaAddress {
+  const prefix = metaAddressPrefix(chainId)
   assertCompressedPoint(spendingPublicKey, 'Spending public key')
   assertCompressedPoint(viewingPublicKey, 'Viewing public key')
-  return `${PREFIX}${bytesToHex(spendingPublicKey)}${bytesToHex(viewingPublicKey)}`
+  return `${prefix}${bytesToHex(spendingPublicKey)}${bytesToHex(viewingPublicKey)}`
 }

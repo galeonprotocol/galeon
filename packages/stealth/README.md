@@ -21,17 +21,24 @@ pnpm add @galeon/stealth
 import {
   deriveErc5564StealthPrivateKey,
   deriveStealthKeysFromMnemonic,
+  formatStealthMetaAddress,
   generateErc5564StealthAddress,
   scanErc5564Announcements,
 } from '@galeon/stealth'
 
 // 1. Recipient: derive stealth keys from the wallet's seed phrase
 const keys = deriveStealthKeysFromMnemonic(mnemonic)
-console.log(keys.stealthMetaAddress) // st:base:0x...
+const recipientMetaAddress = formatStealthMetaAddress(
+  keys.spendingPublicKey,
+  keys.viewingPublicKey,
+  8453 // Base
+) // st:base:0x...
 
 // 2. Payer: generate a one-time stealth address
-const { stealthAddress, ephemeralPublicKey, viewTag } =
-  generateErc5564StealthAddress(recipientMetaAddress)
+const { stealthAddress, ephemeralPublicKey, viewTag } = generateErc5564StealthAddress(
+  recipientMetaAddress,
+  8453
+)
 // Send funds to stealthAddress, announce ephemeralPublicKey with viewTag as metadata[0]
 
 // 3. Recipient: scan announcements, without the spending private key
@@ -50,6 +57,20 @@ for (const payment of payments) {
   )
 }
 ```
+
+## Networks
+
+A meta-address starts with its network's short name, as registered in
+[ethereum-lists/chains](https://github.com/ethereum-lists/chains/tree/master/_data/chains).
+Formatting, parsing and paying take the chain ID, and accept only that
+network's prefix. Any other chain ID is rejected. There is no default.
+
+| Network      | Chain ID | Meta-address starts with |
+| ------------ | -------- | ------------------------ |
+| Base         | 8453     | `st:base:0x`             |
+| Base Sepolia | 84532    | `st:basesep:0x`          |
+
+The same keys serve both networks. `src/chains.ts` holds the list.
 
 ## Seed-based keys
 
@@ -94,20 +115,20 @@ it passes to `deriveStealthKeysFromSeed` and the keys it gets back.
 
 ### Keys and meta-addresses
 
-| Function                                                            | Returns                                                                        |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `deriveStealthKeysFromMnemonic(mnemonic, passphrase?, { account })` | `StealthKeys`. Throws unless the phrase is valid BIP-39 in English or Spanish. |
-| `deriveStealthKeysFromSeed(seed, { account })`                      | `StealthKeys` from a 16 to 64-byte seed.                                       |
-| `stealthKeyPaths(account?)`                                         | The spending and viewing BIP-32 paths.                                         |
-| `parseStealthMetaAddress(metaAddress)`                              | The two compressed public keys. Throws unless both are on the curve.           |
-| `formatStealthMetaAddress(spendingPublicKey, viewingPublicKey)`     | `st:base:0x<spending:33><viewing:33>`                                          |
+| Function                                                                 | Returns                                                                                    |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `deriveStealthKeysFromMnemonic(mnemonic, passphrase?, { account })`      | `StealthKeys`. Throws unless the phrase is valid BIP-39 in English or Spanish.             |
+| `deriveStealthKeysFromSeed(seed, { account })`                           | `StealthKeys` from a 16 to 64-byte seed.                                                   |
+| `stealthKeyPaths(account?)`                                              | The spending and viewing BIP-32 paths.                                                     |
+| `parseStealthMetaAddress(metaAddress, chainId)`                          | The two compressed public keys. Throws on another network's prefix or a key off the curve. |
+| `formatStealthMetaAddress(spendingPublicKey, viewingPublicKey, chainId)` | `st:<shortName>:0x<spending:33><viewing:33>`                                               |
 
 ### Payments and scanning
 
 | Function                                                                                    | Returns                                                                 |
 | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `generateErc5564StealthAddress(metaAddress)`                                                | Stealth address, 33-byte ephemeral public key and view tag.             |
-| `generateErc5564StealthAddressDeterministic(metaAddress, ephemeralPrivateKey)`              | The same with a given ephemeral key, for tests and reproducible output. |
+| `generateErc5564StealthAddress(metaAddress, chainId)`                                       | Stealth address, 33-byte ephemeral public key and view tag.             |
+| `generateErc5564StealthAddressDeterministic(metaAddress, ephemeralPrivateKey, chainId)`     | The same with a given ephemeral key, for tests and reproducible output. |
 | `computeErc5564ViewTag(ephemeralPublicKey, viewingPrivateKey)`                              | The view tag, the first byte of the hashed shared secret.               |
 | `computeErc5564StealthAddress(ephemeralPublicKey, spendingPublicKey, viewingPrivateKey)`    | The stealth address, without the spending private key.                  |
 | `deriveErc5564StealthPrivateKey(ephemeralPublicKey, spendingPrivateKey, viewingPrivateKey)` | The stealth address and its private key.                                |

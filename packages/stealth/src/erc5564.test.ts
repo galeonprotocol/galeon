@@ -66,7 +66,8 @@ describe('ERC-5564 scheme 1 reference vectors', () => {
 
     const sent = generateErc5564StealthAddressDeterministic(
       v.stealthMetaAddress,
-      hexToBytes(v.ephemeralPrivateKey)
+      hexToBytes(v.ephemeralPrivateKey),
+      8453
     )
     expect(sent.stealthAddress).toBe(v.stealthAddress.toLowerCase())
     expect(hex(sent.ephemeralPublicKey)).toBe(v.ephemeralPublicKey)
@@ -80,14 +81,14 @@ describe('ERC-5564 scheme 1 reference vectors', () => {
     expect(received.stealthAddress).toBe(v.stealthAddress.toLowerCase())
 
     // The scan sees only the spending public key, taken from the vector's meta-address
-    const { spendingPublicKey } = parseStealthMetaAddress(v.stealthMetaAddress)
+    const { spendingPublicKey } = parseStealthMetaAddress(v.stealthMetaAddress, 8453)
     const found = checkErc5564Announcement(announcementFor(v, v.viewTag), spendingPublicKey, view)
     expect(found?.stealthAddress).toBe(v.stealthAddress.toLowerCase())
   })
 
   it('finds no vector payment when the announced view tag is wrong', () => {
     for (const v of vectors) {
-      const { spendingPublicKey } = parseStealthMetaAddress(v.stealthMetaAddress)
+      const { spendingPublicKey } = parseStealthMetaAddress(v.stealthMetaAddress, 8453)
       const view = hexToBytes(v.viewingPrivateKey)
       const wrongTag = (v.viewTag + 1) % 256
       expect(

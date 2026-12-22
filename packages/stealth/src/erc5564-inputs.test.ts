@@ -21,6 +21,7 @@ const MNEMONIC =
   'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 const ORDER = secp256k1.Point.Fn.ORDER
 const keys = deriveStealthKeysFromMnemonic(MNEMONIC)
+const metaAddress = formatStealthMetaAddress(keys.spendingPublicKey, keys.viewingPublicKey, 8453)
 const ephemeral = secp256k1.getPublicKey(hexToBytes('11'.repeat(32)), true)
 
 /** 33 bytes with a valid prefix whose x has no point on the curve. */
@@ -50,7 +51,7 @@ describe('SCHEME_ID', () => {
 
 describe('private key range', () => {
   it.each(BAD_SCALARS)('rejects an ephemeral key that is %s', (_, key, message) => {
-    expect(() => generateErc5564StealthAddressDeterministic(keys.stealthMetaAddress, key)).toThrow(
+    expect(() => generateErc5564StealthAddressDeterministic(metaAddress, key, 8453)).toThrow(
       message
     )
   })
@@ -70,7 +71,7 @@ describe('private key range', () => {
 
   it('accepts the largest valid key, n - 1', () => {
     const max = hexToBytes((ORDER - 1n).toString(16))
-    const sent = generateErc5564StealthAddressDeterministic(keys.stealthMetaAddress, max)
+    const sent = generateErc5564StealthAddressDeterministic(metaAddress, max, 8453)
     expect(sent.ephemeralPublicKey).toEqual(secp256k1.getPublicKey(max, true))
   })
 })
@@ -97,14 +98,14 @@ describe('ephemeral public key', () => {
 })
 
 describe('stealth meta-address', () => {
-  const hexPart = keys.stealthMetaAddress.slice('st:base:0x'.length)
+  const hexPart = metaAddress.slice('st:base:0x'.length)
 
   it('round-trips through parse and format', () => {
-    const parsed = parseStealthMetaAddress(keys.stealthMetaAddress)
+    const parsed = parseStealthMetaAddress(metaAddress, 8453)
     expect(parsed.spendingPublicKey).toEqual(keys.spendingPublicKey)
     expect(parsed.viewingPublicKey).toEqual(keys.viewingPublicKey)
-    expect(formatStealthMetaAddress(parsed.spendingPublicKey, parsed.viewingPublicKey)).toBe(
-      keys.stealthMetaAddress
+    expect(formatStealthMetaAddress(parsed.spendingPublicKey, parsed.viewingPublicKey, 8453)).toBe(
+      metaAddress
     )
   })
 
@@ -118,29 +119,29 @@ describe('stealth meta-address', () => {
     ['bad hex', `st:base:0x${'zz'.repeat(66)}`, 'invalid characters'],
     ['an empty key part', 'st:base:0x', 'empty'],
   ])('rejects %s', (_, address, message) => {
-    expect(() => parseStealthMetaAddress(address as StealthMetaAddress)).toThrow(message)
+    expect(() => parseStealthMetaAddress(address as StealthMetaAddress, 8453)).toThrow(message)
   })
 
   it('rejects a spending or viewing key off the curve', () => {
     const off = bytesToHex(OFF_CURVE)
     const view = bytesToHex(keys.viewingPublicKey)
     const spend = bytesToHex(keys.spendingPublicKey)
-    expect(() => parseStealthMetaAddress(`st:base:0x${off}${view}`)).toThrow(
+    expect(() => parseStealthMetaAddress(`st:base:0x${off}${view}`, 8453)).toThrow(
       'Spending public key is not a valid secp256k1 point'
     )
-    expect(() => parseStealthMetaAddress(`st:base:0x${spend}${off}`)).toThrow(
+    expect(() => parseStealthMetaAddress(`st:base:0x${spend}${off}`, 8453)).toThrow(
       'Viewing public key is not a valid secp256k1 point'
     )
-    expect(() => generateErc5564StealthAddress(`st:base:0x${spend}${off}`)).toThrow(
+    expect(() => generateErc5564StealthAddress(`st:base:0x${spend}${off}`, 8453)).toThrow(
       'not a valid secp256k1 point'
     )
   })
 
   it('refuses to format keys that are not compressed points', () => {
-    expect(() => formatStealthMetaAddress(new Uint8Array(32), keys.viewingPublicKey)).toThrow(
+    expect(() => formatStealthMetaAddress(new Uint8Array(32), keys.viewingPublicKey, 8453)).toThrow(
       'must be 33 bytes'
     )
-    expect(() => formatStealthMetaAddress(keys.spendingPublicKey, OFF_CURVE)).toThrow(
+    expect(() => formatStealthMetaAddress(keys.spendingPublicKey, OFF_CURVE, 8453)).toThrow(
       'not a valid secp256k1 point'
     )
   })
@@ -148,8 +149,8 @@ describe('stealth meta-address', () => {
 
 describe('generateErc5564StealthAddress', () => {
   it('uses a fresh ephemeral key for each payment', () => {
-    const a = generateErc5564StealthAddress(keys.stealthMetaAddress)
-    const b = generateErc5564StealthAddress(keys.stealthMetaAddress)
+    const a = generateErc5564StealthAddress(metaAddress, 8453)
+    const b = generateErc5564StealthAddress(metaAddress, 8453)
     expect(a.ephemeralPublicKey).not.toEqual(b.ephemeralPublicKey)
     expect(a.stealthAddress).not.toBe(b.stealthAddress)
     expect(a.stealthAddress).toMatch(/^0x[0-9a-f]{40}$/)

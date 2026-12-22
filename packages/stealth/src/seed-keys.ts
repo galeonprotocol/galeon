@@ -25,7 +25,6 @@ import { HDKey } from '@scure/bip32'
 import { mnemonicToSeedSync, validateMnemonic } from '@scure/bip39'
 import { wordlist as english } from '@scure/bip39/wordlists/english.js'
 import { wordlist as spanish } from '@scure/bip39/wordlists/spanish.js'
-import { formatStealthMetaAddress } from './meta-address'
 import type { StealthKeys } from './types'
 
 /** BIP-32 purpose level for stealth keys (hardened). */
@@ -72,13 +71,14 @@ function childPrivateKey(root: HDKey, path: string): Uint8Array {
  *
  * @param seed - BIP-39 seed, 16 to 64 bytes
  * @param options - Account index
- * @returns Spending and viewing key pairs and the stealth meta-address
+ * @returns Spending and viewing key pairs
  * @throws Error if the seed length or account index is invalid
  *
  * @example
  * ```ts
  * const keys = deriveStealthKeysFromSeed(mnemonicToSeedSync(mnemonic))
- * console.log(keys.stealthMetaAddress) // st:base:0x...
+ * // To publish them, format the public keys for a network
+ * formatStealthMetaAddress(keys.spendingPublicKey, keys.viewingPublicKey, 8453)
  * ```
  */
 export function deriveStealthKeysFromSeed(
@@ -107,7 +107,6 @@ export function deriveStealthKeysFromSeed(
     spendingPublicKey,
     viewingPrivateKey,
     viewingPublicKey,
-    stealthMetaAddress: formatStealthMetaAddress(spendingPublicKey, viewingPublicKey),
   }
 }
 

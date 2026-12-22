@@ -23,6 +23,9 @@ const seedArb = fc.uint8Array({ minLength: 64, maxLength: 64 })
 const keysArb = seedArb.map((seed) => deriveStealthKeysFromSeed(seed))
 const ephemeralArb = fc.bigInt({ min: 1n, max: ORDER - 1n }).map(scalarToBytes)
 
+const metaAddressOf = (keys: StealthKeys) =>
+  formatStealthMetaAddress(keys.spendingPublicKey, keys.viewingPublicKey, 8453)
+
 function announce(sent: StealthAddressResult): Announcement {
   return {
     stealthAddress: sent.stealthAddress,
@@ -41,7 +44,7 @@ describe('ERC-5564 properties', () => {
   it('the recipient derives the key of the address the sender made', () => {
     fc.assert(
       fc.property(keysArb, ephemeralArb, (keys, eph) => {
-        const sent = generateErc5564StealthAddressDeterministic(keys.stealthMetaAddress, eph)
+        const sent = generateErc5564StealthAddressDeterministic(metaAddressOf(keys), eph, 8453)
         const received = deriveErc5564StealthPrivateKey(
           sent.ephemeralPublicKey,
           keys.spendingPrivateKey,
@@ -62,10 +65,10 @@ describe('ERC-5564 properties', () => {
       fc.property(keysArb, keysArb, ephemeralArb, (mine, theirs, eph) => {
         fc.pre(bytesToHex(mine.spendingPrivateKey) !== bytesToHex(theirs.spendingPrivateKey))
         const toMe = announce(
-          generateErc5564StealthAddressDeterministic(mine.stealthMetaAddress, eph)
+          generateErc5564StealthAddressDeterministic(metaAddressOf(mine), eph, 8453)
         )
         const toThem = announce(
-          generateErc5564StealthAddressDeterministic(theirs.stealthMetaAddress, eph)
+          generateErc5564StealthAddressDeterministic(metaAddressOf(theirs), eph, 8453)
         )
         expect(scan(mine, [toMe, toThem]).map((p) => p.stealthAddress)).toEqual([
           toMe.stealthAddress,
@@ -82,8 +85,8 @@ describe('ERC-5564 properties', () => {
     fc.assert(
       fc.property(keysArb, ephemeralArb, ephemeralArb, (keys, a, b) => {
         fc.pre(bytesToHex(a) !== bytesToHex(b))
-        const first = generateErc5564StealthAddressDeterministic(keys.stealthMetaAddress, a)
-        const second = generateErc5564StealthAddressDeterministic(keys.stealthMetaAddress, b)
+        const first = generateErc5564StealthAddressDeterministic(metaAddressOf(keys), a, 8453)
+        const second = generateErc5564StealthAddressDeterministic(metaAddressOf(keys), b, 8453)
         expect(first.stealthAddress).not.toBe(second.stealthAddress)
       }),
       { numRuns: 50 }
@@ -93,10 +96,10 @@ describe('ERC-5564 properties', () => {
   it('meta-addresses round-trip through parse and format', () => {
     fc.assert(
       fc.property(keysArb, (keys) => {
-        const parsed = parseStealthMetaAddress(keys.stealthMetaAddress)
-        expect(formatStealthMetaAddress(parsed.spendingPublicKey, parsed.viewingPublicKey)).toBe(
-          keys.stealthMetaAddress
-        )
+        const parsed = parseStealthMetaAddress(metaAddressOf(keys), 8453)
+        expect(
+          formatStealthMetaAddress(parsed.spendingPublicKey, parsed.viewingPublicKey, 8453)
+        ).toBe(metaAddressOf(keys))
       }),
       { numRuns: 50 }
     )
@@ -107,7 +110,7 @@ describe('ERC-5564 properties', () => {
     const tags = new Set<number>()
     for (let i = 1n; i <= 500n; i++) {
       tags.add(
-        generateErc5564StealthAddressDeterministic(keys.stealthMetaAddress, scalarToBytes(i))
+        generateErc5564StealthAddressDeterministic(metaAddressOf(keys), scalarToBytes(i), 8453)
           .viewTag
       )
     }
