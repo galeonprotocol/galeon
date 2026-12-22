@@ -14,5 +14,9 @@ galeon-hackathon-plan.md
 
 packages/0xbow/
 
+# Built from Rust
+packages/prover/wasm/
+packages/prover/rust/target/
+
 # Downloaded and generated trial files
 research/2027/**/.work/

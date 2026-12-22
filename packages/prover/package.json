@@ -1,0 +1,47 @@
+{
+  "name": "@galeon/prover",
+  "version": "0.0.1",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./worker": {
+      "import": "./dist/worker.js"
+    }
+  },
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "scripts": {
+    "build": "tsup && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "build:wasm": "node scripts/build-wasm.mjs",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test:keys": "node test/circuit/make-keys.mjs",
+    "lint:rust": "cd rust && cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings && cargo clippy --release --locked --all-targets --features parallel -- -D warnings",
+    "test:rust": "cd rust && cargo test --release --locked && cargo test --release --locked --features parallel",
+    "test:coverage": "vitest run --coverage --coverage.include='src/**/*.ts' --coverage.exclude=src/worker.ts --coverage.exclude='src/**/*.d.ts' --coverage.reporter=text --coverage.reporter=json-summary",
+    "test:browser": "node test/browser/run.mjs",
+    "clean": "rm -rf dist wasm"
+  },
+  "dependencies": {
+    "@galeon/wallet-core": "workspace:*",
+    "snarkjs": "0.8.0"
+  },
+  "devDependencies": {
+    "@galeon/eslint-config": "workspace:*",
+    "@types/node": "26.6.12",
+    "@vitest/coverage-v8": "5.1.2",
+    "playwright-core": "1.66.1",
+    "tsup": "9.0.0",
+    "typescript": "6.0.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

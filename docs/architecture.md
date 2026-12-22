@@ -16,7 +16,7 @@ galeon/
 │   ├── wallet-core/         # Wallet logic (exists)
 │   ├── stealth/             # Stealth addresses (exists)
 │   ├── circuits/            # Proof circuits (planned)
-│   ├── prover/              # Rust/WebAssembly prover (planned)
+│   ├── prover/              # Rust/WebAssembly prover (exists)
 │   ├── protocol-contracts/  # Contracts, separate authorship (exists)
 │   ├── eslint-config/       # Shared lint rules (exists)
 │   └── 0xbow/               # Upstream reference, uninitialized
@@ -58,9 +58,9 @@ reworking it:
 - **`packages/circuits`** will hold the circuits the vault verifies, built on the
   Privacy Pools v2 circuit logic and moved to the BLS12-381 curve, with their
   build scripts and test keys.
-- **`packages/prover`** will be the prover the wallet calls, written in Rust with
-  arkworks and compiled to WebAssembly. Where a browser can't run it, the wallet
-  falls back to snarkjs behind the same interface.
+- **`packages/prover`** is the prover the wallet calls, written in Rust with
+  arkworks and compiled to WebAssembly. Where a browser can't run it, snarkjs
+  takes over behind the same interface.
 - **`packages/protocol-contracts`** is the contract workspace. Only the
   designated contract author writes code there, in an isolated checkout, as
   [CONTRIBUTING.md](../CONTRIBUTING.md) describes. Other work doesn't open it.

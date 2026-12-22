@@ -82,7 +82,7 @@ One envelope never stops a scan.
 
 ## Not included
 
-- Proving and verification. Callers supply a `Prover`; `proveRequest` checks the public signals it returns.
+- Proving and verification. Callers supply a `Prover`, such as the one in [`packages/prover`](../prover); `proveRequest` checks the public signals it returns.
 - Fees, routes and settlement checks, which depend on the vault interface.
 - Proof of source and the evidence packages from the research script.
 - Account recovery, contracts and any UI.
