@@ -6,10 +6,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { extname, join } from 'node:path'
+import { extname, join, relative, sep } from 'node:path'
 import { chromium } from 'playwright-core'
 import { groth16, zKey } from 'snarkjs'
 import { build } from 'vite'
@@ -40,24 +40,29 @@ await build({
 const cores = `Object.defineProperty(navigator, 'hardwareConcurrency', { value: ${Number(threads)} });`
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' }
 const isolation = { 'document-isolation-policy': 'isolate-and-credentialless' }
-const folders = { circuit: dir, arkworks: join(root, 'wasm/threads') }
-const server = createServer((req, res) => {
-  const [, first, ...rest] = req.url.split('?')[0].split('/')
-  const plain = first === 'plain'
-  const path = folders[first]
-    ? join(folders[first], ...rest)
-    : join(site, plain ? '' : first, ...rest)
-  try {
-    const body = readFileSync(
-      path.endsWith('/') || plain || !first ? join(site, 'index.html') : path
-    )
-    const type =
-      types[extname(path)] ?? (first && !plain ? 'application/octet-stream' : 'text/html')
-    res.writeHead(200, { 'content-type': type, ...(plain ? {} : isolation) })
-    res.end(!folders[first] && type === 'text/javascript' ? cores + body : body)
-  } catch {
-    res.writeHead(404).end()
+// Every file the page may ask for, by address. Nothing else is served.
+const files = new Map([
+  ['/', join(site, 'index.html')],
+  ['/plain', join(site, 'index.html')],
+  [`/circuit/${name}.wasm`, join(dir, `${name}.wasm`)],
+  [`/circuit/${name}.zkey`, join(dir, `${name}.zkey`)],
+])
+const addFolder = (prefix, folder) => {
+  for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
+    const path = join(entry.parentPath, entry.name)
+    if (entry.isFile()) files.set(prefix + relative(folder, path).split(sep).join('/'), path)
   }
+}
+addFolder('/', site)
+addFolder('/arkworks/', join(root, 'wasm/threads'))
+
+const server = createServer((req, res) => {
+  const path = files.get(req.url)
+  if (!path) return res.writeHead(404).end()
+  const type = types[extname(path)] ?? 'application/octet-stream'
+  const own = path.startsWith(site) && type === 'text/javascript'
+  res.writeHead(200, { 'content-type': type, ...(req.url === '/plain' ? {} : isolation) })
+  res.end(own ? cores + readFileSync(path) : readFileSync(path))
 })
 await new Promise((done) => server.listen(0, '127.0.0.1', done))
 const base = `http://localhost:${server.address().port}`
