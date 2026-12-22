@@ -26,7 +26,7 @@ export interface ProverOptions {
    * Without it, or on a page that isn't isolated, snarkjs makes every proof.
    */
   readonly arkworksUrl?: string
-  /** Threads for arkworks. Defaults to 4, or fewer on a phone with fewer cores. */
+  /** Threads for arkworks. Defaults to 8, or fewer on a phone with fewer cores. */
   readonly threads?: number
   /** Longest wait for a proof once its files are here. Defaults to 90 seconds. */
   readonly timeoutMs?: number
@@ -58,7 +58,7 @@ const absoluteFiles = ({ wasm, zkey }: CircuitFiles): CircuitFiles => ({
   zkey: { ...zkey, url: absolute(zkey.url) },
 })
 
-export const defaultThreads = () => Math.min(4, globalThis.navigator?.hardwareConcurrency || 1)
+export const defaultThreads = () => Math.min(8, globalThis.navigator?.hardwareConcurrency || 1)
 
 export function createProver(options: ProverOptions): BrowserProver {
   return new WorkerProver(options)

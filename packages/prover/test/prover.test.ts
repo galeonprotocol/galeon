@@ -242,10 +242,11 @@ describe('close', () => {
 })
 
 describe('defaultThreads', () => {
-  it('takes at most four', () => {
+  it('takes at most eight', () => {
     for (const [cores, threads] of [
       [2, 2],
-      [8, 4],
+      [8, 8],
+      [12, 8],
       [0, 1],
     ]) {
       vi.stubGlobal('navigator', { hardwareConcurrency: cores })

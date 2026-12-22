@@ -2,7 +2,7 @@
 
 Makes the wallet's Groth16 proofs over BLS12-381 in the browser. It implements the `Prover` interface of [`@galeon/wallet-core`](../wallet-core) with two engines:
 
-- **arkworks**, written in Rust and compiled to WebAssembly, on up to four threads. It needs an isolated page.
+- **arkworks**, written in Rust and compiled to WebAssembly, on up to eight threads. It needs an isolated page.
 - **snarkjs**, in its own workers. It runs everywhere else, including Safari, Firefox and in-app browsers, and takes over if arkworks breaks.
 
 > **Prototype.** This code has had no security review, and arkworks' Groth16 library [describes itself](https://github.com/arkworks-rs/groth16#readme) as an unreviewed academic prototype. Do not use it with real funds.
@@ -59,7 +59,7 @@ On the reference low-end Android phone, a Samsung Galaxy A07 (8 cores, 3.6 GB of
 | 4       | 11.2 s, 345 MiB | 12.4 s, 461 MiB |
 | 8       | 8.1 s, 358 MiB  | 9.2 s, 593 MiB  |
 
-The first proof after opening the page takes about 1.5 to 3.5 seconds more, with the files coming over USB. The package gives arkworks 4 threads by default, while snarkjs uses every core.
+The first proof after opening the page takes about 1.5 to 3.5 seconds more, with the files coming over USB. The package gives arkworks 8 threads by default, or one per core on a phone with fewer. snarkjs uses every core. At 8 threads the phone made proofs back to back for 10 minutes, on a smaller research circuit, without slowing down. It was charging over USB.
 
 On an Apple laptop in headless Chrome:
 
