@@ -34,10 +34,11 @@ export interface Announcement {
   blockNumber: bigint
 }
 
-/** Payment found during scanning */
+/** Payment found during scanning. Carries no private key. */
 export interface ScannedPayment {
   stealthAddress: `0x${string}`
-  stealthPrivateKey: Uint8Array
+  /** Pass to `deriveErc5564StealthPrivateKey` to spend the payment */
+  ephemeralPubKey: Uint8Array
   /** The announcement's metadata, unparsed; byte 0 is the view tag */
   metadata: Uint8Array
   txHash: `0x${string}`

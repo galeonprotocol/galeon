@@ -1,5 +1,10 @@
+import { createHash, pbkdf2Sync } from 'node:crypto'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
-import { describe, expect, it } from 'vitest'
+import { HDKey } from '@scure/bip32'
+import { entropyToMnemonic } from '@scure/bip39'
+import { wordlist as french } from '@scure/bip39/wordlists/french.js'
+import { wordlist as spanish } from '@scure/bip39/wordlists/spanish.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   deriveStealthKeysFromMnemonic,
   deriveStealthKeysFromSeed,
@@ -80,6 +85,65 @@ describe('deriveStealthKeysFromMnemonic', () => {
     const spending = new Set([a, b, c].map((k) => bytesToHex(k.spendingPrivateKey)))
     expect(spending.size).toBe(3)
     expect(bytesToHex(a.spendingPrivateKey)).not.toBe(bytesToHex(a.viewingPrivateKey))
+  })
+})
+
+describe('Spanish phrases', () => {
+  // Entropy with accented words in its phrase, so normalization is exercised
+  const phrase = entropyToMnemonic(new Uint8Array(16).fill(0), spanish)
+
+  it('uses the BIP-39 Spanish list, byte for byte', () => {
+    const file = `${spanish.join('\n')}\n`
+    expect(createHash('sha256').update(file).digest('hex')).toBe(
+      '46846a5a0139d1e3cb77293e521c2865f7bcdb82c44e8d0a06a2cd0ecba48c0b'
+    )
+  })
+
+  it('derives the keys of the seed that Node computes for the same phrase', () => {
+    expect(phrase.normalize('NFC')).toMatch(/[áéíóúñ]/)
+    const seed = pbkdf2Sync(phrase.normalize('NFKD'), 'mnemonicclave', 2048, 64, 'sha512')
+    const expected = deriveStealthKeysFromSeed(new Uint8Array(seed))
+    expect(deriveStealthKeysFromMnemonic(phrase, 'clave')).toEqual(expected)
+  })
+
+  it('gives the same keys for composed and decomposed accents', () => {
+    const composed = deriveStealthKeysFromMnemonic(phrase.normalize('NFC'))
+    expect(deriveStealthKeysFromMnemonic(phrase.normalize('NFD'))).toEqual(composed)
+  })
+
+  it('rejects a bad checksum and other languages', () => {
+    const words = phrase.split(' ')
+    const badChecksum = [...words.slice(0, -1), words[0]].join(' ')
+    expect(() => deriveStealthKeysFromMnemonic(badChecksum)).toThrow('English or Spanish')
+    const other = entropyToMnemonic(new Uint8Array(16).fill(7), french)
+    expect(() => deriveStealthKeysFromMnemonic(other)).toThrow('English or Spanish')
+  })
+})
+
+describe('clearing secrets', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('clears the seed it computes from a phrase', () => {
+    const fromSeed = vi.spyOn(HDKey, 'fromMasterSeed')
+    deriveStealthKeysFromMnemonic(MNEMONIC)
+    expect(fromSeed).toHaveBeenCalledTimes(1)
+    expect(fromSeed.mock.calls[0][0]).toEqual(new Uint8Array(64))
+  })
+
+  it('clears the root and every derived node, and leaves the returned keys intact', () => {
+    const roots = vi.spyOn(HDKey, 'fromMasterSeed')
+    const children = vi.spyOn(HDKey.prototype, 'deriveChild')
+    const keys = deriveStealthKeysFromMnemonic(MNEMONIC)
+    const nodes = [...roots.mock.results, ...children.mock.results].map((r) => r.value as HDKey)
+    expect(nodes).toHaveLength(9)
+    expect(nodes.every((node) => node.privateKey === null)).toBe(true)
+    expect(secp256k1.getPublicKey(keys.spendingPrivateKey, true)).toEqual(keys.spendingPublicKey)
+  })
+
+  it('leaves a seed the caller passed untouched', () => {
+    const seed = hexToBytes(TREZOR_SEED)
+    deriveStealthKeysFromSeed(seed)
+    expect(bytesToHex(seed)).toBe(TREZOR_SEED)
   })
 })
 

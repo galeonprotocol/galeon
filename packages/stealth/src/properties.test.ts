@@ -34,7 +34,7 @@ function announce(sent: StealthAddressResult): Announcement {
 }
 
 function scan(keys: StealthKeys, announcements: Announcement[]) {
-  return scanErc5564Announcements(announcements, keys.spendingPrivateKey, keys.viewingPrivateKey)
+  return scanErc5564Announcements(announcements, keys.spendingPublicKey, keys.viewingPrivateKey)
 }
 
 describe('ERC-5564 properties', () => {

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
-import { computeErc5564ViewTag, generateErc5564StealthAddressDeterministic } from './erc5564'
+import {
+  computeErc5564ViewTag,
+  deriveErc5564StealthPrivateKey,
+  generateErc5564StealthAddressDeterministic,
+} from './erc5564'
 import { checkErc5564Announcement, scanErc5564Announcements } from './scan'
 import { deriveStealthKeysFromMnemonic } from './seed-keys'
 import { hexToBytes } from './utils'
@@ -30,7 +34,7 @@ function paymentTo(keys: StealthKeys, i: number, extra: Uint8Array = new Uint8Ar
 }
 
 function scanAs(keys: StealthKeys, announcements: Announcement[]) {
-  return scanErc5564Announcements(announcements, keys.spendingPrivateKey, keys.viewingPrivateKey)
+  return scanErc5564Announcements(announcements, keys.spendingPublicKey, keys.viewingPrivateKey)
 }
 
 describe('scanErc5564Announcements', () => {
@@ -43,9 +47,26 @@ describe('scanErc5564Announcements', () => {
     expect(found.map((p) => p.txHash)).toEqual(mine.map((p) => p.announcement.txHash))
     expect(found.map((p) => p.blockNumber)).toEqual([101n, 103n])
     expect(found[0].stealthAddress).toBe(mine[0].sent.stealthAddress)
-    expect(secp256k1.getPublicKey(found[0].stealthPrivateKey, true)).toHaveLength(33)
 
     expect(scanAs(bob, all).map((p) => p.txHash)).toEqual(theirs.map((p) => p.announcement.txHash))
+  })
+
+  it('returns no private key, and what it returns is enough to derive one', () => {
+    const { announcement, sent } = paymentTo(alice, 13)
+    const [payment] = scanAs(alice, [announcement])
+    expect(Object.keys(payment).sort()).toEqual([
+      'blockNumber',
+      'ephemeralPubKey',
+      'metadata',
+      'stealthAddress',
+      'txHash',
+    ])
+    const spend = deriveErc5564StealthPrivateKey(
+      payment.ephemeralPubKey,
+      alice.spendingPrivateKey,
+      alice.viewingPrivateKey
+    )
+    expect(spend.stealthAddress).toBe(sent.stealthAddress)
   })
 
   it('returns the metadata unparsed', () => {
@@ -114,10 +135,17 @@ describe('scanErc5564Announcements', () => {
     ['31 bytes', new Uint8Array(31).fill(1), 'must be 32 bytes'],
   ])('throws for a viewing key that is %s', (_, key, message) => {
     const { announcement } = paymentTo(alice, 10)
-    expect(() => scanErc5564Announcements([announcement], alice.spendingPrivateKey, key)).toThrow(
+    expect(() => scanErc5564Announcements([announcement], alice.spendingPublicKey, key)).toThrow(
       message
     )
-    expect(() => scanErc5564Announcements([], key, alice.viewingPrivateKey)).toThrow(message)
+    expect(() => scanErc5564Announcements([], alice.spendingPublicKey, key)).toThrow(message)
+  })
+
+  it('throws when given the spending private key or a point off the curve', () => {
+    const scanWith = (key: Uint8Array) => () =>
+      scanErc5564Announcements([], key, alice.viewingPrivateKey)
+    expect(scanWith(alice.spendingPrivateKey)).toThrow('Spending public key must be 33 bytes')
+    expect(scanWith(new Uint8Array(33))).toThrow('Spending public key is not a valid')
   })
 })
 
@@ -126,12 +154,12 @@ describe('checkErc5564Announcement', () => {
     const { announcement, sent } = paymentTo(alice, 11)
     const found = checkErc5564Announcement(
       announcement,
-      alice.spendingPrivateKey,
+      alice.spendingPublicKey,
       alice.viewingPrivateKey
     )
     expect(found?.stealthAddress).toBe(sent.stealthAddress)
     expect(
-      checkErc5564Announcement(announcement, bob.spendingPrivateKey, bob.viewingPrivateKey)
+      checkErc5564Announcement(announcement, bob.spendingPublicKey, bob.viewingPrivateKey)
     ).toBeNull()
   })
 
@@ -139,6 +167,6 @@ describe('checkErc5564Announcement', () => {
     const { announcement } = paymentTo(alice, 12)
     expect(() =>
       checkErc5564Announcement(announcement, new Uint8Array(32), alice.viewingPrivateKey)
-    ).toThrow('Spending private key cannot be zero')
+    ).toThrow('Spending public key must be 33 bytes')
   })
 })

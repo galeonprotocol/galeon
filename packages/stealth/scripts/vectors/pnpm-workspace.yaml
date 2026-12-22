@@ -1,0 +1,6 @@
+# Makes this folder its own pnpm root, with its own lockfile.
+packages: []
+
+# esbuild ships its binary as an optional dependency, so its install script is not needed.
+allowBuilds:
+  esbuild: false

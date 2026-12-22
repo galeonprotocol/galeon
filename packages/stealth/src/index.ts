@@ -14,7 +14,7 @@
  *
  * const keys = deriveStealthKeysFromMnemonic(mnemonic)
  * const payment = generateErc5564StealthAddress(keys.stealthMetaAddress)
- * const found = scanErc5564Announcements(announcements, keys.spendingPrivateKey, keys.viewingPrivateKey)
+ * const found = scanErc5564Announcements(announcements, keys.spendingPublicKey, keys.viewingPrivateKey)
  * ```
  */
 
@@ -33,6 +33,7 @@ export {
 
 export {
   SCHEME_ID,
+  computeErc5564StealthAddress,
   computeErc5564ViewTag,
   deriveErc5564StealthPrivateKey,
   generateErc5564StealthAddress,

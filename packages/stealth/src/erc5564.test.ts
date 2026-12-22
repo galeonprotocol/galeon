@@ -1,6 +1,6 @@
 /**
  * ERC-5564 scheme 1 interoperability: our functions against vectors from the
- * ScopeLift reference SDK (scripts/generate-erc5564-vectors.mjs).
+ * ScopeLift reference SDK (scripts/vectors/generate.mjs).
  */
 
 import { readFileSync } from 'node:fs'
@@ -10,6 +10,7 @@ import {
   deriveErc5564StealthPrivateKey,
   generateErc5564StealthAddressDeterministic,
 } from './erc5564'
+import { parseStealthMetaAddress } from './meta-address'
 import { checkErc5564Announcement } from './scan'
 import { bytesToHex, hexToBytes } from './utils'
 import type { Announcement, StealthMetaAddress } from './types'
@@ -76,16 +77,20 @@ describe('ERC-5564 scheme 1 reference vectors', () => {
     expect(hex(received.stealthPrivateKey)).toBe(v.stealthPrivateKey)
     expect(received.stealthAddress).toBe(v.stealthAddress.toLowerCase())
 
-    const found = checkErc5564Announcement(announcementFor(v, v.viewTag), spend, view)
+    // The scan sees only the spending public key, taken from the vector's meta-address
+    const { spendingPublicKey } = parseStealthMetaAddress(v.stealthMetaAddress)
+    const found = checkErc5564Announcement(announcementFor(v, v.viewTag), spendingPublicKey, view)
     expect(found?.stealthAddress).toBe(v.stealthAddress.toLowerCase())
   })
 
   it('finds no vector payment when the announced view tag is wrong', () => {
     for (const v of vectors) {
-      const spend = hexToBytes(v.spendingPrivateKey)
+      const { spendingPublicKey } = parseStealthMetaAddress(v.stealthMetaAddress)
       const view = hexToBytes(v.viewingPrivateKey)
       const wrongTag = (v.viewTag + 1) % 256
-      expect(checkErc5564Announcement(announcementFor(v, wrongTag), spend, view)).toBeNull()
+      expect(
+        checkErc5564Announcement(announcementFor(v, wrongTag), spendingPublicKey, view)
+      ).toBeNull()
     }
   })
 })
