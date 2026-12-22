@@ -1,1 +1,6 @@
-{}
+{
+  "packages/prover/test/circuit/steps.r1cs": "e965959add69c71000cfacc576a76f29bc8a5010f1a8cdc8a39060366d1000c3",
+  "packages/prover/test/circuit/steps.wasm": "e2c42131aab455b196299a7873670d8815cfb6703a7b0c737374611d13d29bdf",
+  "packages/prover/test/circuit/sums.r1cs": "54d7b630dbb0665f75c9b71f60f1b51bad5a05cbf25a37c00b755f940f12f6b3",
+  "packages/prover/test/circuit/sums.wasm": "dafecbf715aad9992e5ef1b7947600875b1f4aca54c41fb6afc97a2a07473b09"
+}

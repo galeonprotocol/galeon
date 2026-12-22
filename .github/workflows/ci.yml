@@ -113,6 +113,40 @@ jobs:
       - run: pnpm --filter @galeon/wallet-core --fail-if-no-match test:coverage
       - run: node scripts/coverage.mjs packages/wallet-core >> "$GITHUB_STEP_SUMMARY"
 
+  test-prover:
+    name: Test Prover Package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+      - name: Install wasm-bindgen
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz -o wasm-bindgen.tar.gz
+          echo '9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f  wasm-bindgen.tar.gz' | sha256sum -c -
+          tar -xzf wasm-bindgen.tar.gz --strip-components 1
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      # rust-toolchain.toml names the compiler and its parts.
+      - run: rustup toolchain install
+        working-directory: packages/prover/rust
+      - run: pnpm --filter @galeon/wallet-core build
+      - run: pnpm --filter @galeon/prover --fail-if-no-match test:keys
+      - run: pnpm --filter @galeon/prover --fail-if-no-match lint:rust
+      - run: pnpm --filter @galeon/prover --fail-if-no-match test:rust
+      - run: pnpm --filter @galeon/prover --fail-if-no-match build:wasm
+      - run: pnpm --filter @galeon/prover --fail-if-no-match build
+      - run: pnpm --filter @galeon/prover --fail-if-no-match test:coverage
+      - run: pnpm --filter @galeon/prover --fail-if-no-match test:browser
+      - run: node scripts/coverage.mjs packages/prover >> "$GITHUB_STEP_SUMMARY"
+
   test-site:
     name: Test Site
     runs-on: ubuntu-latest
@@ -131,7 +165,7 @@ jobs:
 
   gate:
     name: CI gate
-    needs: [proofs, lint, typecheck, test-stealth, test-wallet-core, test-site]
+    needs: [proofs, lint, typecheck, test-stealth, test-wallet-core, test-prover, test-site]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:

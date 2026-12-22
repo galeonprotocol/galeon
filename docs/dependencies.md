@@ -1,7 +1,7 @@
 # Dependency inventory
 
 Run `pnpm install --frozen-lockfile` and `pnpm inventory` at the repository root.
-[Machine-readable inventory](dependencies.jsonl) covers 485 external package versions.
+[Machine-readable inventory](dependencies.jsonl) covers 499 external package versions.
 Each record lists the declared license and flags. The `prod` array lists workspaces that use the
 version directly or transitively in production. The `dev` array lists those using it only in
 development. Linked workspaces have their own rows.
@@ -10,8 +10,9 @@ development. Linked workspaces have their own rows.
 | ---------------------------- | ---------------- | -------: | --: | ---------: | ------: |
 | `@galeon/eslint-config`      | MIT              |      123 |  94 |          0 |       0 |
 | `@galeon/protocol-contracts` | GPL-3.0-or-later |        0 |   0 |          0 |       0 |
-| `@galeon/site`               | MIT              |      248 | 141 |          1 |      63 |
-| `@galeon/stealth`            | MIT              |      285 | 172 |          0 |      76 |
+| `@galeon/prover`             | GPL-3.0-or-later |      332 | 200 |          8 |      76 |
+| `@galeon/site`               | MIT              |      239 | 133 |          1 |      63 |
+| `@galeon/stealth`            | MIT              |      288 | 175 |          0 |      76 |
 | `@galeon/wallet-core`        | GPL-3.0-or-later |      308 | 191 |          0 |      76 |
 | `galeon`                     | GPL-3.0-or-later |      202 | 157 |          0 |       5 |
 

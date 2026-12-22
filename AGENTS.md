@@ -19,6 +19,7 @@ design.
 - `apps/site`: public site (galeonprotocol.org). No wallet code.
 - `packages/wallet-core`: wallet logic for the 2027 vault (keys, notes, scan,
   restore on BLS12-381).
+- `packages/prover`: Groth16 prover for the browser, in Rust, with snarkjs as fallback.
 - `packages/stealth`: ERC-5564 scheme 1 stealth address library, keys from a BIP-39 seed.
 - `packages/protocol-contracts`: clean-room contract workspace. Closed to agents.
 - `packages/0xbow`: upstream submodule, kept uninitialized. Closed to agents.
@@ -189,6 +190,7 @@ pnpm --filter @galeon/wallet-core test:coverage   # also @galeon/stealth
 pnpm --filter @galeon/wallet-core lint            # also @galeon/stealth, @galeon/site
 pnpm --filter @galeon/wallet-core typecheck       # also @galeon/stealth, @galeon/site
 pnpm --filter @galeon/site build
+pnpm --filter @galeon/prover build:wasm           # needs Rust; its README lists the rest
 pnpm exec prettier --check <changed files>
 node --test scripts/*.test.mjs
 ```
@@ -223,6 +225,7 @@ Where a framework has its own convention, follow it.
 ## Stack
 
 - Public site: Next.js 16, React 19, Tailwind v4.
+- Prover: Rust, arkworks 0.6, WebAssembly, snarkjs.
 - Wallet core: TypeScript, BLS12-381, HPKE, Vitest.
 - Crypto: @noble/curves 2, @noble/hashes 2, @noble/ciphers 2.
 - Contracts: `packages/protocol-contracts`, toolchain open until approved.
