@@ -9,11 +9,12 @@
 
 ## Not done
 
-- No phone times for this build. [#28](https://github.com/galeonprotocol/galeon/issues/28) sets the budget.
+- No time budget yet. [#28](https://github.com/galeonprotocol/galeon/issues/28) sets it. On the reference phone a withdrawal takes 11.2 s with arkworks at 4 threads and 8.1 s at 8.
+- Not timed on the second phone, without the cable, or in a long run.
 - No published circuit files. `packages/circuits` will build them; until then the wallet's circuits come from `research/2027/bls12-381`.
 - No security review.
 
 ## Next
 
-- Time both engines on the reference phone. They take the same time on a laptop, so decide there whether arkworks' lower memory is reason enough to keep it as the default.
+- Decide the default number of threads. 8 is about 3 s faster than 4 on the reference phone, and needs a long run for heat first.
 - A cache for circuit files, so a phone downloads each key once.

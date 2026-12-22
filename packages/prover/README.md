@@ -49,17 +49,29 @@ The app has three things to set up:
 
 ## Speed and memory
 
-`transact_1x1` (about 26 MB key) on an Apple laptop in headless Chrome, 22 December 2026. Time is the median of the five proofs after the first. Memory is the most the page's process held.
+`transact_1x1` (about 26 MB key), measured on 22 December 2026. Times include the witness and are the median of the proofs after the first. Memory is the most the page's process held.
 
-| Threads | arkworks       | snarkjs        |
-| ------- | -------------- | -------------- |
-| 2       | 2.25 s, 393 MB | 2.23 s, 656 MB |
-| 4       | 1.29 s, 417 MB | 1.33 s, 765 MB |
-| 8       | 0.77 s, 428 MB | 0.81 s, 973 MB |
+On the reference low-end Android phone, a Samsung Galaxy A07 (8 cores, 3.6 GB of memory, Chrome 159):
 
-The two take the same time, and arkworks needs about half the memory. snarkjs uses every core unless the test limits it, as it does here. Phone times for this build are not measured yet.
+| Threads | arkworks        | snarkjs         |
+| ------- | --------------- | --------------- |
+| 2       | 14.1 s, 332 MiB | 13.8 s, 432 MiB |
+| 4       | 11.2 s, 345 MiB | 12.4 s, 461 MiB |
+| 8       | 8.1 s, 358 MiB  | 9.2 s, 593 MiB  |
 
-[Decision record 0001](../../docs/decisions/0001-2027-architecture.md) reports arkworks ahead of snarkjs. The prototype behind those numbers had its own multi-scalar multiplication. This package calls the library's, because the project doesn't write its own cryptography.
+The first proof after opening the page takes about 1.5 to 3.5 seconds more, with the files coming over USB. The package gives arkworks 4 threads by default, while snarkjs uses every core.
+
+On an Apple laptop in headless Chrome:
+
+| Threads | arkworks        | snarkjs         |
+| ------- | --------------- | --------------- |
+| 2       | 2.25 s, 393 MiB | 2.23 s, 656 MiB |
+| 4       | 1.29 s, 417 MiB | 1.33 s, 765 MiB |
+| 8       | 0.77 s, 428 MiB | 0.81 s, 973 MiB |
+
+In both tables the test limits snarkjs to the same number of threads. arkworks is about 10% faster on the phone at 4 and 8 threads and level with snarkjs on the laptop. It uses less memory on both.
+
+[Decision record 0001](../../docs/decisions/0001-2027-architecture.md) reports arkworks well ahead of snarkjs. The prototype behind those numbers took 6.5 seconds on this phone at 4 threads, without the witness, and had its own multi-scalar multiplication. This package calls the library's, because the project doesn't write its own cryptography.
 
 ## Build and test
 
