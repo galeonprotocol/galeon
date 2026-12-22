@@ -1,12 +1,13 @@
 /**
- * ERC-5564 stealth meta-addresses: `st:eth:0x<spending:33><viewing:33>`.
+ * ERC-5564 stealth meta-addresses: `st:base:0x<spending:33><viewing:33>`.
  */
 
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { bytesToHex, hexToBytes } from './utils'
 import type { StealthMetaAddress } from './types'
 
-const PREFIX = 'st:eth:0x'
+// `base` is Base's registered short name. ERC-5564 uses it to name the chain to pay on.
+const PREFIX = 'st:base:0x'
 
 /** Throw unless the bytes are a compressed secp256k1 point on the curve. */
 export function assertCompressedPoint(bytes: Uint8Array, name: string): void {
@@ -23,7 +24,7 @@ export function assertCompressedPoint(bytes: Uint8Array, name: string): void {
 /**
  * Parse a stealth meta-address into its spending and viewing public keys.
  *
- * @param stealthMetaAddress - Meta-address in the format st:eth:0x<spending:33><viewing:33>
+ * @param stealthMetaAddress - Meta-address in the format st:base:0x<spending:33><viewing:33>
  * @throws Error if the prefix, length or hex is invalid, or a key is not on the curve
  */
 export function parseStealthMetaAddress(stealthMetaAddress: StealthMetaAddress): {
@@ -31,7 +32,7 @@ export function parseStealthMetaAddress(stealthMetaAddress: StealthMetaAddress):
   viewingPublicKey: Uint8Array
 } {
   if (!stealthMetaAddress.startsWith(PREFIX)) {
-    throw new Error('Invalid stealth meta-address: must start with "st:eth:0x"')
+    throw new Error('Invalid stealth meta-address: must start with "st:base:0x"')
   }
 
   // hexToBytes drops a leading 0x, so a second one would give one address two spellings

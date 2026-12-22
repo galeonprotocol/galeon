@@ -33,12 +33,14 @@ const fixture = JSON.parse(readFileSync(file, 'utf8')) as {
   rows: (string | number)[][]
 }
 const { schemeId } = fixture
-const vectors = fixture.rows.map(
-  (row) =>
-    Object.fromEntries(
-      fixture.columns.map((column, i) => [column, row[i]])
-    ) as unknown as ReferenceVector
-)
+const vectors = fixture.rows.map((row) => {
+  const v = Object.fromEntries(
+    fixture.columns.map((column, i) => [column, row[i]])
+  ) as unknown as ReferenceVector
+  // The vectors name Ethereum. The prefix isn't hashed, so only the name changes.
+  const stealthMetaAddress = v.stealthMetaAddress.replace(/^st:eth:/, 'st:base:')
+  return { ...v, stealthMetaAddress: stealthMetaAddress as StealthMetaAddress }
+})
 
 const hex = (bytes: Uint8Array): string => `0x${bytesToHex(bytes)}`
 

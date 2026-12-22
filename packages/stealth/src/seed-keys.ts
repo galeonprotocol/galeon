@@ -78,7 +78,7 @@ function childPrivateKey(root: HDKey, path: string): Uint8Array {
  * @example
  * ```ts
  * const keys = deriveStealthKeysFromSeed(mnemonicToSeedSync(mnemonic))
- * console.log(keys.stealthMetaAddress) // st:eth:0x...
+ * console.log(keys.stealthMetaAddress) // st:base:0x...
  * ```
  */
 export function deriveStealthKeysFromSeed(

@@ -44,7 +44,7 @@ describe('deriveStealthKeysFromMnemonic', () => {
       '997030b808c0a70ccb9fe7e647a7790db53ee5baa333870fc6a20582b94013f1'
     )
     expect(keys.stealthMetaAddress).toBe(
-      'st:eth:0x027346ef4cc9362fe4c90ba060cc341eab788046139db0626e1b17908aed6c644102fc10565657ef01035e3197e43fdcbdc4017c8556cb8d43bcae7f68aa79f0d1b4'
+      'st:base:0x027346ef4cc9362fe4c90ba060cc341eab788046139db0626e1b17908aed6c644102fc10565657ef01035e3197e43fdcbdc4017c8556cb8d43bcae7f68aa79f0d1b4'
     )
   })
 
