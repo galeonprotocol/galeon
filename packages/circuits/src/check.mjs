@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Checks a set of setup files against the manifest and verification keys in `reference`.
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { powersOfTau, zKey } from 'snarkjs'
 import { CIRCUITS, buildCircuits } from './circuits.mjs'
 import { committed, describeFile, readBytes, readJson, work } from './files.mjs'
-import { PHASE1, powerFor, setupFiles } from './setup.mjs'
+import { PHASE1, TOOLS, powerFor, setupFiles } from './setup.mjs'
 
 function must(condition, message) {
   if (!condition) throw new Error(message)
@@ -36,6 +36,8 @@ function checkFiles(folder, reference, manifest, names) {
     isDeepStrictEqual(Object.keys(manifest.files).sort(), setupFiles(names).sort()),
     'the manifest does not list exactly the setup files'
   )
+  const extra = readdirSync(folder).filter((x) => x !== 'manifest.json' && !manifest.files[x])
+  must(!extra.length, `${folder}: unexpected ${extra.join(', ')}`)
   for (const [name, expected] of Object.entries(manifest.files)) {
     same(join(folder, name), expected, 'the manifest')
     if (name.endsWith('.vkey.json')) same(join(reference, name), expected, 'the manifest')
@@ -43,6 +45,9 @@ function checkFiles(folder, reference, manifest, names) {
 }
 
 async function checkCircuits(rebuilt, manifest, names) {
+  for (const [tool, version] of Object.entries(TOOLS)) {
+    must(manifest[tool] === version, `the manifest names another ${tool}`)
+  }
   const circuits = await buildCircuits(rebuilt, names)
   must(
     isDeepStrictEqual(circuits, manifest.circuits) && manifest.phase1Power === powerFor(circuits),

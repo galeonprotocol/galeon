@@ -48,14 +48,19 @@ async function phase2(folder, name) {
   writeFileSync(base + '.vkey.json', JSON.stringify(vkey, null, 2) + '\n')
 }
 
+/** The tools and curve of every setup this version makes and checks. */
+export const TOOLS = {
+  circom: CIRCOM_VERSION,
+  snarkjs: readJson(join(import.meta.dirname, '../package.json')).dependencies.snarkjs,
+  curve: 'bls12381',
+}
+
 export function writeManifest(folder, circuits, run = null) {
   const names = Object.keys(circuits)
   const manifest = {
     warning: 'Throwaway test keys. Whoever made them could forge proofs. Test assets only.',
     run,
-    circom: CIRCOM_VERSION,
-    snarkjs: readJson(join(import.meta.dirname, '../package.json')).dependencies.snarkjs,
-    curve: 'bls12381',
+    ...TOOLS,
     phase1Power: powerFor(circuits),
     circuits,
     files: Object.fromEntries(setupFiles(names).map((x) => [x, describeFile(join(folder, x))])),

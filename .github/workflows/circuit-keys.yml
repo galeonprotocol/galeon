@@ -54,7 +54,8 @@ jobs:
           if [ "$NEW" = true ] || [ ! -f "$manifest" ]; then
             echo 'new=true' >> "$GITHUB_OUTPUT"
           else
-            echo "run=$(jq -er .run "$manifest")" >> "$GITHUB_OUTPUT"
+            run=$(jq -er .run "$manifest")
+            echo "run=$run" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Make a new setup

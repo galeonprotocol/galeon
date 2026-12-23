@@ -29,6 +29,18 @@ afterAll(async () => {
   await globalThis.curve_bls12381?.terminate()
 })
 
+/** Swaps two neighbouring G1 points in a section of a snarkjs file, so both stay valid. */
+function swapPoints(path, section, first) {
+  const bytes = readFileSync(path)
+  let at = 12
+  while (bytes.readUInt32LE(at) !== section) at += 12 + Number(bytes.readBigUInt64LE(at + 4))
+  at += 12 + 96 * first
+  const [a, b] = [bytes.subarray(at, at + 96), bytes.subarray(at + 96, at + 192)]
+  expect(a.equals(b)).toBe(false)
+  Buffer.concat([b, a]).copy(bytes, at)
+  writeFileSync(path, bytes)
+}
+
 let copies = 0
 const copy = () => {
   const folder = join(root, 'copy' + ++copies)
@@ -105,6 +117,29 @@ describe('the check refuses', () => {
     manifest.circuits.deposit.signals.reverse()
     writeFileSync(path, JSON.stringify(manifest))
     await expect(checkRehashed(folder)).rejects.toThrow('does not describe the rebuilt circuits')
+  })
+
+  it('a manifest with another tool or curve, and a file nobody listed', async () => {
+    const folder = copy()
+    const path = join(folder, 'manifest.json')
+    const manifest = readJson(path)
+    for (const field of ['circom', 'snarkjs', 'curve']) {
+      writeFileSync(path, JSON.stringify({ ...manifest, [field]: 'other' }))
+      await expect(checkSetup(folder, { reference: folder, names })).rejects.toThrow(field)
+    }
+    writeFileSync(join(folder, 'extra'), '')
+    await expect(checkSetup(folder, { reference: good, names })).rejects.toThrow('unexpected extra')
+  })
+
+  it.each([
+    ['the L points of the key', 'deposit.zkey', 8, 0, 'does not come from this circuit'],
+    ['the H points of the key', 'deposit.zkey', 9, 0, 'does not come from this circuit'],
+    ['the powers in phase 1', PHASE1, 2, 2, 'phase 1 is not valid'],
+    ['the prepared points in phase 1', PHASE1, 12, 1, 'phase 1 is not valid'],
+  ])('%s in another order, even with matching hashes', async (_, file, section, first, error) => {
+    const folder = copy()
+    swapPoints(join(folder, file), section, first)
+    await expect(checkRehashed(folder)).rejects.toThrow(error)
   })
 
   it('a phase 1 without a contribution', async () => {

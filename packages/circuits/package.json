@@ -12,8 +12,8 @@
     "make": "node scripts/make.mjs",
     "check": "node scripts/check.mjs",
     "lint": "eslint .",
-    "test:coverage": "vitest run test --coverage --coverage.include='src/**/*.mjs' --coverage.reporter=text --coverage.reporter=json-summary",
-    "test:keys": "vitest run published",
+    "test:coverage": "vitest run test/ --coverage --coverage.include='src/**/*.mjs' --coverage.reporter=text --coverage.reporter=json-summary",
+    "test:keys": "vitest run published/",
     "clean": "rm -rf .work"
   },
   "dependencies": {

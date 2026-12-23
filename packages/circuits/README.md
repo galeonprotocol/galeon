@@ -12,7 +12,9 @@ The circuits and their hash constants have had no security review. The constants
 
 ## Verification keys
 
-[`keys/`](keys) holds one `<circuit>.vkey.json` per circuit, as snarkjs 0.8.0 exports it. Numbers are decimal. Points are `[x, y, z]` with `z` equal to 1, and each G2 coordinate is `[c0, c1]`, for `c0 + c1·u`. `IC` has one point more than there are public signals: the first is the constant term, and `IC[i + 1]` goes with signal `i`.
+[`keys/`](keys) holds one `<circuit>.vkey.json` per circuit, as snarkjs 0.8.0 exports it. Numbers are decimal. Points are `[x, y, z]` with `z` equal to 1 (`[1, 0]` in G2), and each G2 coordinate is `[c0, c1]`, for `c0 + c1·u`. `IC` has one point more than there are public signals: the first is the constant term, and `IC[i + 1]` goes with signal `i`.
+
+Every signal is a number below the BLS12-381 scalar field order, `52435875175126190479447740508185965837690552500527637822603658699938581184513`. A verifier has to refuse any signal at or above it. snarkjs does, but the EVM's BLS12-381 precompiles (EIP-2537) accept larger scalars, so there the same proof would also pass with `nullifierHash` plus the order.
 
 Public signals, in proof order:
 
@@ -31,7 +33,7 @@ Public signals, in proof order:
 
 ## Download the other files
 
-The proving keys, the circuit files and phase 1 are not in the repository. They are the artifact `test-vault-setup` of the workflow run that `run` names in the manifest. GitHub keeps it for 90 days. With the [GitHub CLI](https://cli.github.com) signed in, from the repository root:
+The proving keys, the circuit files and phase 1 are not in the repository. They are the artifact `test-vault-setup` of the workflow run that `run` names in the manifest. GitHub keeps it for 90 days, and nobody can remake a lost proving key: without it, the vault gets no new proofs. **Keep a copy outside this folder.** The manifest's hashes tell whether a copy is the right one. With `jq` and the [GitHub CLI](https://cli.github.com) signed in, from the repository root:
 
 ```bash
 gh run download "$(jq .run packages/circuits/keys/manifest.json)" --name test-vault-setup --dir packages/circuits/.work/keys
@@ -43,7 +45,7 @@ An app needs `<circuit>.wasm` and `<circuit>.zkey`, and pins the hashes from the
 
 ## Check them
 
-Needs Node 26, pnpm, `curl` and `tar`, on Linux x64 or macOS. On Apple silicon, circom runs through Rosetta. After the download, on a clean checkout:
+Needs Node 26, pnpm, `curl` and `tar`, on Linux x64 or macOS. It has run on Linux only so far. On Apple silicon, circom runs through Rosetta. After the download, on a clean checkout:
 
 ```bash
 pnpm install --frozen-lockfile
@@ -80,13 +82,15 @@ pnpm --filter @galeon/circuits make
 
 It builds the circuits and makes phase 1, phase 2, the keys and the manifest in `.work/new`, which must be empty. The secret values come from the operating system's secure random source and stay in the memory of that process: they are not written to disk, passed as arguments or printed.
 
+To check it before it is committed, give its folder twice, as the files and as the reference: `pnpm --filter @galeon/circuits check <folder> <folder>`.
+
 The committed keys come from the [`Circuit keys`](../../.github/workflows/circuit-keys.yml) workflow, so that the artifact and the keys belong together. To replace them:
 
 1. Run the workflow by hand with `new`, and download its artifact.
 2. Copy the three `.vkey.json` files and `manifest.json` to `keys/`, and update their hashes in [`config/proof-artifacts.json`](../../config/proof-artifacts.json).
-3. Run `node scripts/write-proofs.mjs .work/keys` in this folder.
+3. Build `@galeon/wallet-core` and run `node scripts/write-proofs.mjs .work/keys` in this folder.
 
-A vault keeps the keys it was deployed with, so new keys need a new vault. Before the 90 days end, run the workflow without `new`: it checks the same files and stores them again. Then put the new run's number in `run`.
+A vault keeps the keys it was deployed with, so new keys need a new vault. Don't re-run the run in the manifest, because it would make other keys under the same number. Before the 90 days end, run the workflow without `new`: it checks the same files and stores them again. Then put the new run's number in `run`.
 
 ## Tests
 
@@ -98,7 +102,7 @@ pnpm --filter @galeon/wallet-core build
 pnpm --filter @galeon/circuits test:coverage
 ```
 
-The tests verify the committed proofs, valid and altered, build the three circuits, and make two real setups for `deposit`, which they then break in each way the check has to catch.
+The tests verify the committed proofs, valid and altered, build the three circuits, and make two real setups for `deposit`, which they then alter to see that the check refuses them: changed bytes, missing contributions, reordered points and files from another setup.
 
 ## Sources and licences
 
