@@ -94,11 +94,17 @@ export function replayEvent(
 
 function replayOperation(c: VaultConfig, e: OperationEvent, s: ReplayState): void {
   const prior = s.mode === 'full' ? s.trees : null
-  const expected = expectedSignals(c, e, prior).map((x) => (x === null ? x : field(x).toString()))
-  const signals = [...e.publicSignals]
-  const ok =
-    signals.length === expected.length && expected.every((x, i) => x === null || x === signals[i])
-  check(ok, 'public signals')
+  const known = expectedSignals(c, e, prior).map((x) => (x === null ? x : field(x)))
+  // A vault's events carry no proof data, and only the final-state check can do without it.
+  if (prior || e.publicSignals || e.context !== undefined) {
+    check(e.publicSignals && e.context !== undefined, 'public signals')
+    const signals = [...e.publicSignals]
+    const expected = [...known, field(e.context)]
+    const ok =
+      signals.length === expected.length &&
+      expected.every((x, i) => x === null || x.toString() === signals[i])
+    check(ok, 'public signals')
+  }
   if (e.kind !== 'deposit') {
     check(!s.spent.has(e.nullifier), 'duplicate attribution')
     s.spent.add(e.nullifier)
@@ -113,7 +119,8 @@ function replayOperation(c: VaultConfig, e: OperationEvent, s: ReplayState): voi
 const OUTPUTS = { deposit: 1, transact_1x1: 1, transact_1x5: 5 } as const
 
 /**
- * Public signals the operation's proof must carry, from the event and the prior trees.
+ * Public signals the operation's proof must carry before its context, from the event and the
+ * prior trees.
  * Without the prior trees the three roots are `null`: the final-state check covers them.
  */
 function expectedSignals(
@@ -128,9 +135,9 @@ function expectedSignals(
     const account = (x: bigint): boolean => typeof x === 'bigint' && x >= 0n && x < 1n << 160n
     const ok = e.token === c.token && e.value > 0n && account(e.funder)
     check(ok, 'deposit intent')
-    return [cms[0], e.token, e.value, e.context]
+    return [cms[0], e.token, e.value]
   }
   check(e.amountOut >= 0n, 'amount')
   const roots = prior ? [prior.state, prior.keystore, prior.asp].map(rootOf) : [null, null, null]
-  return [e.nullifier, ...cms, ...roots, e.amountOut, e.amountOut ? c.token : 0n, e.context]
+  return [e.nullifier, ...cms, ...roots, e.amountOut, e.amountOut ? c.token : 0n]
 }

@@ -3,7 +3,7 @@
 import { type VaultConfig, vaultConfig } from './config.js'
 import { WalletError, check } from './errors.js'
 import { type WalletEvent, operations, spends } from './events.js'
-import { type VaultState, checkFinalState, runningHash } from './final-state.js'
+import { type VaultState, checkFinalState, spentHash } from './final-state.js'
 import {
   type CheckMode,
   type ProgressStore,
@@ -29,7 +29,7 @@ export function snapshot(log: readonly WalletEvent[]): Snapshot {
 }
 
 function snapshotOf(t: Trees, log: readonly WalletEvent[]): Snapshot {
-  const { count, running } = runningHash(spends(log).map((e) => e.nullifier))
+  const { count, running } = spentHash(spends(log).map((e) => e.nullifier))
   return {
     height: log[log.length - 1].height,
     roots: [t.keystore, t.asp, t.state].map((x) => [x.size, rootOf(x)] as const),

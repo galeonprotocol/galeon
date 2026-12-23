@@ -38,6 +38,7 @@
     "@scure/bip39": "2.5.0",
     "@zk-kit/lean-imt": "2.2.5",
     "libsodium-wrappers": "0.8.4",
+    "micro-eth-signer": "0.21.0",
     "poseidon-bls12381": "1.0.2"
   },
   "devDependencies": {

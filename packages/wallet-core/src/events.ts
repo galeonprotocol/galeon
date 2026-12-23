@@ -49,12 +49,15 @@ export interface DepositEvent extends EventPosition {
   readonly funder: bigint
   readonly token: bigint
   readonly value: bigint
-  readonly context: bigint
+  readonly context?: bigint
   readonly outputs: readonly OutputLeaf[]
   readonly envelopes: readonly string[]
   readonly aspEnvelope: string
-  /** Public signals of the deposit proof, as decimal strings. */
-  readonly publicSignals: readonly string[]
+  /**
+   * Public signals of the proof, as decimal strings, with its `context`. Both are missing when
+   * the event was read from a vault, whose events don't repeat them: it checked the proof.
+   */
+  readonly publicSignals?: readonly string[]
 }
 
 export type TransactShape = 'transact_1x1' | 'transact_1x5'
@@ -63,10 +66,11 @@ export interface TransactEvent extends EventPosition {
   readonly kind: TransactShape
   readonly nullifier: bigint
   readonly amountOut: bigint
-  readonly context: bigint
+  readonly context?: bigint
   readonly outputs: readonly OutputLeaf[]
   readonly envelopes: readonly string[]
-  readonly publicSignals: readonly string[]
+  /** As in a deposit. */
+  readonly publicSignals?: readonly string[]
 }
 
 /** A label admitted to the association set. `leaf` is `H(label)`. */

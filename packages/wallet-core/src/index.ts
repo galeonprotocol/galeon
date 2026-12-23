@@ -3,6 +3,21 @@
 export { WalletError } from './errors.js'
 export { MODULUS, FIELD_BYTES, NOTE_TAG, H, field } from './field.js'
 export { type VaultConfig, MAX_VERSION, vaultConfig, domain, depositId } from './config.js'
+export {
+  type VaultIdentity,
+  type DepositTerms,
+  type WithdrawTerms,
+  depositContext,
+  withdrawContext,
+  deliveriesHash,
+  shapeWord,
+} from './calls.js'
+export {
+  type RegistrationTerms,
+  registrationMessage,
+  registrationSigner,
+  signRegistration,
+} from './registration.js'
 export { type Language, phraseLanguage } from './phrase.js'
 export {
   type Registration,
@@ -71,7 +86,8 @@ export {
   type TreeState,
   type RunningHash,
   type VaultState,
-  runningHash,
+  spentHash,
+  deliveredHash,
   vaultStateOf,
   checkFinalState,
 } from './final-state.js'
