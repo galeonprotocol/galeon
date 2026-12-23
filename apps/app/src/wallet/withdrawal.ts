@@ -70,18 +70,18 @@ export class Withdrawal {
         await this.#wallet.send(this.#prepared)
         return
       } catch (err) {
-        if (err instanceof ConnectionError) throw this.#lost(err)
-        // The vault refused it, so this proof will never be paid.
+        if (!isStale(err)) throw this.#unsettled(err)
+        // The vault refused this proof and always will.
         this.#forget()
-        if (again || !isStale(err)) throw err
+        if (again) throw err
       }
     }
   }
 
-  /** Once an answer is lost, only the vault can settle it: later failures don't. */
-  #lost(err: ConnectionError): ConnectionError {
-    this.#unanswered ||= err.unanswered
-    return new ConnectionError(this.#unanswered)
+  /** Once an answer is lost, only the vault can settle it: no later failure does. */
+  #unsettled(err: unknown): unknown {
+    this.#unanswered ||= err instanceof ConnectionError && err.unanswered
+    return this.#unanswered ? new ConnectionError(true) : err
   }
 
   #forget(): void {

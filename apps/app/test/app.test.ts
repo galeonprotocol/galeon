@@ -112,6 +112,8 @@ describe('problems', () => {
     expect(app.state).toMatchObject({ paying: false, paymentProblem: 'offline' })
     await app.home()
     expect(app.state.screen).toEqual({ name: 'home', problem: 'offline' })
+    app.openWithdraw()
+    expect(app.state.screen.name).toBe('home')
     wire.restore()
     await app.home()
     expect(app.state.screen).toEqual({ name: 'home' })

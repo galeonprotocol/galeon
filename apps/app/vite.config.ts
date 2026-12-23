@@ -3,6 +3,7 @@
 import { cpSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig } from 'vite'
+import { texts } from './src/ui/texts.ts'
 
 const here = (path: string) => join(import.meta.dirname, path)
 
@@ -15,6 +16,13 @@ function required(path: string, how: string): string {
 // of other sites. Browsers that don't know it use the slower prover.
 const headers = { 'Document-Isolation-Policy': 'isolate-and-credentialless' }
 
+/** What shows while the script loads, from the same file as every other text. */
+const firstTexts = {
+  name: 'first-texts',
+  transformIndexHtml: (html: string) =>
+    html.replaceAll('%SIMULATED%', texts.simulated).replaceAll('%LOADING%', texts.loading),
+}
+
 export default defineConfig(({ isPreview }) => {
   const server = { host: '127.0.0.1', port: 4173, strictPort: true, headers }
   if (isPreview) return { preview: server }
@@ -24,6 +32,7 @@ export default defineConfig(({ isPreview }) => {
   cpSync(wasm, here('public/arkworks'), { recursive: true })
   return {
     server,
+    plugins: [firstTexts],
     define: { __CIRCUITS__: readFileSync(circuits, 'utf8') },
     oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
     worker: { format: 'es' },

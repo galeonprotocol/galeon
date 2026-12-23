@@ -9,12 +9,11 @@
   },
   "scripts": {
     "circuits": "node scripts/circuits.mjs",
-    "dev": "vite",
+    "dev:demo": "vite",
     "build:demo": "vite build",
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
     "test:coverage": "vitest run --coverage --coverage.include='src/**/*.ts' --coverage.exclude='src/**/*.d.ts' --coverage.exclude='src/ui/**' --coverage.exclude=src/demo/demo.ts --coverage.reporter=text --coverage.reporter=json-summary",
     "test:browser": "node test/browser/run.mjs",
     "clean": "rm -rf dist public coverage"

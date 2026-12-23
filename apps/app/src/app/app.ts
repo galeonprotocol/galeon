@@ -10,6 +10,7 @@ import { type Problem, problemOf } from './problem.js'
 
 export type Screen =
   | { readonly name: 'start'; readonly problem?: Problem }
+  /** With a `problem`, the balance couldn't be read again and may be old. */
   | { readonly name: 'home'; readonly problem?: Problem }
   | { readonly name: 'withdraw'; readonly problem?: Problem }
   | { readonly name: 'wait'; readonly task: 'create' | Progress }
@@ -112,7 +113,8 @@ export class App {
 
   openWithdraw(): void {
     const { screen, wallet } = this.#state
-    if (screen.name === 'home' && wallet.available > 0n) this.#show({ name: 'withdraw' })
+    if (screen.name !== 'home' || screen.problem || wallet.available === 0n) return
+    this.#show({ name: 'withdraw' })
   }
 
   async withdraw(form: WithdrawForm): Promise<void> {

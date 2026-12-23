@@ -4,7 +4,7 @@
 
 - Create a wallet, receive a payment and withdraw all or part of it, against a simulated vault that verifies every proof.
 - Withdrawals survive a lost answer, no connection, a payment that waits for approval and a stale proof.
-- Plain screens in Spanish, apart from the logic. Every wait shows that it is moving and counts the seconds.
+- Plain screens in Spanish, apart from the logic. Every wait shows a moving bar, and creating and withdrawing also count the seconds.
 - arkworks on an isolated page, with a run through the real screens in Chrome.
 - A CI job with cached throwaway circuits and keys.
 

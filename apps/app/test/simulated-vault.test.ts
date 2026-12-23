@@ -1,10 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { H, MODULUS } from '@galeon/wallet-core'
+import {
+  H,
+  MODULUS,
+  type Proof,
+  commitment,
+  deriveKeys,
+  noteIds,
+  planOutputs,
+  scan,
+  seal,
+  transactInputs,
+} from '@galeon/wallet-core'
 import { describe, expect, it, vi } from 'vitest'
 import { Organisation } from '../src/demo/organisation.js'
 import { SimulatedVault } from '../src/vault/simulated-vault.js'
-import type { DepositCall } from '../src/vault/vault.js'
+import {
+  type DepositCall,
+  type WithdrawCall,
+  depositContext,
+  withdrawContext,
+} from '../src/vault/vault.js'
 import { groth16Verifier } from '../src/vault/verifier.js'
+import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
 import { CONFIG, PAYER, SHOP, USDC, altered, prover, refusal, verify, world } from './setup.js'
 
 async function readyToWithdraw() {
@@ -16,11 +33,45 @@ async function readyToWithdraw() {
   return { ...all, ana, call }
 }
 
+/** The same points claiming another public signal. */
+const claiming = (proof: Proof, at: number, value: bigint): Proof =>
+  altered(proof, at, value - BigInt(proof.publicSignals[at]))
+
+/** A true proof that spends the first note of `phrase` against the vault as it is now. */
+async function spendAgain(vault: SimulatedVault, phrase: string, amount: bigint) {
+  const keys = await deriveKeys(phrase, CONFIG, { language: 'spanish' })
+  const log = await vault.read(1, (await vault.tip()).height)
+  const [note] = (await scan(keys, log)).notes
+  const [change] = planOutputs(keys, note, [{ owner: keys.owner, value: note.value - amount }])
+  const { pub } = keys.registration
+  const to = { role: 'transfer', slot: 0, commitment: commitment(change), pub } as const
+  const call = { destination: SHOP, amount, envelope: await seal(CONFIG, change, to) }
+  const request = transactInputs(keys, log, note, change, withdrawContext(CONFIG, call))
+  const proof = await prover.prove(request.circuit, request.input)
+  expect(await verify('transact_1x1', proof)).toBe(true)
+  expect(proof.publicSignals[0]).toBe(String(noteIds(keys, note).nullifier))
+  return { ...call, proof } satisfies WithdrawCall
+}
+
 describe('withdrawals', () => {
+  it('refuses a new, valid proof of money already spent', async () => {
+    const { vault, pay } = await world()
+    const phrase = newPhrase()
+    const ana = await WalletSession.create(vault, prover, phrase)
+    await pay(ana.owner, 75n * USDC)
+    const [part] = await ana.plan(30n * USDC)
+    await ana.send(await ana.prove(part, SHOP))
+    const again = await spendAgain(vault, phrase, 10n * USDC)
+    expect(await refusal(vault.withdraw(again))).toBe('spent')
+    expect(vault.paidTo(SHOP)).toBe(30n * USDC)
+  })
+
   it('refuses a changed destination, amount, proof or envelope, and keeps the money', async () => {
     const { vault, call } = await readyToWithdraw()
     const [a, b, c] = (call.proof.proof as { pi_a: string[] }).pi_a
     const points = { ...(call.proof.proof as object), pi_a: [b, a, c] }
+    const headless = { ...call, envelope: call.envelope.slice(2) }
+    const context = withdrawContext(CONFIG, headless)
     const cases = [
       [{ ...call, destination: SHOP + 1n }, 'public signals'],
       [{ ...call, amount: 31n * USDC }, 'public signals'],
@@ -30,7 +81,9 @@ describe('withdrawals', () => {
       [{ ...call, proof: altered(call.proof, 0, MODULUS) }, 'proof'],
       [{ ...call, proof: altered(call.proof, 1) }, 'proof'],
       [{ ...call, proof: altered(call.proof, 2) }, 'old root'],
+      [{ ...call, proof: altered(call.proof, 6) }, 'public signals'],
       [{ ...call, proof: altered(call.proof, 7) }, 'public signals'],
+      [{ ...headless, proof: claiming(call.proof, 7, context) }, 'envelope version'],
       [{ ...call, proof: { ...call.proof, proof: points } }, 'proof'],
       [{ ...call, proof: { ...call.proof, publicSignals: ['x'] } }, 'proof'],
     ] as const
@@ -46,7 +99,10 @@ describe('withdrawals', () => {
   it('pays one of two identical calls sent together', async () => {
     const { vault, call } = await readyToWithdraw()
     const results = await Promise.allSettled([vault.withdraw(call), vault.withdraw(call)])
-    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected'])
+    expect(results).toMatchObject([
+      { status: 'fulfilled' },
+      { status: 'rejected', reason: { reason: 'spent' } },
+    ])
     expect(vault.paidTo(SHOP)).toBe(30n * USDC)
   })
 
@@ -76,6 +132,17 @@ describe('deposits', () => {
     expect(await refusal(real({ ...call, envelope: aspEnvelope }))).toBe('public signals')
     expect(await refusal(real({ ...call, aspEnvelope: envelope }))).toBe('public signals')
     expect(await refusal(real({ ...call, proof: altered(call.proof, 0) }))).toBe('proof')
+
+    // A new commitment and matching signals, so that only the check in question can refuse.
+    const other = altered(call.proof, 0)
+    const none = { ...call, value: 0n }
+    const free = claiming(claiming(other, 2, 0n), 3, depositContext(CONFIG, none))
+    expect(await refusal(real({ ...none, proof: free }))).toBe('public signals')
+    for (const change of [{ envelope: envelope.slice(2) }, { aspEnvelope: aspEnvelope.slice(2) }]) {
+      const headless = { ...call, ...change }
+      const proof = claiming(other, 3, depositContext(CONFIG, headless))
+      expect(await refusal(real({ ...headless, proof }))).toBe('envelope version')
+    }
   })
 
   it('leaves money from an unlisted payer unapproved', async () => {

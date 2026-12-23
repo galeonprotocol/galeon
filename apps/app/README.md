@@ -22,9 +22,9 @@ pnpm --filter @galeon/app build:demo
 pnpm --filter @galeon/app preview
 ```
 
-Open <http://localhost:4173>. `pnpm --filter @galeon/app dev` serves the source with live changes instead.
+Open <http://localhost:4173>. `pnpm --filter @galeon/app dev:demo` serves the source with live changes instead.
 
-The script is called `build:demo` and not `build` because the repository-wide build has no circuits or Rust.
+These scripts are `build:demo` and `dev:demo`, and there is no `test`, because the repository-wide `build`, `dev` and `test` run without circuits or Rust.
 
 ### On a phone over USB
 

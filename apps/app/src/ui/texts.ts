@@ -3,6 +3,8 @@
 import type { Problem } from '../app/problem.js'
 
 export const texts = {
+  loading: 'Abriendo la prueba…',
+  noStart: 'Esta prueba no se pudo abrir en este navegador. Ábrala en Chrome actualizado.',
   simulated: 'Prueba con una bóveda simulada. No es dinero real.',
   currency: 'USDC',
   back: 'Volver al inicio',
@@ -22,6 +24,8 @@ export const texts = {
     withdraw: 'Retirar',
     receive: 'Recibir un pago de prueba',
     check: 'Revisar otra vez',
+    outdated: 'No pudimos actualizar su saldo. Puede que no esté al día.',
+    paymentLost: 'No pudimos seguir el pago de prueba. Puede que haya llegado.',
     closing: 'No cierre ni recargue esta página: la billetera se borra y no se puede recuperar.',
   },
   withdraw: {
@@ -53,9 +57,10 @@ export const texts = {
   stopped: {
     title: 'El retiro no ha terminado',
     unknownTitle: 'No sabemos si el retiro salió',
-    nothingSent: 'Su dinero sigue en su saldo.',
-    partSent: (sent: string, amount: string) =>
-      `Ya se enviaron ${sent} de ${amount} USDC. El resto sigue en su saldo.`,
+    nothingSent: 'No se envió nada. Su dinero sigue en su saldo.',
+    partSent: (sent: string, amount: string) => `Ya se enviaron ${sent} de ${amount} USDC.`,
+    restKept: 'El resto sigue en su saldo.',
+    restUnknown: 'Falta averiguar qué pasó con el resto.',
     retry: 'Intentar otra vez',
     check: 'Revisar ahora',
   },
@@ -64,9 +69,9 @@ export const texts = {
     address: 'Esa dirección no está completa. Cópiela otra vez.',
     balance: 'No tiene tanto dinero. Escriba un monto menor.',
     waiting: 'Una parte de su dinero todavía está en revisión. Espere o retire menos.',
-    offline: 'Se quedó sin internet. No se envió nada.',
+    offline: 'Se quedó sin internet.',
     unknown: 'Se cortó la conexión al enviarlo. No haga otro retiro: primero revisamos este.',
-    changed: 'Hubo muchos cambios mientras lo preparábamos. No se envió nada.',
+    changed: 'Hubo muchos cambios mientras lo preparábamos.',
     download: 'No se pudo descargar un archivo. Revise su internet.',
     file: 'Un archivo de la aplicación llegó dañado y no lo usamos.',
     failed: 'Algo falló en este teléfono. Intente otra vez.',

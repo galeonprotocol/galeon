@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { describe, expect, it } from 'vitest'
+import { WalletError } from '@galeon/wallet-core'
+import { describe, expect, it, vi } from 'vitest'
 import { ConnectionError } from '../src/vault/vault.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
 import { type Progress, Withdrawal } from '../src/wallet/withdrawal.js'
@@ -94,6 +95,19 @@ describe('without a connection', () => {
     expect(withdrawal.sent).toBe(30n * USDC)
     expect(paid()).toBe(30n)
     expect(watch.seen.proofs).toBe(1)
+  })
+
+  it('keeps a lost answer open when the vault itself misbehaves', async () => {
+    const { wire, vault, withdraw, paid } = await ready(75n)
+    const { run } = await withdraw('all')
+    wire.cutAfter()
+    expect(await unanswered(run())).toBe(true)
+    wire.restore()
+    const read = vi.spyOn(vault, 'read').mockRejectedValueOnce(new WalletError('final state'))
+    expect(await unanswered(run())).toBe(true)
+    read.mockRestore()
+    await run()
+    expect(paid()).toBe(75n)
   })
 
   it('sends again a withdrawal that never arrived', async () => {

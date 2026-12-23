@@ -52,12 +52,8 @@ async function receive({ page, screen, tap }) {
   await page.getByText(texts.home.available('75')).waitFor()
 }
 
-async function journey() {
-  const app = await open()
-  const { page, screen, tap, messages, context } = app
-  await receive(app)
-  assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true)
-
+async function withdrawPart(app) {
+  const { page, screen, tap } = app
   await tap(texts.home.withdraw)
   await screen(texts.withdraw.title)
   assert.equal(await page.getByRole('radio').first().isChecked(), true, 'all is the default')
@@ -75,8 +71,12 @@ async function journey() {
   await page.getByText(destination).waitFor()
   await tap(texts.done.close)
   await page.getByText(texts.home.available('44,50')).waitFor()
+  return destination
+}
 
-  // The connection drops while the proof is made, and comes back.
+/** The connection drops while the proof is made, and comes back. */
+async function withdrawRest(app, destination) {
+  const { page, screen, tap, context } = app
   await tap(texts.home.withdraw)
   assert.notEqual(await page.getByLabel(texts.withdraw.destination).inputValue(), destination)
   await tap(texts.withdraw.submit)
@@ -89,6 +89,25 @@ async function journey() {
   await screen(texts.done.title)
   await tap(texts.done.close)
   await page.getByText(texts.home.empty).waitFor()
+}
+
+async function asksBeforeClosing({ page, screen, context }) {
+  const asked = page.waitForEvent('dialog')
+  const reload = page.reload().catch(() => {}) // it never finishes, because the person stays
+  const dialog = await asked
+  assert.equal(dialog.type(), 'beforeunload')
+  await dialog.dismiss()
+  await screen(texts.home.title)
+  await context.close()
+  await reload
+}
+
+async function journey() {
+  const app = await open()
+  const { page, messages } = app
+  await receive(app)
+  assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true)
+  await withdrawRest(app, await withdrawPart(app))
 
   const kept = await page.evaluate(async () => {
     const { localStorage, sessionStorage, indexedDB, caches, document } = globalThis
@@ -101,15 +120,7 @@ async function journey() {
   assert.deepEqual(kept, [0, 0, ''])
   assert.equal(await page.locator('#app').getAttribute('data-engine'), 'arkworks')
   assert.deepEqual(messages, [])
-
-  const asked = page.waitForEvent('dialog')
-  const reload = page.reload().catch(() => {}) // it never finishes, because the person stays
-  const dialog = await asked
-  assert.equal(dialog.type(), 'beforeunload')
-  await dialog.dismiss()
-  await screen(texts.home.title)
-  await context.close()
-  await reload
+  await asksBeforeClosing(app)
 }
 
 /** One changed byte in the key gives another hash. The app must not prove with it. */
@@ -156,8 +167,48 @@ async function ordinaryPage() {
   await context.close()
 }
 
+/** A slow script shows a loading message, and a page that can't start says so. */
+async function start() {
+  const script = '**/assets/index-*.js'
+  const { page, context } = await open(async (page) => {
+    await page.route(script, (route) => route.abort())
+  })
+  await page.getByText(texts.loading).waitFor()
+  await page.getByText(texts.simulated).waitFor()
+  await page.unroute(script)
+  await page.addInitScript(() => Object.defineProperty(globalThis, 'crypto', { value: {} }))
+  await page.reload()
+  await page.getByText(texts.noStart).waitFor()
+  await context.close()
+}
+
+/** Two payments, and the connection drops during the second: one part went out, one didn't. */
+async function partSent() {
+  const app = await open()
+  const { page, screen, tap, context } = app
+  await receive(app)
+  await tap(texts.home.receive)
+  await page.getByText(texts.home.available('150')).waitFor()
+  await tap(texts.home.withdraw)
+  await tap(texts.withdraw.submit)
+  await page.getByText(texts.wait.part(2, 2)).waitFor()
+  await screen(texts.wait.prepare)
+  await context.setOffline(true)
+  await screen(texts.stopped.title)
+  await page.getByText(texts.stopped.partSent('75', '150')).waitFor()
+  await page.getByText(texts.stopped.restKept).waitFor()
+  assert.equal(await page.getByText(texts.stopped.nothingSent).count(), 0)
+  await tap(texts.back)
+  await page.getByText(texts.home.outdated).waitFor()
+  assert.equal(await page.getByRole('button', { name: texts.home.withdraw }).count(), 0)
+  await context.setOffline(false)
+  await tap(texts.home.check)
+  await page.getByText(texts.home.available('75')).waitFor()
+  await context.close()
+}
+
 try {
-  await Promise.all([journey(), wrongFile(), ordinaryPage()])
+  await Promise.all([journey(), wrongFile(), ordinaryPage(), start(), partSent()])
   console.log('browser test passed')
 } finally {
   await browser.close()

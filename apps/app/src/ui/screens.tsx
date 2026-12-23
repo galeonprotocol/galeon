@@ -75,13 +75,15 @@ function Home({ app, state, screen }: Props<'home'>) {
         {formatAmount(state.wallet.balance)} {texts.currency}
       </p>
       <Incoming state={state} />
+      {screen.problem && <p>{texts.home.outdated}</p>}
+      {state.paymentProblem && <p>{texts.home.paymentLost}</p>}
       <Alert problem={problem} />
       {problem && (
         <button type="button" onClick={() => app.home()}>
           {texts.home.check}
         </button>
       )}
-      {state.wallet.available > 0n && (
+      {!screen.problem && state.wallet.available > 0n && (
         <button type="button" onClick={() => app.openWithdraw()}>
           {texts.home.withdraw}
         </button>
@@ -193,6 +195,7 @@ function Stopped({ app, screen }: Props<'stopped'>) {
     <Page title={unknown ? texts.stopped.unknownTitle : texts.stopped.title}>
       <Alert problem={problem} />
       {sent > 0n && <p>{texts.stopped.partSent(formatAmount(sent), formatAmount(amount))}</p>}
+      {sent > 0n && <p>{unknown ? texts.stopped.restUnknown : texts.stopped.restKept}</p>}
       {sent === 0n && !unknown && <p>{texts.stopped.nothingSent}</p>}
       <button type="button" onClick={() => app.retry()}>
         {unknown ? texts.stopped.check : texts.stopped.retry}
