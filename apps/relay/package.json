@@ -1,0 +1,30 @@
+{
+  "name": "@galeon/relay",
+  "version": "0.0.1",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "scripts": {
+    "build": "tsup",
+    "start": "node dist/node.js",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test:coverage": "vitest run --coverage --coverage.include='src/**/*.ts' --coverage.reporter=text --coverage.reporter=json-summary",
+    "clean": "rm -rf dist coverage"
+  },
+  "dependencies": {
+    "viem": "2.58.15"
+  },
+  "devDependencies": {
+    "@galeon/eslint-config": "workspace:*",
+    "@types/node": "26.6.12",
+    "@vitest/coverage-v8": "5.1.2",
+    "tsup": "9.0.0",
+    "typescript": "6.0.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
