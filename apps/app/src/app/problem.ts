@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Everything that can go wrong, as a short list the screens have a message for.
+import { ProverError } from '@galeon/prover'
+import { WalletError } from '@galeon/wallet-core'
+import { ConnectionError } from '../vault/vault.js'
+
+export type Problem =
+  /** Not an amount, or zero. */
+  | 'amount'
+  | 'address'
+  /** More than the wallet holds. */
+  | 'balance'
+  /** Enough money, but part of it isn't approved yet. */
+  | 'waiting'
+  /** No connection, and nothing was sent. */
+  | 'offline'
+  /** Sent, and nobody knows whether it went through. */
+  | 'unknown'
+  /** The vault kept changing while the proof was made. */
+  | 'changed'
+  /** A circuit file didn't arrive. */
+  | 'download'
+  /** A circuit file isn't the expected one. */
+  | 'file'
+  | 'failed'
+
+const REASONS: Readonly<Record<string, Problem>> = {
+  amount: 'amount',
+  balance: 'balance',
+  destination: 'address',
+  'waiting for approval': 'waiting',
+  'old root': 'changed',
+  'artifact download': 'download',
+  'artifact hash': 'file',
+}
+
+export function problemOf(err: unknown): Problem {
+  if (err instanceof ConnectionError) return err.unanswered ? 'unknown' : 'offline'
+  if (err instanceof WalletError) return REASONS[err.reason] ?? 'failed'
+  if (err instanceof ProverError) return REASONS[err.code] ?? 'failed'
+  return 'failed'
+}

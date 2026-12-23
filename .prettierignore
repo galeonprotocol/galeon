@@ -14,7 +14,8 @@ galeon-hackathon-plan.md
 
 packages/0xbow/
 
-# Built from Rust
+# Built from Rust, or copied from there
+apps/app/public/
 packages/prover/wasm/
 packages/prover/rust/target/
 
