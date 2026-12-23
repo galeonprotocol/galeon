@@ -80,7 +80,7 @@ pnpm --filter @galeon/circuits test:keys
 pnpm --filter @galeon/circuits make
 ```
 
-It builds the circuits and makes phase 1, phase 2, the keys and the manifest in `.work/new`, which must be empty. The secret values come from the operating system's secure random source and stay in the memory of that process: they are not written to disk, passed as arguments or printed.
+It builds the circuits and makes phase 1, phase 2, the keys and the manifest in `.work/new`, which must be empty. On GitHub's four-core runner that takes about half an hour, most of it phase 1. The secret values come from the operating system's secure random source and stay in the memory of that process: they are not written to disk, passed as arguments or printed.
 
 To check it before it is committed, give its folder twice, as the files and as the reference: `pnpm --filter @galeon/circuits check <folder> <folder>`.
 
