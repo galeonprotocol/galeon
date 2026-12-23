@@ -17,6 +17,7 @@ design.
 ## Repository map
 
 - `apps/site`: public site (galeonprotocol.org). No wallet code.
+- `apps/app`: recipient app in Spanish, against a simulated vault.
 - `packages/wallet-core`: wallet logic for the 2027 vault (keys, notes, scan,
   restore on BLS12-381).
 - `packages/prover`: Groth16 prover for the browser, in Rust, with snarkjs as fallback.
@@ -191,6 +192,7 @@ pnpm --filter @galeon/wallet-core lint            # also @galeon/stealth, @galeo
 pnpm --filter @galeon/wallet-core typecheck       # also @galeon/stealth, @galeon/site
 pnpm --filter @galeon/site build
 pnpm --filter @galeon/prover build:wasm           # needs Rust; its README lists the rest
+pnpm --filter @galeon/app test:coverage           # needs circuits; its README lists the rest
 pnpm exec prettier --check <changed files>
 node --test scripts/*.test.mjs
 ```
