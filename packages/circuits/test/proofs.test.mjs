@@ -14,8 +14,8 @@ describe.each(CIRCUITS)('committed key for %s', (name) => {
   const { signals } = cases[name]
 
   it('is the one in the manifest', () => {
-    expect(describeFile(join(committed, name + '.vkey.json'))).toEqual(
-      manifest.files[name + '.vkey.json']
+    expect(describeFile(join(committed, name + '.vk.json'))).toEqual(
+      manifest.files[name + '.vk.json']
     )
     expect([vkey.protocol, vkey.curve, vkey.nPublic]).toEqual([
       'groth16',

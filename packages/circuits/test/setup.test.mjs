@@ -154,7 +154,7 @@ describe('the check refuses', () => {
 
   it('a key made from another phase 1', async () => {
     const folder = copy()
-    for (const file of ['deposit.zkey', 'deposit.vkey.json']) {
+    for (const file of ['deposit.zkey', 'deposit.vk.json']) {
       cpSync(join(other, file), join(folder, file))
     }
     await expect(checkRehashed(folder)).rejects.toThrow('does not come from this circuit')
@@ -170,7 +170,7 @@ describe('the check refuses', () => {
 
   it('a verification key of another proving key', async () => {
     const folder = copy()
-    cpSync(join(other, 'deposit.vkey.json'), join(folder, 'deposit.vkey.json'))
+    cpSync(join(other, 'deposit.vk.json'), join(folder, 'deposit.vk.json'))
     await expect(checkRehashed(folder)).rejects.toThrow('does not belong to the proving key')
   })
 })

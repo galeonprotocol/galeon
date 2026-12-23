@@ -12,7 +12,7 @@ The circuits and their hash constants have had no security review. The constants
 
 ## Verification keys
 
-[`keys/`](keys) holds one `<circuit>.vkey.json` per circuit, as snarkjs 0.8.0 exports it. Numbers are decimal. Points are `[x, y, z]` with `z` equal to 1 (`[1, 0]` in G2), and each G2 coordinate is `[c0, c1]`, for `c0 + c1·u`. `IC` has one point more than there are public signals: the first is the constant term, and `IC[i + 1]` goes with signal `i`.
+[`keys/`](keys) holds one `<circuit>.vk.json` per circuit, as snarkjs 0.8.0 exports it. Numbers are decimal. Points are `[x, y, z]` with `z` equal to 1 (`[1, 0]` in G2), and each G2 coordinate is `[c0, c1]`, for `c0 + c1·u`. `IC` has one point more than there are public signals: the first is the constant term, and `IC[i + 1]` goes with signal `i`.
 
 Every signal is a number below the BLS12-381 scalar field order, `52435875175126190479447740508185965837690552500527637822603658699938581184513`. A verifier has to refuse any signal at or above it. snarkjs does, but the EVM's BLS12-381 precompiles (EIP-2537) accept larger scalars, so there the same proof would also pass with `nullifierHash` plus the order.
 
@@ -55,7 +55,7 @@ pnpm install --frozen-lockfile
 pnpm --filter @galeon/circuits check
 ```
 
-The check stops with an error on the first mismatch, and ends with `OK` when all of this holds:
+The check takes about a minute on four cores. It stops with an error on the first mismatch, and ends with `OK` when all of this holds:
 
 1. Every file has the SHA-256 and size in the committed manifest.
 2. The circuits, rebuilt from the pinned sources with circom 2.2.3, are the same files, byte for byte, with the public signals in the listed order.
@@ -87,7 +87,7 @@ To check it before it is committed, give its folder twice, as the files and as t
 The committed keys come from the [`Circuit keys`](../../.github/workflows/circuit-keys.yml) workflow, so that the artifact and the keys belong together. To replace them:
 
 1. Run the workflow by hand with `new`, and download its artifact.
-2. Copy the three `.vkey.json` files and `manifest.json` to `keys/`, and update their hashes in [`config/proof-artifacts.json`](../../config/proof-artifacts.json).
+2. Copy the three `.vk.json` files and `manifest.json` to `keys/`, and update their hashes in [`config/proof-artifacts.json`](../../config/proof-artifacts.json).
 3. Build `@galeon/wallet-core` and run `node scripts/write-proofs.mjs .work/keys` in this folder.
 
 A vault keeps the keys it was deployed with, so new keys need a new vault. Don't re-run the run in the manifest, because it would make other keys under the same number. Before the 90 days end, run the workflow without `new`: it checks the same files and stores them again. Then put the new run's number in `run`.

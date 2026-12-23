@@ -16,7 +16,7 @@ export const PHASE1 = 'phase1.ptau'
 /** Every file of a setup, by name. */
 export const setupFiles = (names) => [
   PHASE1,
-  ...names.flatMap((name) => ['r1cs', 'wasm', 'zkey', 'vkey.json'].map((x) => `${name}.${x}`)),
+  ...names.flatMap((name) => ['r1cs', 'wasm', 'zkey', 'vk.json'].map((x) => `${name}.${x}`)),
 ]
 
 const secret = () => randomBytes(32).toString('hex')
@@ -45,7 +45,7 @@ async function phase2(folder, name) {
   await zKey.contribute(base + '.part', base + '.zkey', 'throwaway test setup', secret())
   rmSync(base + '.part')
   const vkey = await zKey.exportVerificationKey(base + '.zkey')
-  writeFileSync(base + '.vkey.json', JSON.stringify(vkey, null, 2) + '\n')
+  writeFileSync(base + '.vk.json', JSON.stringify(vkey, null, 2) + '\n')
 }
 
 /** The tools and curve of every setup this version makes and checks. */

@@ -26,7 +26,7 @@ async function checkKey(folder, reference, rebuilt, name) {
   // This also refuses a key without a phase 2 contribution, which the line above accepts.
   const vkey = await zKey.exportVerificationKey(readBytes(zkey))
   must(
-    isDeepStrictEqual(vkey, readJson(join(reference, name + '.vkey.json'))),
+    isDeepStrictEqual(vkey, readJson(join(reference, name + '.vk.json'))),
     `${name}: the verification key does not belong to the proving key`
   )
 }
@@ -40,7 +40,7 @@ function checkFiles(folder, reference, manifest, names) {
   must(!extra.length, `${folder}: unexpected ${extra.join(', ')}`)
   for (const [name, expected] of Object.entries(manifest.files)) {
     same(join(folder, name), expected, 'the manifest')
-    if (name.endsWith('.vkey.json')) same(join(reference, name), expected, 'the manifest')
+    if (name.endsWith('.vk.json')) same(join(reference, name), expected, 'the manifest')
   }
 }
 

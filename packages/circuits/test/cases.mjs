@@ -131,4 +131,4 @@ export function alterations(vkey, { proof, publicSignals }) {
 }
 
 export const verify = (vkey, { proof, publicSignals }) => groth16.verify(vkey, publicSignals, proof)
-export const vkeyIn = (folder, name) => readJson(join(folder, name + '.vkey.json'))
+export const vkeyIn = (folder, name) => readJson(join(folder, name + '.vk.json'))
