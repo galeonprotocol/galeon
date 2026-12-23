@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { inspect } from 'node:util'
+import { Transaction, addr } from 'micro-eth-signer'
+import { afterEach, describe, expect, it } from 'vitest'
+import { Account } from '../scripts/lib/account.js'
+import { commands, readApprovals } from '../scripts/lib/commands.js'
+import { App } from '../src/app/app.js'
+import { formatAddress } from '../src/app/format.js'
+import { connect } from '../src/chain/connect.js'
+import { type Call, type Transport, hexAddress } from '../src/chain/rpc.js'
+import { SimulatedVault } from '../src/vault/simulated-vault.js'
+import type { ConnectionError } from '../src/vault/vault.js'
+import { chainOver, jsonBinding } from './chain-double.js'
+import { SHOP, USDC, VAULT, prover, refusal, verify } from './setup.js'
+
+const [payer, publisher] = [1, 2].map(() => addr.random().privateKey)
+const folder = mkdtempSync(join(tmpdir(), 'organisation-'))
+const approvalsFile = join(folder, 'approvals.json')
+afterEach(() => rmSync(approvalsFile, { force: true }))
+
+/** The vault double with accounts and a token in front: it runs signed transactions. */
+function node() {
+  let clock = 1_800_000_000
+  const vault = new SimulatedVault({ identity: VAULT, verify, now: () => clock++ })
+  const chain = chainOver(vault, () => readApprovals(approvalsFile))
+  let allowance = 0n
+  const from: string[] = []
+  const fixed: Record<string, string> = {
+    eth_chainId: '0x' + VAULT.chain.toString(16),
+    eth_estimateGas: '0x7a120',
+    eth_gasPrice: '0x3b9aca00',
+    eth_maxPriorityFeePerGas: '0x1',
+  }
+  const known = new Map<string, unknown>()
+  const nonces: bigint[] = []
+  /** The simulated vault names its own transactions. Here they have the signed one's hash. */
+  const names = new Map<string, string>()
+  const land = async (call: Call, hash: string) => {
+    const tx = '0x' + (await chain.send(call))
+    names.set(tx, hash)
+    known.set(hash, await chain.transport('eth_getTransactionReceipt', [tx]))
+  }
+  const transport: Transport = async (method, params) => {
+    if (method === 'eth_getTransactionCount') return '0x' + from.length.toString(16)
+    if (method in fixed) return fixed[method]
+    const [first] = params as [{ to: string; data: string } & string]
+    if (method === 'eth_call' && BigInt(first.to) === VAULT.token) {
+      return '0x' + allowance.toString(16).padStart(64, '0')
+    }
+    if (method === 'eth_getTransactionReceipt' && known.has(first)) return known.get(first)
+    if (method === 'eth_getLogs') {
+      const logs = (await chain.transport(method, params)) as { transactionHash: string }[]
+      return logs.map((l) => ({
+        ...l,
+        transactionHash: names.get(l.transactionHash) ?? l.transactionHash,
+      }))
+    }
+    if (method !== 'eth_sendRawTransaction') return chain.transport(method, params)
+    const tx = Transaction.fromHex(first)
+    from.push(tx.recoverSender().address)
+    const { to, data } = tx.raw
+    nonces.push(tx.raw.nonce)
+    const hash = '0x' + tx.hash.replace(/^0x/, '')
+    if (BigInt(to) === VAULT.token) {
+      allowance = BigInt('0x' + data.slice(-64))
+      known.set(hash, { status: '0x1', blockNumber: '0x1' })
+    } else await land({ to: BigInt(to), data }, hash)
+    return hash
+  }
+  return { vault, chain, transport, from, nonces, fixed, allowed: () => allowance }
+}
+
+async function organisation(bend: (real: Transport) => Transport = (real) => real) {
+  const net = node()
+  const network = {
+    ...{ ...net.chain.network, rpcUrl: '', logRange: 100, approvalsUrl: '', senderUrl: '' },
+  }
+  const run = await commands({
+    ...{ network, transport: bend(net.transport), binding: jsonBinding, prover, approvalsFile },
+    ...{ payerKey: payer, publisherKey: publisher, approvalSeed: '0x' + '07'.repeat(32) },
+  })
+  return { ...net, run }
+}
+
+describe('paying from the command line', () => {
+  it('pays the last person registered, approves it, and the person withdraws', async () => {
+    const { vault, chain, run, from, allowed } = await organisation()
+    const app = new App({ vault: chain.connect(), prover }, () => {})
+    expect(app.simulated).toBe(false)
+    expect(await refusal(run.lastOwner())).toBe('unregistered')
+    expect(await refusal(run.pay(5n, USDC))).toBe('unregistered')
+    await app.create()
+    expect(formatAddress(await run.lastOwner())).toBe(app.address)
+
+    const tx = await run.pay(await run.lastOwner(), 75n * USDC)
+    expect(allowed()).toBe(75n * USDC)
+    await app.check()
+    expect(app.state.wallet).toMatchObject({ balance: 75n * USDC, available: 0n })
+    expect(await run.approve('0x' + tx)).toBe(true)
+    await app.check()
+    expect(app.state.wallet.available).toBe(75n * USDC)
+    app.openWithdraw()
+    await app.withdraw({ amount: 'all', destination: formatAddress(SHOP) })
+    expect(vault.paidTo(SHOP)).toBe(75n * USDC)
+    expect(new Set(from)).toEqual(new Set([payer, publisher].map((k) => addr.fromPrivateKey(k))))
+  })
+
+  it('asks for an allowance only when it needs one, and approves a payment once', async () => {
+    const { chain, run, from } = await organisation()
+    const app = new App({ vault: chain.connect(), prover }, () => {})
+    await app.create()
+    const owner = await run.lastOwner()
+    const first = await run.pay(owner, 5n * USDC)
+    expect(from).toHaveLength(2)
+    await run.pay(owner, 5n * USDC) // the double never lowers the allowance
+    expect(from).toHaveLength(3)
+    await run.approve(first)
+    await run.approve(first)
+    expect(readApprovals(approvalsFile)).toHaveLength(1)
+    expect(await refusal(run.approve('ab'.repeat(32)))).toBe('payment not found')
+  })
+
+  it('names the payment that may have gone through', async () => {
+    let cut = false
+    const { chain, run, vault } = await organisation((real) => async (method, params) => {
+      const answer = await real(method, params)
+      if (cut && method === 'eth_sendRawTransaction') throw new Error('gone')
+      return answer
+    })
+    const app = new App({ vault: chain.connect(), prover }, () => {})
+    await app.create()
+    const owner = await run.lastOwner()
+    await run.pay(owner, 5n * USDC)
+    cut = true
+    const err = await run.pay(owner, 5n * USDC).catch((x: unknown) => x)
+    expect(err).toMatchObject({ unanswered: true, tx: expect.stringMatching(/^[0-9a-f]{64}$/) })
+    expect((await vault.history()).log.filter((e) => e.kind === 'deposit')).toHaveLength(2)
+    cut = false
+    expect(await run.approve((err as ConnectionError).tx as string)).toBe(true)
+  })
+
+  it('keeps the approval key, and stops on a damaged list', async () => {
+    const [one, two] = [await organisation(), await organisation()]
+    expect(one.run.approvalKey).toBe(two.run.approvalKey)
+    expect(one.run.approvalKey).toMatch(/^[0-9a-f]{64}$/)
+    writeFileSync(approvalsFile, '{"leaves":["x"]}')
+    expect(() => readApprovals(approvalsFile)).toThrow('damaged')
+    writeFileSync(approvalsFile, '{"leaves":[]}')
+    expect(readApprovals(approvalsFile)).toEqual([])
+  })
+})
+
+describe('an account', () => {
+  it('gives each transaction its own number', async () => {
+    const { transport, nonces } = node()
+    const account = new Account(payer, VAULT.chain, transport)
+    const call = { to: VAULT.token, data: '0x' + '00'.repeat(32) }
+    await Promise.all([account.send(call), account.send(call), account.send(call)])
+    expect(nonces).toEqual([0n, 1n, 2n])
+  })
+
+  it('signs for its chain only', async () => {
+    const { transport, fixed, chain } = node()
+    const account = new Account(payer, VAULT.chain, transport)
+    expect(hexAddress(account.address)).toBe(addr.fromPrivateKey(payer).toLowerCase())
+    fixed.eth_chainId = '0x1'
+    await expect(account.send({ to: 5n, data: '0x01' })).rejects.toThrow('another chain')
+    fixed.eth_chainId = 'x'
+    await expect(account.send({ to: 5n, data: '0x01' })).rejects.toThrow('unexpected answer')
+    expect(chain.seen).toEqual([])
+    expect(inspect(account)).not.toContain(payer.slice(2))
+  })
+})
+
+it('cannot connect to a network without the contract ABI', () => {
+  expect(() => connect({}, { transact_1x1: {} as never }, '')).toThrow('no contract ABI')
+})

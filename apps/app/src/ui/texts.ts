@@ -6,6 +6,7 @@ export const texts = {
   loading: 'Abriendo la prueba…',
   noStart: 'Esta prueba no se pudo abrir en este navegador. Ábrala en Chrome actualizado.',
   simulated: 'Prueba con una bóveda simulada. No es dinero real.',
+  testNetwork: 'Prueba en una red de pruebas. No es dinero real.',
   currency: 'USDC',
   back: 'Volver al inicio',
   start: {
@@ -23,6 +24,7 @@ export const texts = {
     available: (amount: string) => `Puede retirar ${amount} USDC.`,
     withdraw: 'Retirar',
     receive: 'Recibir un pago de prueba',
+    address: 'Para que le paguen, comparta este código:',
     check: 'Revisar otra vez',
     outdated: 'No pudimos actualizar su saldo. Puede que no esté al día.',
     paymentLost: 'No pudimos seguir el pago de prueba. Puede que haya llegado.',
@@ -74,6 +76,9 @@ export const texts = {
     changed: 'Hubo muchos cambios mientras lo preparábamos.',
     download: 'No se pudo descargar un archivo. Revise su internet.',
     file: 'Un archivo de la aplicación llegó dañado y no lo usamos.',
+    spent: 'Ese dinero ya salió de esta billetera. Revise su saldo.',
+    sender: 'El servicio que envía los retiros no está disponible. Intente más tarde.',
+    create: 'No se pudo crear la billetera. Intente otra vez.',
     failed: 'Algo falló en este teléfono. Intente otra vez.',
   } satisfies Record<Problem, string>,
 } as const

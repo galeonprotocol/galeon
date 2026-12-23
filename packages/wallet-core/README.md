@@ -4,7 +4,7 @@ Wallet logic for the 2027 Galeon vault: keys from a seed phrase, notes, encrypte
 
 > **Prototype.** The note and envelope format is not final and may change without a migration path. This code has had no security review. The Poseidon constants for BLS12-381 have not been reviewed. Do not use it with real funds.
 
-It is a TypeScript port of the note format script in `research/2027/note-format`, moved to the BLS12-381 scalar field. It has no contract ABI, no RPC client and no prover.
+It is a TypeScript port of the note format script in `research/2027/note-format`, moved to the BLS12-381 scalar field. It has no contract ABI, no RPC client and no prover. `test/vectors/calls.mjs` writes independent values for the contexts, running hashes and signature with Foundry's `cast`.
 
 ## Use
 
@@ -20,17 +20,18 @@ Chain, vault, token and version are always passed in. Nothing is global.
 
 ## Modules
 
-| Module               | Contents                                                                                                         |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `field`              | Field modulus, canonical checks (wire values are rejected, never reduced), Poseidon, note tag                    |
-| `config`             | Vault configuration, the chain and vault domain, deposit ids                                                     |
-| `phrase`, `keys`     | Spanish and English phrases, owner address, nullifying, revocation and viewing keys, note secrets, search limits |
-| `notes`              | Commitment, nullifier, deposit plans, change and payout outputs                                                  |
-| `envelope`, `opener` | Envelope header, HPKE seal and open and every rejection; batch opening in this thread or on workers              |
-| `events`             | Neutral event shapes, the `EventSource` interface and an in-memory source                                        |
-| `history`, `trees`   | Replay of finalized events, the keystore, association set and state trees, snapshots, saved restore progress     |
-| `scan`, `restore`    | Note discovery, balance and spent set, owner and rotation recovery, two-source restore                           |
-| `circuits`, `prover` | Inputs and expected public signals for `deposit`, `transact_1x1` and `ragequit`; the `Prover` interface          |
+| Module                  | Contents                                                                                                         |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `field`                 | Field modulus, canonical checks (wire values are rejected, never reduced), Poseidon, note tag                    |
+| `config`                | Vault configuration, the chain and vault domain, deposit ids                                                     |
+| `phrase`, `keys`        | Spanish and English phrases, owner address, nullifying, revocation and viewing keys, note secrets, search limits |
+| `notes`                 | Commitment, nullifier, deposit plans, change and payout outputs                                                  |
+| `envelope`, `opener`    | Envelope header, HPKE seal and open and every rejection; batch opening in this thread or on workers              |
+| `events`                | Neutral event shapes, the `EventSource` interface and an in-memory source                                        |
+| `history`, `trees`      | Replay of finalized events, the keystore, association set and state trees, snapshots, saved restore progress     |
+| `scan`, `restore`       | Note discovery, balance and spent set, owner and rotation recovery, two-source restore                           |
+| `calls`, `registration` | What a deposit or withdrawal proof binds to, and the owner's signature that registers keys (EIP-712)             |
+| `circuits`, `prover`    | Inputs and expected public signals for `deposit`, `transact_1x1` and `ragequit`; the `Prover` interface          |
 
 ## Derivation
 
@@ -59,7 +60,7 @@ The ids are read before the size, because another suite may have another size. `
 
 Options:
 
-- `finalState`: the vault's tree roots and sizes and the running hashes of nullifiers and commitments at `to`, read at one finalized block. By default (`verify.mode` `final-state`) the history check checks every field of each event except the roots in past proofs, then builds the trees once and compares them with these values. `verify.mode` `full` instead rechecks the roots in every past proof's public signals as it replays; it is kept for debugging and for the equivalence tests.
+- `finalState`: the vault's tree roots and sizes and the running Keccak-256 hashes of nullifiers and of deliveries (leaf index, commitment and envelope hash) at `to`, read at one finalized block. By default (`verify.mode` `final-state`) the history check checks every field of each event except the roots in past proofs, then builds the trees once and compares them with these values. `verify.mode` `full` instead rechecks the roots in every past proof's public signals as it replays; it is kept for debugging and for the equivalence tests.
 - `verify.progress`: a `ProgressStore` that keeps the last verified index and digests every `verify.every` events (1000 by default). A restart resumes from it when the same prefix comes back in the same mode, and starts over otherwise. Keep it where the wallet keeps its other data. `MemoryProgressStore` is for tests.
 - `opener`: how envelopes are opened. The default opens them in this thread with libsodium's X25519 compiled to WebAssembly, or pure JS (`@noble/curves`) where WebAssembly does not load. `workerOpener` splits the work across workers; a browser worker is `@galeon/wallet-core/open-worker`. Before each scan the wallet seals a test message to the viewing key in the envelope layout, splits it with the same header parser a scan uses, and opens it through the chosen opener, with a copy whose bound header has another KEM id that must not open. A `workerOpener` also sends this test to every worker in its pool. A backend that fails this stops the restore with `opener` instead of showing an empty wallet.
 
