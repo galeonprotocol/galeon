@@ -62,6 +62,8 @@ sh scripts/scan-secrets.sh origin/main HEAD
 
 pnpm --filter @galeon/stealth test:coverage
 pnpm --filter @galeon/wallet-core test:coverage
+pnpm --filter @galeon/wallet-core build
+pnpm --filter @galeon/circuits test:coverage
 ```
 
 The install enables local hooks. The pre-commit hook blocks private files,
@@ -81,7 +83,7 @@ cancelled jobs fail the gate. When adding a job, include it in the gate's `needs
 its required list and its tests.
 
 Line coverage is reported per suite in the job summary, without a percentage
-threshold. Stealth and wallet core have coverage suites. The public site and
+threshold. Stealth, wallet core, the prover and the circuits have coverage suites. The public site and
 tooling have none. Keep unmeasured packages separate from scored results.
 
 ## Proof checks

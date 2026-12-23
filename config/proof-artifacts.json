@@ -1,4 +1,7 @@
 {
+  "packages/circuits/keys/deposit.vk.json": "5730944435fc432743bab33bf3e07a54643aeb4d261a3700ce0a7e20c8aed8e1",
+  "packages/circuits/keys/ragequit.vk.json": "1103f65f6b8d890fa5a88270390e233bd133e2eb53f0ee6182712f8b6f7501c3",
+  "packages/circuits/keys/transact_1x1.vk.json": "c04720a62a6f4aac97b24b5533f95fe99ae61b230ec6097a75cb072bbba7fdc3",
   "packages/prover/test/circuit/steps.r1cs": "e965959add69c71000cfacc576a76f29bc8a5010f1a8cdc8a39060366d1000c3",
   "packages/prover/test/circuit/steps.wasm": "e2c42131aab455b196299a7873670d8815cfb6703a7b0c737374611d13d29bdf",
   "packages/prover/test/circuit/sums.r1cs": "54d7b630dbb0665f75c9b71f60f1b51bad5a05cbf25a37c00b755f940f12f6b3",

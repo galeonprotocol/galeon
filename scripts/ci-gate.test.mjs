@@ -8,6 +8,7 @@ const jobs = [
   'test-stealth',
   'test-wallet-core',
   'test-prover',
+  'test-circuits',
   'test-site',
   'proofs',
 ]
