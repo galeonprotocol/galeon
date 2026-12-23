@@ -1,0 +1,158 @@
+# Relay
+
+Sends people's registrations and withdrawals to the first test vault on Base Sepolia, while a
+paymaster pays the gas. People never need ETH.
+
+It is for test networks only, hasn't been deployed and has had no security review. The vault's
+contract isn't published yet, so its functions come from configuration and the tests use a neutral
+published contract.
+
+Anyone may send a withdrawal to the vault, because its proof fixes the amount and the destination.
+The relay therefore can't change either. It can refuse a call, and then someone else can send it.
+
+## Calls
+
+Both endpoints take JSON by `POST` from one of the configured origins.
+
+| Path      | Body                             | Answer                               |
+| --------- | -------------------------------- | ------------------------------------ |
+| `/`       | `{ "to": "0x…", "data": "0x…" }` | `{ "status", "id", "transaction" }`  |
+| `/status` | `{ "id": "0x…" }`                | The same, for a call this relay sent |
+
+`to` is the vault and `data` the encoded call. `id` is the hash to look up, and `transaction` is
+there once the call is in a block. The hash goes in the body because hosts keep URLs in their logs.
+
+| `status`   | Meaning                                                                                       |
+| ---------- | --------------------------------------------------------------------------------------------- |
+| `done`     | It is in a block and worked.                                                                  |
+| `reverted` | It is in a block and failed. Read the vault: someone may have sent the same withdrawal first. |
+| `pending`  | It was sent, or may have been. Look it up again. The first answer has HTTP 202.               |
+| `expired`  | It didn't reach a block in 15 minutes. The same call can be sent again.                       |
+
+Anything else is `{ "error": "<code>" }`:
+
+| Code                                                          | HTTP               | What the app can do                                              |
+| ------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------- |
+| `bad_request`, `not_found`, `method_not_allowed`, `too_large` | 400, 404, 405, 413 | Fix the request. For `/status`, the relay doesn't know the hash. |
+| `origin_not_allowed`, `call_not_allowed`                      | 403                | Check the configuration: origin, vault and function.             |
+| `would_revert`                                                | 422                | Read the vault again. The proof may be stale or already used.    |
+| `too_much_gas`                                                | 422                | Nothing. The limit is too low for this call.                     |
+| `already_sent`                                                | 409                | Read the vault: this was already paid for with another call.     |
+| `in_progress`                                                 | 409                | Wait. Another call for the same thing is on its way.             |
+| `busy`, `daily_limit`                                         | 429                | Try again in a minute, or the next day (UTC).                    |
+| `sponsor_refused`, `unavailable`, `internal`                  | 502, 503, 500      | Try again. It is safe to repeat the same call.                   |
+
+## How a call is paid for once
+
+Each listed function names the arguments that a valid call can use only once, such as its nullifiers.
+The relay hashes the vault, the function and those arguments into the nonce key of the user operation.
+The EntryPoint accepts one operation for each key and number, so copies, and different proofs that spend
+the same note, share one place in the chain. This holds even if the store is lost or two instances race.
+For calls that share only some of their arguments, the store keeps them apart. It also gives a repeated
+call its first transaction.
+
+A call can pass the simulation and still revert, when the chain changes in between. That gas is spent.
+Then a new call for the same thing is allowed, up to three reverts. The exact same call isn't, so a
+registration that can be encoded in only one way must then go around the relay.
+
+When choosing the arguments:
+
+- Name every one that a call spends. If one is missing, calls that share it can all be sponsored, and all
+  but one revert.
+- Never name one that can hold the same filler in every call. The first call would block all the others.
+- Don't list two functions that spend the same thing, because each function counts on its own.
+
+## What stops someone from draining the sponsor
+
+An `Origin` header is easy to forge outside a browser, so it only keeps other sites out. The limits do
+the rest:
+
+- Only listed functions of the vault, in canonical encoding, with no value and a size limit.
+- Every call is simulated from the relay's account before a sponsorship is requested.
+- `RELAY_MAX_GAS` caps the gas of the whole user operation.
+- Calls per minute and cost per day for each function, and a total per day. The most a call can cost is
+  held before it is sponsored. What it didn't use is given back once the relay sees how it ended.
+- The paymaster's own policy, which holds even if the relay miscounts. Whoever has the Pimlico key can
+  leave the policy out, so keep that key in the host's secrets.
+
+A registration needs no money, so anyone can make many. Keep its share of the day small. The shares can't
+add up to more than the total, so a flood of registrations can't use up what withdrawals need.
+
+A valid call that is refused for the day's limit still costs a few requests at Pimlico each time, up to
+`RELAY_REQUESTS_PER_MINUTE`.
+
+Both limits on requests are shared by everyone, and one client can use them up and make the rest wait.
+The relay doesn't read addresses, so set a rate limit by address at the host.
+
+## Who sees what
+
+Calls and results are public on the chain, including the vault's events. What matters is who can connect
+them to a person.
+
+| Who       | Sees                                                                                                                                                            |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Relay     | The call, when it arrived and the origin. It logs a fixed code when something fails, and nothing about the request.                                             |
+| Its host  | The person's IP address, browser headers and the time. It can match the time with a transaction.                                                                |
+| Store     | Hashes of calls and operations, when each was sent, its cost, its result and the counters. They can be matched with public transactions. Calls stay for a year. |
+| Bundler   | The whole call before it is in a block, from the relay's address. It doesn't see the person's.                                                                  |
+| Paymaster | The same as the bundler. Both are Pimlico, which can keep them with the relay's project.                                                                        |
+| RPC node  | The call when it is simulated, from the relay's address.                                                                                                        |
+| Everyone  | That the relay's account sent the call. All calls share that account, so it doesn't tell people apart.                                                          |
+
+The host is the weak point: it sees who called and when. Someone who needs to hide that can use Tor or a
+VPN, or send the call to the vault another way. Turn off or shorten the host's request logs.
+
+## Settings to create
+
+A maintainer creates these. [.env.example](.env.example) lists every variable.
+
+1. **Relay key.** A new private key that nothing else uses and that holds no funds. It becomes a smart
+   account with its first call. Until that call is in a block, the bundler takes one at a time, so send
+   one alone before opening the relay.
+2. **Pimlico project** with an API key that allows bundler and paymaster methods. Give the project no card
+   and no balance: Pimlico sponsors test networks for free, and the key would work on other networks too.
+3. **Sponsorship policy**, limited to Base Sepolia, with a global limit and a limit per user operation. All
+   calls come from the relay's one account, so Pimlico's limit per user applies to the relay as a whole.
+4. **Limits**, set after measuring the vault's calls. Those in `.env.example` are placeholders.
+5. **Hosting.** Either one Node process with `RELAY_STORE=memory`, or a serverless function with
+   `RELAY_STORE=redis` and an [Upstash](https://upstash.com/docs/redis/features/restapi) database. In
+   memory a restart resets the day's total, so keep one process, or use Redis there too. The database must
+   not evict keys.
+6. **RPC URL** for Base Sepolia, from a node that searches events over 100 blocks. The relay checks that when
+   it starts. Also the app's exact origins.
+
+On Vercel, make a project with `apps/relay` as its root folder. [vercel.json](vercel.json) has the rest.
+This hasn't been tried yet.
+
+## Run it
+
+```bash
+pnpm install --frozen-lockfile
+pnpm --filter @galeon/relay build
+node --env-file=apps/relay/.env apps/relay/dist/node.js
+```
+
+It stops with the name of the variable if a setting is missing or wrong.
+
+## Test it
+
+```bash
+pnpm --dir apps/relay/test/local-chain install --frozen-lockfile --ignore-scripts
+pnpm --filter @galeon/relay test:coverage
+```
+
+The first command installs what the end-to-end test runs on, with its own lockfile: Anvil, the published
+EntryPoint 0.8, Pimlico's [Alto](https://github.com/pimlicolabs/alto) bundler and its mock paymaster,
+which signs for Pimlico's paymaster contract. The target is the published Uniswap V2 token, because its
+signed permits work like a withdrawal: anyone may send one, it fixes the amount, and it works once.
+
+One test asks Pimlico itself to price a call on Base Sepolia. It sends nothing. It is skipped unless
+`PIMLICO_API_KEY` and `PIMLICO_POLICY_ID` are set.
+
+## Why these versions
+
+- **EntryPoint 0.8.** Pimlico's bundler and paymaster [both serve it](https://docs.pimlico.io/guides/supported-chains)
+  on Base Sepolia. For 0.9 only the bundler does.
+- **`Simple7702Account`.** viem includes it, so no other library is needed, and there is no contract to
+  deploy. It accepts calls only from its own key and the EntryPoint.
+- **viem 2.** It brings its own copies of `@noble` 1.x. viem 3 uses 2.x and isn't released yet.

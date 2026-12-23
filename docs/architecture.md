@@ -11,6 +11,7 @@ galeon/
 ├── apps/
 │   ├── site/                # Public site (exists)
 │   ├── app/                 # Recipient wallet (planned)
+│   ├── relay/               # Sends calls with the gas sponsored (exists)
 │   └── dashboard/           # Organization dashboard (planned)
 ├── packages/
 │   ├── wallet-core/         # Wallet logic (exists)
@@ -33,6 +34,15 @@ galeon/
   no Galeon server sees them. It has to run on low-end devices.
 - **`apps/dashboard`** will be the tool organizations use to send payouts and
   look after the accounts they manage for recipients.
+
+- **`apps/relay`** sends people's registrations and withdrawals to the first test
+  vault on Base Sepolia, so nobody needs ETH. Each call goes as an ERC-4337 user
+  operation from one relay account, and Pimlico's paymaster pays the gas. It
+  can't change a withdrawal, because the vault binds the amount and destination
+  into the proof. Anyone may send a call to the vault, so the relay is a
+  convenience and people can go around it. Its
+  [README](../apps/relay/README.md) says what the relay, the bundler and the
+  paymaster can each see.
 
 ### Ready for collection and helper flows
 

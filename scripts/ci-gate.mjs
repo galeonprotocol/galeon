@@ -6,6 +6,7 @@ const required = [
   'test-stealth',
   'test-wallet-core',
   'test-prover',
+  'test-relay',
   'test-site',
   'proofs',
 ]
