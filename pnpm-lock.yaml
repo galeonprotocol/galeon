@@ -272,6 +272,34 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
+  packages/circuits:
+    dependencies:
+      '@zk-kit/binary-merkle-root.circom':
+        specifier: 2.0.0
+        version: 2.0.0
+      circomlib:
+        specifier: 2.0.5
+        version: 2.0.5
+      snarkjs:
+        specifier: 0.8.0
+        version: 0.8.0
+    devDependencies:
+      '@galeon/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@galeon/wallet-core':
+        specifier: workspace:*
+        version: link:../wallet-core
+      '@vitest/coverage-v8':
+        specifier: 5.1.2
+        version: 5.1.2(vitest@5.1.2)
+      vite:
+        specifier: ^8.4.4
+        version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/eslint-config:
     dependencies:
       '@eslint/js':
@@ -1713,6 +1741,9 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
+  '@zk-kit/binary-merkle-root.circom@2.0.0':
+    resolution: {integrity: sha512-YaOmt1tq9mGwuQmk6ijlNbBRT71dxZciyuGOaNyL4eyosOeQbiM3u0WFDWbaHaKonpYupDn2Z5gUDHy0dtH0uQ==}
+
   '@zk-kit/lean-imt@2.2.5':
     resolution: {integrity: sha512-7pJIWiWp30wKz7OlbzV/+ATvHD+Emwy1aejU+9R4V+a1BkdY/yhGA/hFoVULxYyZ/RohiCfcJC/48cU2xI6Rtw==}
 
@@ -1833,6 +1864,9 @@ packages:
   circom_runtime@0.1.29:
     resolution: {integrity: sha512-zS5qmLBlMxWBdEq/oM9J6uGuMCsvMIN73E9GM73H8P2Xm6MC8apR4cLQ5wEek3it0SvWI3d5e9tZK2ODiHJQKg==}
     hasBin: true
+
+  circomlib@2.0.5:
+    resolution: {integrity: sha512-O7NQ8OS+J4eshBuoy36z/TwQU0YHw8W3zxZcs4hVwpEll3e4hDm3mgkIPqItN8FDeLEKZFK3YeT/+k8TiLF3/A==}
 
   class-variance-authority@0.7.1:
     resolution: {integrity: sha512-Ka+9Trutv7G8M6WT6SeiRWz792K5qEqIGEGzXKhAE6xOWAY6pPH8U+9IY3oCMv6kqTmLsv7Xh/2w2RigkePMsg==}
@@ -3926,6 +3960,10 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
+  '@zk-kit/binary-merkle-root.circom@2.0.0':
+    dependencies:
+      circomlib: 2.0.5
+
   '@zk-kit/lean-imt@2.2.5':
     dependencies:
       '@zk-kit/utils': 1.4.1
@@ -4044,6 +4082,8 @@ snapshots:
   circom_runtime@0.1.29:
     dependencies:
       ffjavascript: 0.4.0
+
+  circomlib@2.0.5: {}
 
   class-variance-authority@0.7.1:
     dependencies:

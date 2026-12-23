@@ -11,7 +11,7 @@
 
 - No time budget yet. [#28](https://github.com/galeonprotocol/galeon/issues/28) sets it. On the reference phone a withdrawal takes 8.1 s with arkworks at the default 8 threads.
 - Not timed on the second phone or without the cable.
-- No published circuit files. `packages/circuits` will build them; until then the wallet's circuits come from `research/2027/bls12-381`.
+- No published circuit files. `packages/circuits` builds them and has throwaway keys for the first test vault, stored as a workflow artifact.
 - No security review.
 
 ## Next
