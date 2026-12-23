@@ -1,38 +1,43 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A vault in memory, for the demo and tests. No chain and no money. It checks every proof for
-// real and applies the same kind of rules a vault must, but it is not a contract design.
+// A vault in memory, for tests and as a backup for the demo. No chain and no money. It checks
+// every proof and signature for real, against the same formats a deployed vault uses.
 import {
   type AdmitEvent,
   type DepositEvent,
   type EventPosition,
   type KeyEvent,
   type Proof,
-  type Registration,
+  type RegistrationTerms,
   type TransactEvent,
-  type VaultConfig,
+  type VaultIdentity,
   type WalletEvent,
   Trees,
   WalletError,
   checkHeader,
+  depositContext,
   isOperation,
   isSpend,
+  latestKeys,
   outputLeaves,
+  registrationSigner,
   rootOf,
-  vaultConfig,
   vaultStateOf,
+  withdrawContext,
 } from '@galeon/wallet-core'
 import {
   type DepositCall,
+  type PayingVault,
   type Receipt,
-  type Vault,
+  type SignKeys,
+  type SignedRegistration,
+  type VaultHistory,
   type WithdrawCall,
-  depositContext,
-  withdrawContext,
+  withdrawTerms,
 } from './vault.js'
 import type { Verify } from './verifier.js'
 
 export interface SimulatedVaultOptions {
-  readonly config: VaultConfig
+  readonly identity: VaultIdentity
   readonly verify: Verify
   /** Seconds since 1970. Defaults to the device clock. */
   readonly now?: () => number
@@ -55,8 +60,8 @@ const signalsOf = (proof: Proof): bigint[] => {
   return proof.publicSignals.map(BigInt)
 }
 
-export class SimulatedVault implements Vault {
-  readonly config: VaultConfig
+export class SimulatedVault implements PayingVault {
+  readonly identity: VaultIdentity
   readonly #verify: Verify
   readonly #now: () => number
   readonly #log: WalletEvent[] = []
@@ -65,25 +70,50 @@ export class SimulatedVault implements Vault {
   #queue: Promise<unknown> = Promise.resolve()
 
   constructor(options: SimulatedVaultOptions) {
-    this.config = vaultConfig(options.config)
+    this.identity = options.identity
     this.#verify = options.verify
     this.#now = options.now ?? (() => Math.floor(Date.now() / 1000))
   }
 
-  async read(from: number, to: number): Promise<readonly WalletEvent[]> {
-    return this.#log.filter((e) => e.height >= from && e.height <= to)
+  async history(): Promise<VaultHistory> {
+    const log = [...this.#log]
+    return { log, state: vaultStateOf(Trees.of(log), log), time: BigInt(this.#now()) }
   }
 
-  async tip() {
-    return { height: this.#log.length, state: vaultStateOf(Trees.of(this.#log), this.#log) }
+  async viewingKey(owner: bigint): Promise<string | undefined> {
+    return latestKeys(this.#log).find((k) => k.owner === owner)?.pub
+  }
+
+  /** A copy to try calls on. */
+  copy(): SimulatedVault {
+    const copy = new SimulatedVault({
+      identity: this.identity,
+      verify: this.#verify,
+      now: this.#now,
+    })
+    copy.#log.push(...this.#log)
+    return copy
   }
 
   paidTo(destination: bigint): bigint {
     return this.#paid.get(destination) ?? 0n
   }
 
-  register(keys: Registration): Promise<Receipt> {
+  async register(owner: bigint, sign: SignKeys): Promise<Receipt> {
+    const deadline = BigInt(this.#now() + 600)
+    const terms = { keystore: this.identity.vault, nonce: 0n, deadline }
+    const signed = await sign(terms)
+    require(signed.keys.owner === owner, 'owner')
+    return this.registerSigned(terms, signed)
+  }
+
+  registerSigned(terms: RegistrationTerms, signed: SignedRegistration): Promise<Receipt> {
     return this.#inOrder(async () => {
+      const { keys, signature } = signed
+      require(this.#inTime(terms), 'deadline')
+      require(terms.keystore === this.identity.vault && terms.nonce === 0n, 'signature')
+      const signer = registrationSigner(this.identity, keys, terms, signature)
+      require(signer === keys.owner, 'signature')
       const taken = this.#log.some((e) => e.kind === 'key' && e.owner === keys.owner)
       require(!taken, 'registered')
       return this.#emit<KeyEvent>({ kind: 'key', ...keys })
@@ -93,10 +123,13 @@ export class SimulatedVault implements Vault {
   deposit(call: DepositCall): Promise<Receipt> {
     return this.#inOrder(async () => {
       const { funder, value, envelope, aspEnvelope } = call
-      const context = depositContext(this.config, call)
-      const token = this.config.token
+      const { context } = depositContext(this.identity, call)
+      const token = this.identity.token
       const [cm, ...rest] = signalsOf(call.proof)
-      require(value > 0n && same(rest, [token, value, context]), 'public signals')
+      require(this.#inTime(call), 'deadline')
+      require(call.fee === 0n && call.feeRecipient === 0n, 'fee')
+      require(value > 0n, 'amount')
+      require(call.commitment === cm && same(rest, [token, value, context]), 'public signals')
       require(this.#isNew(cm), 'commitment')
       checkHeader(envelope)
       checkHeader(aspEnvelope)
@@ -123,15 +156,16 @@ export class SimulatedVault implements Vault {
   withdraw(call: WithdrawCall): Promise<Receipt> {
     return this.#inOrder(async () => {
       const { destination, amount, envelope } = call
-      const context = withdrawContext(this.config, call)
+      const context = withdrawContext(this.identity, withdrawTerms(call))
       const [nullifier, cm, ...rest] = signalsOf(call.proof)
       const spent = this.#log.some((e) => isSpend(e) && e.nullifier === nullifier)
       require(!spent, 'spent')
+      require(this.#inTime(call), 'deadline')
       const trees = Trees.of(this.#log)
       const roots = [trees.state, trees.keystore, trees.asp].map(rootOf)
       require(same(rest.slice(0, 3), roots), 'old root')
       require(amount > 0n, 'amount')
-      require(same(rest.slice(3), [amount, this.config.token, context]), 'public signals')
+      require(same(rest.slice(3), [amount, this.identity.token, context]), 'public signals')
       require(this.#isNew(cm), 'commitment')
       checkHeader(envelope)
       require(await this.#verify('transact_1x1', call.proof), 'proof')
@@ -147,6 +181,10 @@ export class SimulatedVault implements Vault {
       this.#paid.set(destination, this.paidTo(destination) + amount)
       return receipt
     })
+  }
+
+  #inTime({ deadline }: { readonly deadline: bigint }): boolean {
+    return BigInt(this.#now()) < deadline
   }
 
   #isNew(cm: bigint): boolean {
@@ -165,7 +203,7 @@ export class SimulatedVault implements Vault {
   }
 
   #emit<T extends WalletEvent>(fields: Fields<T> | ((at: EventPosition) => Fields<T>)): Receipt {
-    const { chain, vault, version } = this.config
+    const { chain, vault, version } = this.identity
     const at: EventPosition = {
       height: this.#log.length + 1,
       tx: random32(),

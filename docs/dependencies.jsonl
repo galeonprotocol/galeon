@@ -399,6 +399,8 @@
 {"id":"magic-string@1.4.5","license":"MIT","flags":["MIT"],"prod":["@galeon/site"],"dev":["@galeon/app","@galeon/prover","@galeon/stealth","@galeon/wallet-core"]}
 {"id":"magicast@0.5.5","license":"MIT","flags":["MIT"],"prod":[],"dev":["@galeon/app","@galeon/prover","@galeon/stealth","@galeon/wallet-core"]}
 {"id":"merge2@1.4.1","license":"MIT","flags":["MIT"],"prod":["@galeon/eslint-config"],"dev":["@galeon/app","@galeon/prover","@galeon/site","@galeon/stealth","@galeon/wallet-core","galeon"]}
+{"id":"micro-eth-signer@0.21.0","license":"MIT","flags":["MIT"],"prod":["@galeon/app","@galeon/prover","@galeon/wallet-core"],"dev":[]}
+{"id":"micro-packed@0.12.0","license":"MIT","flags":["MIT"],"prod":["@galeon/app","@galeon/prover","@galeon/wallet-core"],"dev":[]}
 {"id":"micromatch@4.0.8","license":"MIT","flags":["MIT"],"prod":["@galeon/eslint-config"],"dev":["@galeon/app","@galeon/prover","@galeon/site","@galeon/stealth","@galeon/wallet-core","galeon"]}
 {"id":"minimatch@11.0.13","license":"BlueOak-1.0.0","flags":[],"prod":["@galeon/eslint-config"],"dev":["@galeon/app","@galeon/prover","@galeon/site","@galeon/stealth","@galeon/wallet-core","galeon"]}
 {"id":"minimatch@5.1.9","license":"ISC","flags":[],"prod":["@galeon/app","@galeon/prover"],"dev":[]}

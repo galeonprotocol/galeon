@@ -5,7 +5,6 @@ import {
   type Language,
   type Note,
   type Prover,
-  type WalletEvent,
   type WalletKeys,
   H,
   WalletError,
@@ -16,9 +15,11 @@ import {
   proveRequest,
   scan,
   seal,
+  signRegistration,
   summarize,
   transactInputs,
   verifyHistory,
+  withdrawContext,
 } from '@galeon/wallet-core'
 import { generateMnemonic } from '@scure/bip39'
 import { wordlist as spanish } from '@scure/bip39/wordlists/spanish.js'
@@ -26,14 +27,18 @@ import {
   ConnectionError,
   type Receipt,
   type Vault,
+  type VaultHistory,
   type WithdrawCall,
   checkAddress,
-  withdrawContext,
+  withdrawTerms,
 } from '../vault/vault.js'
 import { type Part, choose } from './choose.js'
 
 /** A new Spanish recovery phrase of 12 words. */
 export const newPhrase = (): string => generateMnemonic(spanish)
+
+/** Seconds a withdrawal has to land. As long as the vault accepts an old state. */
+const WITHDRAW_TIME = 1800n
 
 export interface Payment {
   readonly height: number
@@ -80,8 +85,14 @@ export class WalletSession {
     phrase: string,
     language: Language = 'spanish'
   ): Promise<WalletSession> {
-    const keys = await deriveKeys(phrase, vault.config, { language })
-    await vault.register(keys.registration)
+    const { identity } = vault
+    const keys = await deriveKeys(phrase, identity, { language })
+    await vault.register(keys.owner, (terms) =>
+      signRegistration(phrase, identity, terms, { language })
+    )
+    // A receipt says that some transaction landed. Only the vault can say it was this one.
+    const kept = await vault.viewingKey(keys.owner).catch(() => undefined)
+    if (kept !== keys.registration.pub) throw new ConnectionError(true)
     return new WalletSession(vault, prover, keys)
   }
 
@@ -110,21 +121,21 @@ export class WalletSession {
    */
   async prove(part: Part, destination: bigint): Promise<PreparedWithdrawal> {
     checkAddress(destination)
-    const { log, held } = await this.#load()
+    const { log, held, time } = await this.#load()
     // The same note every time: proving again with another one could pay twice.
     const input = held.find((h) => h.nullifier === part.nullifier)
     if (!input) throw new WalletError('spent')
     const keys = this.#keys
     const value = input.note.value - part.amount
     const [change] = planOutputs(keys, input.note, [{ owner: keys.owner, value }])
-    const envelope = await seal(this.#vault.config, change, {
+    const envelope = await seal(this.#vault.identity, change, {
       role: 'transfer',
       slot: 0,
       commitment: commitment(change),
       pub: keys.registration.pub,
     })
-    const call = { destination, amount: part.amount, envelope }
-    const context = withdrawContext(this.#vault.config, call)
+    const call = { destination, amount: part.amount, deadline: time + WITHDRAW_TIME, envelope }
+    const context = withdrawContext(this.#vault.identity, withdrawTerms(call))
     const request = transactInputs(keys, log, input.note, change, context)
     const proof = await proveRequest(this.#prover, request)
     return { call: { ...call, proof }, nullifier: part.nullifier }
@@ -132,40 +143,42 @@ export class WalletSession {
 
   /**
    * Sends a prepared withdrawal, unless the vault shows an earlier send already went through.
-   * When the answer is lost it looks there again. Only if it can't look is the error
-   * `unanswered`.
+   * Whatever the answer is, or if none comes, what counts is what the vault shows afterwards. If
+   * that can't be read, or doesn't show it yet, the error is `unanswered`.
    */
   async send(prepared: PreparedWithdrawal): Promise<Receipt> {
     const earlier = await this.find(prepared)
     if (earlier) return earlier
+    let refused: unknown = new ConnectionError(true)
     try {
-      return await this.#vault.withdraw(prepared.call)
+      await this.#vault.withdraw(prepared.call)
     } catch (err) {
-      const done = await this.find(prepared).catch(() => {
-        throw new ConnectionError(true)
-      })
-      if (done) return done
-      throw err
+      refused = err
     }
+    const done = await this.find(prepared).catch(() => {
+      throw new ConnectionError(true)
+    })
+    if (done) return done
+    throw refused
   }
 
-  /** Looks for a prepared withdrawal in the vault. */
+  /** Looks for a prepared withdrawal in the vault, by the note it spends and the change it makes. */
   async find({ nullifier, call }: PreparedWithdrawal): Promise<Receipt | undefined> {
-    const context = withdrawContext(this.#vault.config, call)
-    const log = await this.#history()
-    const e = log.filter(isSpend).find((x) => x.nullifier === nullifier && x.context === context)
-    return e && { tx: e.tx, height: e.height }
+    const { log } = await this.#history()
+    const e = log.filter(isSpend).find((x) => x.nullifier === nullifier)
+    const change = call.proof.publicSignals[1]
+    const same = e?.amountOut === call.amount && String(e.outputs[0].cm) === change
+    return same ? { tx: e.tx, height: e.height } : undefined
   }
 
-  async #history(): Promise<readonly WalletEvent[]> {
-    const { height, state } = await this.#vault.tip()
-    const log = await this.#vault.read(1, height)
-    await verifyHistory(this.#vault.config, log, { finalState: state })
-    return log
+  async #history(): Promise<VaultHistory> {
+    const history = await this.#vault.history()
+    await verifyHistory(this.#vault.identity, history.log, { finalState: history.state })
+    return history
   }
 
   async #load() {
-    const log = await this.#history()
+    const { log, time } = await this.#history()
     const { found } = await scan(this.#keys, log)
     const admitted = new Set(log.flatMap((e) => (e.kind === 'admit' ? [e.leaf] : [])))
     const approved = (n: Note): boolean => admitted.has(H(n.label))
@@ -175,7 +188,7 @@ export class WalletSession {
     const payments: Payment[] = found
       .filter((f) => f.received && f.note.parent === 0n)
       .map((f) => ({ height: f.at.height, value: f.note.value, approved: approved(f.note) }))
-    return { log, held, payments }
+    return { log, held, payments, time }
   }
 }
 

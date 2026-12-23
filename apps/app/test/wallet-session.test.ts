@@ -19,13 +19,13 @@ describe('receiving', () => {
     const ana = await wallet()
     expect(await ana.view()).toEqual({ balance: 0n, available: 0n, payments: [] })
 
-    const height = await organisation.pay(ana.owner, 75n * USDC)
+    const tx = await organisation.pay(ana.owner, 75n * USDC)
     const waiting = await ana.view()
     expect(waiting).toMatchObject({ balance: 75n * USDC, available: 0n })
-    expect(waiting.payments).toEqual([{ height, value: 75n * USDC, approved: false }])
+    expect(waiting.payments).toEqual([{ height: 2, value: 75n * USDC, approved: false }])
     expect(await refusal(ana.plan(USDC))).toBe('waiting for approval')
 
-    expect(await approvals.review(height)).toBe(true)
+    expect(await approvals.review(tx)).toBe(true)
     expect(await ana.view()).toMatchObject({ available: 75n * USDC })
   })
 
@@ -79,8 +79,7 @@ describe('secrets', () => {
     const [part] = await ana.plan('all')
     await ana.send(await ana.prove(part, SHOP))
     for (const spy of spies) expect(spy).not.toHaveBeenCalled()
-    const { height } = await vault.tip()
-    const text = JSON.stringify([await vault.read(1, height), ana], (_, x) =>
+    const text = JSON.stringify([(await vault.history()).log, ana], (_, x) =>
       typeof x === 'bigint' ? x.toString() : x
     )
     expect(text).toContain(String(PAYER))

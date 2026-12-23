@@ -247,9 +247,15 @@ importers:
       '@vitest/coverage-v8':
         specifier: 5.1.2
         version: 5.1.2(vitest@5.1.2)
+      micro-eth-signer:
+        specifier: 0.21.0
+        version: 0.21.0
       playwright-core:
         specifier: 1.66.1
         version: 1.66.1
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
       typescript:
         specifier: 6.0.3
         version: 6.0.3
