@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { H } from '@galeon/wallet-core'
+import { H, MODULUS } from '@galeon/wallet-core'
 import { describe, expect, it, vi } from 'vitest'
 import { Organisation } from '../src/demo/organisation.js'
-import { type DepositCall, SimulatedVault } from '../src/vault/simulated-vault.js'
+import { SimulatedVault } from '../src/vault/simulated-vault.js'
+import type { DepositCall } from '../src/vault/vault.js'
 import { groth16Verifier } from '../src/vault/verifier.js'
 import { CONFIG, PAYER, SHOP, USDC, altered, prover, refusal, verify, world } from './setup.js'
 
@@ -10,8 +11,9 @@ async function readyToWithdraw() {
   const all = await world()
   const ana = await all.wallet()
   await all.pay(ana.owner, 75n * USDC)
-  const prepared = await ana.prepare(30n * USDC, SHOP)
-  return { ...all, ana, call: prepared.call }
+  const [part] = await ana.plan(30n * USDC)
+  const { call } = await ana.prove(part, SHOP)
+  return { ...all, ana, call }
 }
 
 describe('withdrawals', () => {
@@ -23,8 +25,9 @@ describe('withdrawals', () => {
       [{ ...call, destination: SHOP + 1n }, 'public signals'],
       [{ ...call, amount: 31n * USDC }, 'public signals'],
       [{ ...call, amount: 0n }, 'amount'],
-      [{ ...call, envelope: call.envelope.slice(2) }, 'envelope version'],
+      [{ ...call, envelope: call.envelope.slice(0, -2) + '00' }, 'public signals'],
       [{ ...call, proof: altered(call.proof, 0) }, 'proof'],
+      [{ ...call, proof: altered(call.proof, 0, MODULUS) }, 'proof'],
       [{ ...call, proof: altered(call.proof, 1) }, 'proof'],
       [{ ...call, proof: altered(call.proof, 2) }, 'old root'],
       [{ ...call, proof: altered(call.proof, 7) }, 'public signals'],
@@ -55,7 +58,7 @@ describe('withdrawals', () => {
 })
 
 describe('deposits', () => {
-  it('refuses a changed payer, value or proof, and the same deposit twice', async () => {
+  it('refuses a changed payer, value, envelope or proof, and the same deposit twice', async () => {
     const { vault, organisation, wallet } = await world()
     const ana = await wallet()
     const calls: DepositCall[] = []
@@ -69,6 +72,9 @@ describe('deposits', () => {
     expect(await refusal(real(call))).toBe('commitment')
     expect(await refusal(real({ ...call, funder: PAYER + 1n }))).toBe('public signals')
     expect(await refusal(real({ ...call, value: 2n * USDC }))).toBe('public signals')
+    const { envelope, aspEnvelope } = call
+    expect(await refusal(real({ ...call, envelope: aspEnvelope }))).toBe('public signals')
+    expect(await refusal(real({ ...call, aspEnvelope: envelope }))).toBe('public signals')
     expect(await refusal(real({ ...call, proof: altered(call.proof, 0) }))).toBe('proof')
   })
 

@@ -9,17 +9,21 @@
   },
   "scripts": {
     "circuits": "node scripts/circuits.mjs",
+    "dev": "vite",
+    "build:demo": "vite build",
+    "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage --coverage.include='src/**/*.ts' --coverage.exclude='src/**/*.d.ts' --coverage.reporter=text --coverage.reporter=json-summary",
+    "test:coverage": "vitest run --coverage --coverage.include='src/**/*.ts' --coverage.exclude='src/**/*.d.ts' --coverage.exclude='src/ui/**' --coverage.exclude=src/demo/demo.ts --coverage.reporter=text --coverage.reporter=json-summary",
     "test:browser": "node test/browser/run.mjs",
-    "clean": "rm -rf public/circuits coverage"
+    "clean": "rm -rf dist public coverage"
   },
   "dependencies": {
     "@galeon/prover": "workspace:*",
     "@galeon/wallet-core": "workspace:*",
     "@scure/bip39": "2.5.0",
+    "preact": "11.3.0",
     "snarkjs": "0.8.0"
   },
   "devDependencies": {

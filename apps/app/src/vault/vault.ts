@@ -7,7 +7,9 @@ import {
   type VaultConfig,
   type VaultState,
   H,
+  MODULUS,
   WalletError,
+  digest,
 } from '@galeon/wallet-core'
 
 /** A withdrawal as it is sent: the proof, where the money goes and the change envelope. */
@@ -25,6 +27,18 @@ export interface Receipt {
   readonly height: number
 }
 
+/**
+ * The vault couldn't be reached. `unanswered` means that a call left, its answer never came and
+ * nobody could look up what happened to it, so it may have gone through.
+ */
+export class ConnectionError extends Error {
+  override readonly name = 'ConnectionError'
+  constructor(readonly unanswered = false) {
+    super(unanswered ? 'no answer' : 'no connection')
+  }
+}
+
+/** Calls the vault refuses throw a `WalletError`. Without a connection, a `ConnectionError`. */
 export interface Vault extends EventSource {
   readonly config: VaultConfig
   /** Height of the last event and the vault's state there. */
@@ -41,13 +55,29 @@ export function checkAddress(x: bigint): bigint {
   return x
 }
 
-/**
- * Binds a withdrawal proof to this vault, its destination and its amount, so nobody who relays
- * it can change them. Only for the simulated vault: the contract defines its own encoding.
- */
-export const withdrawContext = (c: VaultConfig, destination: bigint, amount: bigint): bigint =>
-  H(H(c.chain, c.vault, c.version), checkAddress(destination), amount)
+/** Both contexts bind the envelopes too, so whoever relays a call can't swap them for rubbish. */
+const bind = (c: VaultConfig, kind: bigint, who: bigint, amount: bigint, envelopes: string[]) => {
+  const sealed = BigInt('0x' + digest(envelopes)) % MODULUS
+  return H(H(c.chain, c.vault, c.version), checkAddress(who), amount, H(kind, sealed))
+}
 
-/** Binds a deposit proof to this vault and the account that pays. */
-export const depositContext = (c: VaultConfig, funder: bigint, value: bigint): bigint =>
-  H(H(c.chain, c.vault, c.version), checkAddress(funder), value, 1n)
+/**
+ * Binds a withdrawal proof to this vault and to everything else in the call. Only for the
+ * simulated vault: the contract defines its own encoding.
+ */
+export const withdrawContext = (
+  c: VaultConfig,
+  call: Pick<WithdrawCall, 'destination' | 'amount' | 'envelope'>
+): bigint => bind(c, 2n, call.destination, call.amount, [call.envelope])
+
+export interface DepositCall {
+  readonly proof: Proof
+  readonly funder: bigint
+  readonly value: bigint
+  readonly envelope: string
+  readonly aspEnvelope: string
+}
+
+/** Binds a deposit proof to this vault, the account that pays and both envelopes. */
+export const depositContext = (c: VaultConfig, call: Omit<DepositCall, 'proof'>): bigint =>
+  bind(c, 1n, call.funder, call.value, [call.envelope, call.aspEnvelope])

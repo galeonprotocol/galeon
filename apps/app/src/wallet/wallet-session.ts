@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// One open wallet: what it holds, and withdrawing from it. Keys live only in this object. Nothing
-// is stored or logged, so closing the page ends the wallet until its phrase is entered again.
+// One open wallet: what it holds, and the steps of taking money out. Keys live only in this
+// object. Nothing is stored or logged, so closing the page ends the wallet.
 import {
-  type FoundNote,
   type Language,
   type Note,
   type Prover,
@@ -13,7 +12,6 @@ import {
   commitment,
   deriveKeys,
   isSpend,
-  noteIds,
   planOutputs,
   proveRequest,
   scan,
@@ -24,7 +22,15 @@ import {
 } from '@galeon/wallet-core'
 import { generateMnemonic } from '@scure/bip39'
 import { wordlist as spanish } from '@scure/bip39/wordlists/spanish.js'
-import { type Receipt, type Vault, type WithdrawCall, withdrawContext } from '../vault/vault.js'
+import {
+  ConnectionError,
+  type Receipt,
+  type Vault,
+  type WithdrawCall,
+  checkAddress,
+  withdrawContext,
+} from '../vault/vault.js'
+import { type Part, choose } from './choose.js'
 
 /** A new Spanish recovery phrase of 12 words. */
 export const newPhrase = (): string => generateMnemonic(spanish)
@@ -41,8 +47,6 @@ export interface WalletView {
   readonly balance: bigint
   /** What can be withdrawn now. */
   readonly available: bigint
-  /** The most one withdrawal can take. Each withdrawal spends a single note. */
-  readonly largest: bigint
   readonly payments: readonly Payment[]
 }
 
@@ -50,20 +54,24 @@ export interface WalletView {
 export interface PreparedWithdrawal {
   readonly call: WithdrawCall
   readonly nullifier: bigint
-  readonly change: bigint
 }
 
-interface Held {
+export interface Held {
   readonly note: Note
+  readonly nullifier: bigint
   readonly approved: boolean
 }
 
 export class WalletSession {
-  private constructor(
-    private readonly vault: Vault,
-    private readonly prover: Prover,
-    private readonly keys: WalletKeys
-  ) {}
+  readonly #vault: Vault
+  readonly #prover: Prover
+  readonly #keys: WalletKeys
+
+  private constructor(vault: Vault, prover: Prover, keys: WalletKeys) {
+    this.#vault = vault
+    this.#prover = prover
+    this.#keys = keys
+  }
 
   /** Opens a new wallet from its phrase and registers its public keys with the vault. */
   static async create(
@@ -79,99 +87,96 @@ export class WalletSession {
 
   /** Public address of the wallet's owner. Whoever pays this person needs it. */
   get owner(): bigint {
-    return this.keys.owner
+    return this.#keys.owner
   }
 
   async view(): Promise<WalletView> {
-    const { found, held } = await this.load()
-    const approved = held.filter((h) => h.approved).map((h) => h.note.value)
+    const { held, payments } = await this.#load()
     return {
-      balance: sum(held.map((h) => h.note.value)),
-      available: sum(approved),
-      largest: approved.reduce((a, b) => (a > b ? a : b), 0n),
-      payments: found.payments,
+      balance: sum(held),
+      available: sum(held.filter((h) => h.approved)),
+      payments,
     }
   }
 
+  /** The withdrawals it takes to pay out `amount`. Each one spends a single note. */
+  async plan(amount: bigint | 'all'): Promise<readonly Part[]> {
+    return choose((await this.#load()).held, amount)
+  }
+
   /**
-   * Proves a withdrawal of `amount` to `destination`. The rest stays in the wallet as change.
-   * Nothing leaves the device until `send`.
+   * Proves one part to `destination`, against the vault as it is now. Whatever the note holds
+   * beyond that stays in the wallet as change. Nothing leaves the device until `send`.
    */
-  async prepare(amount: bigint, destination: bigint): Promise<PreparedWithdrawal> {
-    const context = withdrawContext(this.vault.config, destination, amount)
-    if (amount <= 0n) throw new WalletError('amount')
-    const { log, held } = await this.load()
-    const note = pick(held, amount)
-    const [change] = planOutputs(this.keys, note, [
-      { owner: this.keys.owner, value: note.value - amount },
-    ])
-    const request = transactInputs(this.keys, log, note, change, context)
-    const proof = await proveRequest(this.prover, request)
-    const envelope = await seal(this.vault.config, change, {
+  async prove(part: Part, destination: bigint): Promise<PreparedWithdrawal> {
+    checkAddress(destination)
+    const { log, held } = await this.#load()
+    // The same note every time: proving again with another one could pay twice.
+    const input = held.find((h) => h.nullifier === part.nullifier)
+    if (!input) throw new WalletError('spent')
+    const keys = this.#keys
+    const value = input.note.value - part.amount
+    const [change] = planOutputs(keys, input.note, [{ owner: keys.owner, value }])
+    const envelope = await seal(this.#vault.config, change, {
       role: 'transfer',
       slot: 0,
       commitment: commitment(change),
-      pub: this.keys.registration.pub,
+      pub: keys.registration.pub,
     })
-    const { nullifier } = noteIds(this.keys, note)
-    return { call: { proof, destination, amount, envelope }, nullifier, change: change.value }
+    const call = { destination, amount: part.amount, envelope }
+    const context = withdrawContext(this.#vault.config, call)
+    const request = transactInputs(keys, log, input.note, change, context)
+    const proof = await proveRequest(this.#prover, request)
+    return { call: { ...call, proof }, nullifier: part.nullifier }
   }
 
-  /** Sends a prepared withdrawal. If an earlier send already went through, returns that one. */
+  /**
+   * Sends a prepared withdrawal, unless the vault shows an earlier send already went through.
+   * When the answer is lost it looks there again. Only if it can't look is the error
+   * `unanswered`.
+   */
   async send(prepared: PreparedWithdrawal): Promise<Receipt> {
+    const earlier = await this.find(prepared)
+    if (earlier) return earlier
     try {
-      return await this.vault.withdraw(prepared.call)
+      return await this.#vault.withdraw(prepared.call)
     } catch (err) {
-      const done = await this.find(prepared)
+      const done = await this.find(prepared).catch(() => {
+        throw new ConnectionError(true)
+      })
       if (done) return done
       throw err
     }
   }
 
-  /** Looks for a prepared withdrawal in the vault, for when the answer never came back. */
+  /** Looks for a prepared withdrawal in the vault. */
   async find({ nullifier, call }: PreparedWithdrawal): Promise<Receipt | undefined> {
-    const context = withdrawContext(this.vault.config, call.destination, call.amount)
-    const e = (await this.history()).find((x) => isSpend(x) && x.nullifier === nullifier)
-    if (!e || !isSpend(e) || e.context !== context) return undefined
-    return { tx: e.tx, height: e.height }
+    const context = withdrawContext(this.#vault.config, call)
+    const log = await this.#history()
+    const e = log.filter(isSpend).find((x) => x.nullifier === nullifier && x.context === context)
+    return e && { tx: e.tx, height: e.height }
   }
 
-  private async history(): Promise<readonly WalletEvent[]> {
-    const { height, state } = await this.vault.tip()
-    const log = await this.vault.read(1, height)
-    await verifyHistory(this.vault.config, log, { finalState: state })
+  async #history(): Promise<readonly WalletEvent[]> {
+    const { height, state } = await this.#vault.tip()
+    const log = await this.#vault.read(1, height)
+    await verifyHistory(this.#vault.config, log, { finalState: state })
     return log
   }
 
-  private async load() {
-    const log = await this.history()
-    const { found } = await scan(this.keys, log)
+  async #load() {
+    const log = await this.#history()
+    const { found } = await scan(this.#keys, log)
     const admitted = new Set(log.flatMap((e) => (e.kind === 'admit' ? [e.leaf] : [])))
     const approved = (n: Note): boolean => admitted.has(H(n.label))
-    const { rows } = summarize(this.keys, log, found)
-    const held: Held[] = rows
-      .filter((r) => !r.spent && r.note.value > 0n)
-      .map((r) => ({ note: r.note, approved: approved(r.note) }))
-    const paymentOf = (f: FoundNote): Payment => ({
-      height: f.at.height,
-      value: f.note.value,
-      approved: approved(f.note),
-    })
-    const payments = found.filter((f) => f.received && f.note.parent === 0n).map(paymentOf)
-    return { log, held, found: { payments } }
+    const held: Held[] = summarize(this.#keys, log, found)
+      .rows.filter((r) => !r.spent && r.note.value > 0n)
+      .map(({ note, nullifier }) => ({ note, nullifier, approved: approved(note) }))
+    const payments: Payment[] = found
+      .filter((f) => f.received && f.note.parent === 0n)
+      .map((f) => ({ height: f.at.height, value: f.note.value, approved: approved(f.note) }))
+    return { log, held, payments }
   }
 }
 
-const sum = (values: readonly bigint[]): bigint => values.reduce((a, b) => a + b, 0n)
-
-/** The smallest approved note that covers `amount`, so larger ones stay whole. */
-function pick(held: readonly Held[], amount: bigint): Note {
-  const enough = held.filter((h) => h.note.value >= amount)
-  const [best] = enough
-    .filter((h) => h.approved)
-    .sort((a, b) => (a.note.value < b.note.value ? -1 : 1))
-  if (best) return best.note
-  if (enough.length) throw new WalletError('waiting for approval')
-  const total = sum(held.map((h) => h.note.value))
-  throw new WalletError(total >= amount ? 'several withdrawals' : 'balance')
-}
+const sum = (held: readonly Held[]): bigint => held.reduce((total, h) => total + h.note.value, 0n)

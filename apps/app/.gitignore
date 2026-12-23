@@ -1,2 +1,3 @@
-# Throwaway proving keys, made locally. Never committed.
+# Throwaway proving keys and the built prover, made locally. Never committed.
 public/circuits/
+public/arkworks/

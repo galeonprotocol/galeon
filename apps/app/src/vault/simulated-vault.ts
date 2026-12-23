@@ -6,6 +6,7 @@ import {
   type DepositEvent,
   type EventPosition,
   type KeyEvent,
+  type Proof,
   type Registration,
   type TransactEvent,
   type VaultConfig,
@@ -21,6 +22,7 @@ import {
   vaultStateOf,
 } from '@galeon/wallet-core'
 import {
+  type DepositCall,
   type Receipt,
   type Vault,
   type WithdrawCall,
@@ -28,15 +30,6 @@ import {
   withdrawContext,
 } from './vault.js'
 import type { Verify } from './verifier.js'
-import type { Proof } from '@galeon/wallet-core'
-
-export interface DepositCall {
-  readonly proof: Proof
-  readonly funder: bigint
-  readonly value: bigint
-  readonly envelope: string
-  readonly aspEnvelope: string
-}
 
 export interface SimulatedVaultOptions {
   readonly config: VaultConfig
@@ -100,7 +93,7 @@ export class SimulatedVault implements Vault {
   deposit(call: DepositCall): Promise<Receipt> {
     return this.#inOrder(async () => {
       const { funder, value, envelope, aspEnvelope } = call
-      const context = depositContext(this.config, funder, value)
+      const context = depositContext(this.config, call)
       const token = this.config.token
       const [cm, ...rest] = signalsOf(call.proof)
       require(value > 0n && same(rest, [token, value, context]), 'public signals')
@@ -130,7 +123,7 @@ export class SimulatedVault implements Vault {
   withdraw(call: WithdrawCall): Promise<Receipt> {
     return this.#inOrder(async () => {
       const { destination, amount, envelope } = call
-      const context = withdrawContext(this.config, destination, amount)
+      const context = withdrawContext(this.config, call)
       const [nullifier, cm, ...rest] = signalsOf(call.proof)
       const spent = this.#log.some((e) => isSpend(e) && e.nullifier === nullifier)
       require(!spent, 'spent')

@@ -76,20 +76,17 @@ export class Organisation {
     const pub = pubOf(await this.vault.read(1, height), owner)
     if (!pub) throw new WalletError('unregistered')
     const plan = this.plan(owner, value)
-    const context = depositContext(config, this.account, value)
-    const proof = await proveRequest(this.prover, depositInputs(plan, context))
-    const to = { slot: 0, commitment: plan.commitment } as const
-    const receipt = await this.vault.deposit({
-      proof,
+    const at = { slot: 0, commitment: plan.commitment } as const
+    const asp = { role: 'asp', pub: this.approvals.pub, ...at } as const
+    const call = {
       funder: this.account,
       value,
-      envelope: await seal(config, plan.note, { role: 'deposit', pub, ...to }),
-      aspEnvelope: await seal(config, aspPayload(plan), {
-        role: 'asp',
-        pub: this.approvals.pub,
-        ...to,
-      }),
-    })
+      envelope: await seal(config, plan.note, { role: 'deposit', pub, ...at }),
+      aspEnvelope: await seal(config, aspPayload(plan), asp),
+    }
+    const request = depositInputs(plan, depositContext(config, call))
+    const proof = await proveRequest(this.prover, request)
+    const receipt = await this.vault.deposit({ ...call, proof })
     return receipt.height
   }
 

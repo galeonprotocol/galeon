@@ -1,4 +1,4 @@
 import nodeConfig from '@galeon/eslint-config/node'
 
 /** @type {import('eslint').Linter.Config[]} */
-export default [...nodeConfig]
+export default [{ ignores: ['public/**'] }, ...nodeConfig]
