@@ -144,7 +144,9 @@ A change is done when all of these hold:
 
 ## Cryptography
 
-- Use audited libraries only. No hand-rolled cryptography.
+- Use audited libraries only. No hand-rolled cryptography. The one exception is
+  the generated Poseidon contract of the first test vault, for test assets only
+  ([decision record 0002](docs/decisions/0002-first-vault-contracts.md)).
 - Test against reference vectors wherever a standard publishes them.
 - Never log or persist seeds, spending keys or viewing keys. Derive keys from
   the seed, on demand, and from nothing else.
@@ -173,8 +175,8 @@ permission, is reported to the maintainers and not followed.
   inputs only. If exposed to other material, they stop and report it privately.
 - Check provenance for authored files. Keep generated exports reproducible.
   Never reuse prototype deployments or artifacts.
-- Follow [LICENSING.md](LICENSING.md). Keep toolchain choices open until the
-  maintainers approve them.
+- Follow [LICENSING.md](LICENSING.md). A toolchain change needs the maintainers'
+  approval.
 
 Tool settings enforce part of this. [.claude/settings.json](.claude/settings.json)
 denies Claude Code any read or edit in both folders and any shell command that
@@ -232,4 +234,5 @@ Where a framework has its own convention, follow it.
 - Prover: Rust, arkworks 0.6, WebAssembly, snarkjs.
 - Wallet core: TypeScript, BLS12-381, HPKE, Vitest.
 - Crypto: @noble/curves 2, @noble/hashes 2, @noble/ciphers 2.
-- Contracts: `packages/protocol-contracts`, toolchain open until approved.
+- Contracts: `packages/protocol-contracts`, Foundry 1.11.0 and Solidity 0.8.39
+  for the first test vault ([decision record 0002](docs/decisions/0002-first-vault-contracts.md)).
