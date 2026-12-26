@@ -90,7 +90,9 @@ tooling have none. Keep unmeasured packages separate from scored results.
 
 Use genuine proofs from approved inputs for every value path, including
 rejection cases. The verifier check looks for mock and fake names in source,
-imports and loaders. It cannot determine runtime behavior. Extend the patterns
+imports and loaders. In Solidity it also refuses the Foundry calls that fake an
+answer or replace a contract's code or storage. It reads text only and cannot determine
+runtime behavior, so a review still looks for other ways around it. Extend the patterns
 in `scripts/check-proofs.mjs` and add a failing example to `scripts/proofs.test.mjs`
 when introducing a new language, loader or naming convention.
 
