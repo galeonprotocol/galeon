@@ -34,6 +34,47 @@ contract TransfersTest is VaultBase {
         return abi.encodeWithSelector(V.InexactTransfer.selector, account, expected, actual);
     }
 
+    /// @dev USDC writes before the vault refuses, so these check that the writes are undone.
+    function refusePull(bytes memory error_, bool writes) internal {
+        watch();
+        expect(error_);
+        target.pull(FUNDER, 100);
+        require((nothingChanged() != 0) == writes, "writes");
+    }
+
+    function refusePay(bytes memory error_, bool writes) internal {
+        watch();
+        expect(error_);
+        target.pay(DESTINATION, 100);
+        require((nothingChanged() != 0) == writes, "writes");
+    }
+
+    function testRefusalsUndoEveryWrite() external {
+        bytes memory failed = abi.encodeWithSelector(V.TransferFailed.selector);
+        usdc.setMode(TestUsdc.Mode.ReturnFalse, 0);
+        refusePull(failed, true); // the allowance
+        refusePay(failed, false);
+        usdc.setMode(TestUsdc.Mode.ReturnFalseAndMove, 0);
+        refusePull(failed, true);
+        refusePay(failed, true);
+        usdc.setMode(TestUsdc.Mode.ArriveLess, 0);
+        refusePull(inexact(address(target), 1100, 1099), true);
+        refusePay(inexact(DESTINATION, 100, 99), true);
+        balances(1000, 1000, 0);
+    }
+
+    /// @dev The comparison itself notices a change that stays.
+    function testAChangeIsNoticed() external {
+        vm.expectRevert(bytes("a slot changed"));
+        this.payAndCompare();
+    }
+
+    function payAndCompare() external {
+        watch();
+        target.pay(DESTINATION, 100);
+        nothingChanged();
+    }
+
     function testExactTransfers() external {
         target.pull(FUNDER, 100);
         balances(900, 1100, 0);

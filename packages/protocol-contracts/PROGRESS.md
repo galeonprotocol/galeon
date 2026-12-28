@@ -14,7 +14,8 @@
 - The vault with its fixed settings, all reads and `register`, with a test for each refusal.
 - Deposits and approvals. A deposit is tested up to the proof, and the transfers on their own.
 - Withdrawals, private payments and public returns, tested up to the proof.
-- The gas of a registration, saved in `snapshots/VaultGas.json`.
+- The gas of a registration and of an approvals update, saved in `snapshots/VaultGas.json`, and the size of every call in `snapshots/CallSize.json`.
+- After each refused call, a comparison of every storage slot it wrote, in the vault and in USDC.
 
 ## Not done
 
@@ -25,4 +26,4 @@
 ## Next
 
 - Real proofs for the test address, and the accepted cases with them.
-- Foundry in CI, pinned by SHA-256, with the first contract that has logic.
+- Foundry in CI, pinned by SHA-256, before the pull request with the vault is merged.

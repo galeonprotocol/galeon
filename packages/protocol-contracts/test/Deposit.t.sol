@@ -43,9 +43,11 @@ contract DepositTest is VaultBase {
     function refuseFrom(address caller, bytes memory error_) internal {
         bytes32 before = fingerprint(target);
         uint256 balance = usdc.balanceOf(FUNDER);
+        watch();
         vm.prank(caller);
         expect(error_);
         target.deposit(terms, note, record, proof);
+        nothingChanged();
         require(fingerprint(target) == before, "something changed");
         eq(usdc.balanceOf(FUNDER), balance, "funder");
         reset();
@@ -232,9 +234,11 @@ contract ApprovalsTest is VaultBase {
 
     function refuse(uint256 root, uint256 size, bytes memory error_) internal {
         bytes32 before = fingerprint(vault);
+        watch();
         vm.prank(PUBLISHER);
         expect(error_);
         vault.publishApprovals(root, size);
+        nothingChanged();
         require(fingerprint(vault) == before, "something changed");
     }
 
@@ -261,9 +265,11 @@ contract ApprovalsTest is VaultBase {
     function testRefusesOtherCallers() external {
         address[4] memory callers = [DEPLOYER, OWNER_A, STRANGER, address(0)];
         for (uint256 i; i < 4; i++) {
+            watch();
             vm.prank(callers[i]);
             expect(abi.encodeWithSelector(V.CallerNotPublisher.selector, callers[i]));
             vault.publishApprovals(11, 1);
+            nothingChanged();
         }
     }
 

@@ -30,6 +30,48 @@ contract VaultGasTest is VaultBase {
         measure(vault, "register 1 first");
     }
 
+    /// @dev The first one writes every slot for the first time, which is the worst case. Later ones
+    /// replace a root.
+    function testApprovals() external {
+        vm.prank(PUBLISHER);
+        vault.publishApprovals(11, 1);
+        vm.snapshotGasLastFrame("VaultGas", "publishApprovals 1 first");
+        vm.prank(PUBLISHER);
+        vault.publishApprovals(22, 2);
+        vm.snapshotGasLastFrame("VaultGas", "publishApprovals 2 later");
+        vm.prank(PUBLISHER);
+        vault.publishApprovals(0, 0);
+        vm.snapshotGasLastFrame("VaultGas", "publishApprovals 3 nothing approved");
+    }
+
+    /// @dev Every length in a call is fixed, so each operation has one size. Only a public return has
+    /// two, because its signature can be empty. The relay's example limit is 8,192 bytes.
+    function testCallSizes() external {
+        V.DepositTerms memory deposit_;
+        V.ProofRoots memory roots;
+        V.WithdrawTerms memory withdraw_;
+        V.PublicReturnTerms memory return_;
+        bytes memory envelope = new bytes(314);
+        bytes memory proof = new bytes(512);
+        bytes memory signature = new bytes(65);
+        bytes[] memory envelopes = new bytes[](1);
+        envelopes[0] = envelope;
+        size("register", abi.encodeCall(vault.register, (OWNER_A, 1, 2, 0, 0, 1, signature)));
+        size("deposit", abi.encodeCall(vault.deposit, (deposit_, envelope, envelope, proof)));
+        size("publishApprovals", abi.encodeCall(vault.publishApprovals, (1, 1)));
+        size("withdraw", abi.encodeCall(vault.withdraw, (1, 2, roots, withdraw_, envelopes, proof)));
+        size("publicReturn", abi.encodeCall(vault.publicReturn, (1, return_, "", proof)));
+        size(
+            "publicReturn signed",
+            abi.encodeCall(vault.publicReturn, (1, return_, signature, proof))
+        );
+    }
+
+    function size(string memory name, bytes memory data) internal {
+        vm.snapshotValue("CallSize", name, data.length);
+        require(data.length <= 8192, "over the relay's limit");
+    }
+
     /// @dev The last place needs a hash on each of the 18 levels.
     function testRegisterLast() external {
         VaultHarness full = newHarness();

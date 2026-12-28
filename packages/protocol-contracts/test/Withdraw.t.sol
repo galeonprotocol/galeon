@@ -67,8 +67,10 @@ contract WithdrawTest is VaultBase {
 
     function refuse(bytes memory error_) internal {
         bytes32 before = fingerprint(target);
+        watch();
         expect(error_);
         target.withdraw(nullifier, commitment, roots, terms, envelopes, proof);
+        nothingChanged();
         require(fingerprint(target) == before, "something changed");
         reset();
     }

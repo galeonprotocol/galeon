@@ -25,6 +25,7 @@ and no key can move funds.
 | `scripts/proofs.mjs`       | Writes the real proofs as call data for the tests, or checks them                      |
 | `snapshots/VaultGas.json`  | Gas of whole transactions. `forge test` fails if it changes                            |
 | `snapshots/TreeGas.json`   | Gas of one insert in each tree. `forge test` fails if it changes                       |
+| `snapshots/CallSize.json`  | Bytes of each call. `forge test` fails if it changes                                   |
 
 It needs Foundry 1.11.0, which gets Solidity 0.8.39 by itself. From this folder:
 

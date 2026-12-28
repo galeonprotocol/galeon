@@ -57,9 +57,11 @@ contract PublicReturnTest is VaultBase {
 
     function send(address caller, bytes memory signed, bytes memory error_) internal {
         bytes32 before = fingerprint(target);
+        watch();
         vm.prank(caller);
         expect(error_);
         target.publicReturn(nullifier, terms, signed, proof);
+        nothingChanged();
         require(fingerprint(target) == before, "something changed");
         reset();
     }

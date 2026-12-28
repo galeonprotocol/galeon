@@ -9,7 +9,7 @@ import {LeanTree} from "../src/LeanTree.sol";
 import {IPoseidon2, IPoseidon3} from "../src/Poseidon.sol";
 import {IDepositVerifier, IPublicReturnVerifier, IWithdrawalVerifier} from "../src/Verifiers.sol";
 import {TestUsdc} from "./TestUsdc.sol";
-import {TreeBase} from "./TreeBase.sol";
+import {TreeBase, Vm} from "./TreeBase.sol";
 
 /// @notice The vault with its counters and records open to tests, to reach limits that would take
 /// hundreds of thousands of calls. It changes no check, and it only deploys on Foundry's local chain.
@@ -164,6 +164,46 @@ abstract contract VaultBase is TreeBase {
 
     function expect(bytes memory error_) internal {
         vm.expectRevert(error_);
+    }
+
+    /// @dev Call before a refused call. `nothingChanged` ends it.
+    function watch() internal {
+        vm.startStateDiffRecording();
+    }
+
+    /// @dev Every storage slot of every contract that was written since `watch` has its old value again.
+    /// The others weren't written, so this covers the whole state without a list of what to read.
+    function nothingChanged() internal returns (uint256 writes) {
+        Vm.AccountAccess[] memory calls = vm.stopAndReturnStateDiff();
+        require(calls.length != 0, "no call was seen");
+        for (uint256 i; i < calls.length; i++) {
+            require(calls[i].oldBalance == calls[i].newBalance, "ether moved");
+            Vm.StorageAccess[] memory accesses = calls[i].storageAccesses;
+            for (uint256 j; j < accesses.length; j++) {
+                if (!accesses[j].isWrite) continue;
+                writes++;
+                bytes32 current = vm.load(accesses[j].account, accesses[j].slot);
+                require(current == firstValue(calls, accesses[j]), "a slot changed");
+            }
+        }
+    }
+
+    /// @dev The value of a slot before the first write to it.
+    function firstValue(Vm.AccountAccess[] memory calls, Vm.StorageAccess memory write)
+        private
+        pure
+        returns (bytes32)
+    {
+        for (uint256 i; i < calls.length; i++) {
+            Vm.StorageAccess[] memory accesses = calls[i].storageAccesses;
+            for (uint256 j; j < accesses.length; j++) {
+                Vm.StorageAccess memory one = accesses[j];
+                if (one.isWrite && one.account == write.account && one.slot == write.slot) {
+                    return one.previousValue;
+                }
+            }
+        }
+        revert("no write");
     }
 
     /// @dev Everything the vault stores in its summary, with the total owed and its balance.

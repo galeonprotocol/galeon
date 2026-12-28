@@ -50,8 +50,10 @@ contract RegisterTest is VaultBase {
     function refuse(Bindings.Registration memory m, bytes memory error_) internal {
         bytes memory signature = signed(A, m);
         bytes32 before = fingerprint(GaleonVault(m.keystore));
+        watch();
         expect(error_);
         send(m, signature);
+        nothingChanged();
         require(fingerprint(GaleonVault(m.keystore)) == before, "something changed");
     }
 
@@ -258,8 +260,10 @@ contract RegisterTest is VaultBase {
     }
 
     function refuseSignature(Bindings.Registration memory m, bytes memory signature) internal {
+        watch();
         expect(abi.encodeWithSelector(V.InvalidSignature.selector));
         send(m, signature);
+        nothingChanged();
     }
 
     function testRefusesOtherSignatures() external {
