@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { ProverError } from '@galeon/prover'
-import { type Prover, WalletError } from '@galeon/wallet-core'
-import { describe, expect, it } from 'vitest'
+import { type Prover, Trees, WalletError, vaultStateOf } from '@galeon/wallet-core'
+import { describe, expect, it, vi } from 'vitest'
 import { App, type AppState, type Services, TEST_PAYMENT } from '../src/app/app.js'
 import { formatAddress } from '../src/app/format.js'
 import { problemOf } from '../src/app/problem.js'
 import { NotSent } from '../src/chain/sender.js'
-import { ConnectionError } from '../src/vault/vault.js'
+import { ConnectionError, type Vault } from '../src/vault/vault.js'
 import { SHOP, line, watched, world } from './setup.js'
 
 const ALL = { amount: 'all', destination: formatAddress(SHOP) } as const
@@ -78,6 +78,131 @@ describe('the journey', () => {
   })
 })
 
+describe('the balance on the screen', () => {
+  it('is what "all" sends, also when more is approved while the form is open', async () => {
+    const { app, vault, pay, received } = await opened()
+    await received()
+    app.openWithdraw()
+    expect(app.state.screen).toMatchObject({ name: 'withdraw', available: TEST_PAYMENT })
+    await pay(BigInt(app.address!), TEST_PAYMENT)
+    await app.withdraw(ALL)
+    const more = { name: 'withdraw', problem: 'amount changed', available: 2n * TEST_PAYMENT }
+    expect(app.state.screen).toEqual(more)
+    expect(app.state.wallet.available).toBe(2n * TEST_PAYMENT)
+    expect(vault.paidTo(SHOP)).toBe(0n)
+    await app.withdraw(ALL)
+    expect(app.state.screen).toMatchObject({ name: 'done', amount: 2n * TEST_PAYMENT })
+    expect(vault.paidTo(SHOP)).toBe(2n * TEST_PAYMENT)
+  })
+
+  it('is marked as old, and can not be withdrawn, until it was read again', async () => {
+    const { app, wire, vault, received } = await opened()
+    await received()
+    expect(app.state.outdated).toBe(false)
+    app.openWithdraw()
+    // The connection fails right after the withdrawal, so the balance can't be read.
+    const read = vault.history.bind(vault)
+    const spy = vi.spyOn(vault, 'history')
+    spy.mockImplementation(async () => {
+      if (vault.paidTo(SHOP) && spy.mock.results.length > 4) throw new ConnectionError()
+      return read()
+    })
+    await app.withdraw(ALL)
+    spy.mockImplementation(() => Promise.reject(new ConnectionError()))
+    await app.home()
+    expect(app.state).toMatchObject({ outdated: true, screen: { problem: 'offline' } })
+
+    const { promise: answer, resolve } = Promise.withResolvers<void>()
+    spy.mockImplementation(() => answer.then(read))
+    const going = app.home()
+    expect(app.state).toMatchObject({ outdated: true, screen: { name: 'home' } })
+    app.openWithdraw()
+    expect(app.state.screen.name).toBe('home')
+    resolve()
+    await going
+    expect(app.state).toMatchObject({ outdated: false, wallet: { balance: 0n } })
+    wire.restore()
+  })
+
+  it('stays as it is during the regular look for news', async () => {
+    const { app, vault, received } = await opened()
+    await received()
+    const { promise: answer, resolve } = Promise.withResolvers<void>()
+    const read = vault.history.bind(vault)
+    vi.spyOn(vault, 'history').mockImplementation(() => answer.then(read))
+    const looking = app.check()
+    expect(app.state.outdated).toBe(false)
+    resolve()
+    await looking
+  })
+
+  it('comes with a notice about payments the wallet could not use', async () => {
+    const { app, vault, received } = await opened()
+    await received()
+    expect(app.state.wallet.setAside).toBe(0)
+    const read = vault.history.bind(vault)
+    const { log } = await read()
+    const last = log.at(-1)!
+    const deposit = log.find((e) => e.kind === 'deposit')!
+    const position = { height: last.height + 1, tx: 'ab'.repeat(32) }
+    const outputs = (cm: bigint) => [{ ...deposit.outputs[0], cm, leaf: 1 }]
+    // The same payment again, which only counts once, and rubbish that nobody can attribute.
+    const again = { ...deposit, ...position, outputs: outputs(deposit.outputs[0].cm) }
+    const rubbish = {
+      ...{ ...deposit, height: last.height + 2, tx: 'cd'.repeat(32), envelopes: ['02'] },
+      ...{ outputs: [{ ...deposit.outputs[0], cm: 5n, leaf: 2 }], publicSignals: undefined },
+      context: undefined,
+    }
+    const odd = [...log, again, rubbish]
+    vi.spyOn(vault, 'history').mockImplementation(async () => ({
+      ...(await read()),
+      log: odd,
+      state: vaultStateOf(Trees.of(odd), odd),
+    }))
+    await app.home()
+    expect(app.state.wallet).toMatchObject({ balance: TEST_PAYMENT, setAside: 1 })
+    expect(app.state.wallet.payments).toHaveLength(1)
+  })
+})
+
+describe('a vault that never answers', () => {
+  const never = () => new Promise<never>(() => {})
+  const limits = { read: 300, send: 300 }
+
+  it('lets go of the wait screen, and does not say that nothing was sent', async () => {
+    const all = await world()
+    const vault: Vault = {
+      ...line(all.vault).vault,
+      withdraw: never,
+    }
+    const app = new App({ vault, prover: watched().prover }, () => {}, { ...limits, read: 20_000 })
+    await app.create()
+    await all.pay(BigInt(app.address!), TEST_PAYMENT)
+    await app.home()
+    app.openWithdraw()
+    await app.withdraw(ALL)
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'unknown' })
+  })
+
+  it('does not hold the first screen or the balance either', async () => {
+    const { vault } = await opened()
+    const near = line(vault).vault
+    const services = (change: Partial<Vault>) => ({
+      ...{ vault: { ...near, ...change }, prover: watched().prover },
+    })
+    const mute = new App(services({ register: never }), () => {}, limits)
+    await mute.create()
+    expect(mute.state.screen).toEqual({ name: 'start', problem: 'create' })
+    const silent = new App(services({ viewingKey: never }), () => {}, limits)
+    await silent.create()
+    expect(silent.state.screen).toEqual({ name: 'start', problem: 'create' })
+    const blind = new App(services({ history: never }), () => {}, limits)
+    await blind.create()
+    await blind.home()
+    expect(blind.state.screen).toEqual({ name: 'home', problem: 'offline' })
+  })
+})
+
 describe('problems', () => {
   it('asks again for a wrong amount or destination', async () => {
     const { app, received, vault } = await opened()
@@ -91,7 +216,7 @@ describe('problems', () => {
     ] as const
     for (const [change, problem] of cases) {
       await app.withdraw({ ...ALL, ...change })
-      expect(app.state.screen).toEqual({ name: 'withdraw', problem })
+      expect(app.state.screen).toMatchObject({ name: 'withdraw', problem })
     }
     await app.withdraw({ ...ALL, amount: '75,00' })
     expect(vault.paidTo(SHOP)).toBe(TEST_PAYMENT)

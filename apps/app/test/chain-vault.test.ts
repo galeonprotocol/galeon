@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The whole journey over RPC, with real proofs and signatures, against the vault double.
-import { type VaultIdentity, WalletError } from '@galeon/wallet-core'
+import {
+  type ExitEvent,
+  type VaultIdentity,
+  Trees,
+  WalletError,
+  vaultStateOf,
+} from '@galeon/wallet-core'
 import { describe, expect, it, vi } from 'vitest'
-import { Rpc } from '../src/chain/rpc.js'
+import { Rpc, type Transport } from '../src/chain/rpc.js'
 import { NotSent } from '../src/chain/sender.js'
 import { ApprovalService, Organisation } from '../src/demo/organisation.js'
 import { SimulatedVault } from '../src/vault/simulated-vault.js'
@@ -105,7 +111,6 @@ describe('an endpoint that lies or fails', () => {
       edit('note', { time: 5n }),
       edit('note', { leaf: 1 }),
       edit('deposit', { commitment: 5n }),
-      edit('deposit', { value: 0n }),
     ]
     for (const bend of bends) {
       const rpc = new Rpc(async (method, params) => {
@@ -128,6 +133,25 @@ describe('an endpoint that lies or fails', () => {
     }
     list = undefined
     expect(await ana.view()).toMatchObject({ available: USDC })
+  })
+})
+
+describe('a public exit', () => {
+  it('takes the money out of one wallet and leaves the others able to read', async () => {
+    const { vault, chain, wallet, pay } = await network()
+    const [ana, luis] = [await wallet(), await wallet()]
+    for (const { owner } of [ana, luis]) await pay(owner, USDC)
+    const [{ nullifier }] = await ana.plan('all')
+    const read = vault.history.bind(vault)
+    vi.spyOn(vault, 'history').mockImplementation(async () => {
+      const { log, ...rest } = await read()
+      const exit = { ...log[0], kind: 'exit', nullifier } as unknown as ExitEvent
+      const all = [...log, { ...exit, height: log.length + 1, tx: 'ab'.repeat(32) }]
+      return { ...rest, log: all, state: vaultStateOf(Trees.of(all), all) }
+    })
+    expect(chain.seen).toContain('eth_getLogs')
+    expect(await luis.view()).toMatchObject({ balance: USDC, available: USDC })
+    expect(await ana.view()).toMatchObject({ balance: 0n, available: 0n })
   })
 })
 
@@ -196,8 +220,21 @@ describe('an endpoint that is behind', () => {
 })
 
 describe('sending', () => {
-  async function ready(send: (real: () => Promise<string>) => Promise<string>) {
+  /** A node that says that the transaction `tx` failed. */
+  const failed =
+    (tx: string) =>
+    (real: Transport): Transport =>
+    async (method, params) =>
+      method === 'eth_getTransactionReceipt' && params[0] === '0x' + tx
+        ? { status: '0x0', blockNumber: '0x1' }
+        : real(method, params)
+
+  async function ready(
+    send: (real: () => Promise<string>) => Promise<string>,
+    through: (real: Transport) => Transport = (real) => real
+  ) {
     const world = await network()
+    const rpc = new Rpc(through(world.chain.transport), 100)
     const sender = {
       send: (call: Parameters<typeof world.chain.send>[0]) => {
         const real = () => world.chain.send(call)
@@ -205,7 +242,7 @@ describe('sending', () => {
       },
     }
     let started = false
-    const ana = await world.wallet(world.chain.connect({ sender }))
+    const ana = await world.wallet(world.chain.connect({ sender, rpc }))
     await world.pay(ana.owner, 75n * USDC)
     const run = await withdrawAll(ana)
     started = true
@@ -234,6 +271,35 @@ describe('sending', () => {
     expect(vault.paidTo(SHOP)).toBe(0n)
     const liar = { send: async () => (await vault.history()).log[0].tx }
     expect(await fails(wallet(chain.connect({ sender: liar })))).toEqual({ unanswered: true })
+  })
+
+  it('takes no refusal for final once the call has left', async () => {
+    // The sender names a transaction that failed. The person's own is still on its way.
+    let held: (() => Promise<string>) | undefined
+    const { vault, run } = await ready(
+      async (real) => {
+        held ??= real
+        return 'ef'.repeat(32)
+      },
+      failed('ef'.repeat(32))
+    )
+    expect(await fails(run())).toEqual({ unanswered: true })
+    await held?.()
+    await run()
+    expect(vault.paidTo(SHOP)).toBe(75n * USDC)
+  })
+
+  it('believes only a sender who says that nothing was sent', async () => {
+    const { vault, run } = await ready(async (real) => {
+      await real()
+      throw new ConnectionError() // the sender lost its own connection, after sending
+    })
+    await run()
+    expect(vault.paidTo(SHOP)).toBe(75n * USDC)
+    const lost = await ready(async () => {
+      throw new ConnectionError()
+    })
+    expect(await fails(lost.run())).toEqual({ unanswered: true })
   })
 
   it('knows that nothing was sent when the sender says so', async () => {

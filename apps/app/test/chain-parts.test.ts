@@ -209,6 +209,14 @@ describe('events', () => {
       [
         [
           ['a', note],
+          ['a', { kind: 'exit', nullifier: 1n }],
+          ['a', deposit],
+        ],
+        'output count',
+      ],
+      [
+        [
+          ['a', note],
           ['a', spend([1n, 2n])],
         ],
         'shape',
@@ -221,5 +229,7 @@ describe('events', () => {
     const two = [note, spend([1n]), { ...note, leaf: 1 }, spend([2n])]
     const placed = two.map((log, i) => ({ raw: raw('a', i), log }))
     expect(walletEvents(VAULT, placed)).toHaveLength(2)
+    const exit = [{ raw: raw('b', 9), log: { kind: 'exit', nullifier: 7n } as const }]
+    expect(walletEvents(VAULT, exit)).toMatchObject([{ kind: 'exit', nullifier: 7n, tx: 'b' }])
   })
 })
