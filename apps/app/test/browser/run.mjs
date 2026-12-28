@@ -107,15 +107,15 @@ async function open(prepare = async () => {}, address = base, options = {}) {
       return Math.abs(new DOMMatrix(transform).m42 + goal * innerHeight) < 1
     }, screens)
   const tap = (name) => page.getByRole('button', { name, exact: true }).click()
-  /** A message counts only if the whole of it can be seen. */
-  const seen = (text) =>
-    page
-      .locator('.problem', { hasText: text })
-      .evaluate((e) => {
-        const look = (done) => new globalThis.IntersectionObserver(([x]) => done(x)).observe(e)
-        return new Promise(look).then((x) => x.intersectionRatio)
-      })
-      .then((share) => assert.ok(share > 0.99, `${text} is hidden: ${share}`))
+  /** Something counts only if the whole of it can be seen. */
+  const inView = async (element, name) => {
+    const share = await element.evaluate((e) => {
+      const look = (done) => new globalThis.IntersectionObserver(([x]) => done(x)).observe(e)
+      return new Promise(look).then((x) => x.intersectionRatio)
+    })
+    assert.ok(share > 0.99, `${name} is hidden: ${share}`)
+  }
+  const seen = (text) => inView(page.locator('.problem', { hasText: text }), text)
   const alert = async (text) => {
     await page.getByRole('alert').getByText(text).waitFor()
     await seen(text)
@@ -140,7 +140,21 @@ async function open(prepare = async () => {}, address = base, options = {}) {
     await review(amount)
     await tap(t.withdraw.submit(amount))
   }
-  return { context, page, messages, screen, tap, alert, balance, seen, sky, review, withdrawAll, t }
+  return {
+    context,
+    page,
+    messages,
+    screen,
+    tap,
+    alert,
+    balance,
+    seen,
+    inView,
+    sky,
+    review,
+    withdrawAll,
+    t,
+  }
 }
 
 /** From the first screen to an approved payment. */
@@ -177,8 +191,10 @@ async function withdrawPart(app) {
   const { width, height } = page.viewportSize()
   await page.setViewportSize({ width, height: 341 })
   const button = page.getByRole('button', { name: texts.withdraw.nextWith('30,50') })
+  await page.waitForTimeout(100)
   const { y, height: tall } = await button.boundingBox()
   assert.ok(y + tall <= 341, 'the button is behind the keyboard')
+  await app.inView(page.getByLabel(texts.withdraw.amount), 'the field above the keyboard')
   await page.getByLabel(texts.withdraw.amount).press('Enter')
   await page.setViewportSize({ width, height })
   await screen(texts.withdraw.destination('30,50'))
@@ -393,6 +409,11 @@ async function smallPayments() {
   await refused()
   await page.getByLabel(texts.withdraw.part).check()
   await page.getByLabel(texts.withdraw.amount).fill('30')
+  // The keyboard leaves almost nothing of a phone on its side.
+  await page.setViewportSize({ width: 568, height: 110 })
+  await page.waitForTimeout(100)
+  await app.inView(page.getByLabel(texts.withdraw.amount), 'the field on a phone on its side')
+  await page.setViewportSize({ width: 568, height: 320 })
   await tap(texts.withdraw.nextWith('30'))
   await refused()
   await page.getByLabel(texts.withdraw.small('75', '100')).check()

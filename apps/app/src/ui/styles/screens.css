@@ -254,12 +254,28 @@ main > div:not([class]) {
 }
 
 /* The keyboard is open: no phone is this short otherwise. The button stays above the keys. */
-@media (max-height: 460px) and (max-width: 480px) {
+@media (max-height: 460px) and (max-width: 480px), (max-height: 220px) {
   .dock {
     display: none;
   }
   main {
     min-height: 0;
+  }
+}
+/* On its side there is no room for two areas, so everything scrolls together. */
+@media (max-height: 220px) {
+  main {
+    flex: none;
+    overflow: visible;
+  }
+}
+/* With large text, the words of home need the room of the engraving. */
+@media (max-height: 560px) and (max-width: 859px) {
+  .home .engraving {
+    display: none;
+  }
+  .home main {
+    justify-content: safe center;
   }
 }
 @media (max-height: 660px) {
