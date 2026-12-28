@@ -3,7 +3,8 @@
 import type { Hex } from 'viem'
 import type { AllowedCall } from './calls'
 import { RelayError } from './errors'
-import type { Hold, Limits } from './limits'
+import type { Limits } from './limits'
+import type { Attempt, CallRecord, Ended, Revert, SpendRecord } from './records'
 import { type Outcome, Rejected, type Sender, type Signed } from './sender'
 import type { Store } from './store'
 
@@ -28,44 +29,13 @@ export interface RelayOptions {
   readonly now?: () => number
 }
 
-/** A call that reached a block and had no effect. */
-interface Revert {
-  readonly id: Hex
-  readonly channel: Hex
-}
-
-/** What was last sent for one spendable thing. */
-interface SpendRecord {
-  readonly id: Hex
-  readonly digest: Hex
-  readonly reverted: readonly Revert[]
-}
-
-/** What is needed to follow one call, whichever instance sent it. */
-interface CallRecord {
-  readonly at: number
-  readonly since: number
-  readonly hold: Hold
-  /** Its place in the chain's count. */
-  readonly channel: Hex
-  readonly sequence: string
-  /** The bundler refused it, so it was never sent. */
-  readonly refused?: boolean
-  readonly outcome?: { success: boolean; transaction: Hex }
-}
-
-interface Attempt {
-  /** For each thing that the call spends. */
-  readonly reverted: readonly (readonly Revert[])[]
-  readonly sequence: bigint
-}
-
 const RECORD_TTL = 365 * 86_400
 /** Longer than a request may take, so a lock doesn't end under a call that is still working. */
 const LOCK_TTL = 180
 const SEND_WITHIN_MS = 90_000
 /** Pimlico's sponsorship lasts 10 minutes, so an operation can't land after this. */
 export const EXPIRES_MS = 15 * 60_000
+const SETTLED_MS = 86_400_000
 /** A call can revert after a good simulation, so the next one for the same thing gets a chance. */
 export const MAX_REVERTS = 3
 
@@ -143,7 +113,7 @@ export class Relay {
     const saved = await store.get(`id:${id}`)
     if (saved === null) return undefined
     const record = JSON.parse(saved) as CallRecord
-    if (record.outcome) return this.#result(id, record.outcome)
+    if (record.outcome && record.final) return this.#result(id, record.outcome)
     if (record.refused) return { status: 'expired', id }
     const late = this.#now() - record.at > EXPIRES_MS
     const outcome =
@@ -153,26 +123,50 @@ export class Relay {
       await limits.settle(id, record.hold, 0n)
       return { status: 'expired', id }
     }
-    const { success, transaction } = outcome
     // The call is in a block, so a store that fails here must not hide it. The next lookup tries again.
     try {
       await limits.settle(id, record.hold, outcome.cost)
-      // Not saved while it is recent, because the chain can still replace the last blocks.
-      const ended: CallRecord = { ...record, outcome: { success, transaction } }
-      if (late) await store.set(`id:${id}`, JSON.stringify(ended), RECORD_TTL)
+      await this.#saveOutcome(id, record, outcome, late)
     } catch {
       // Nothing to add: the answer below is right either way.
     }
     return this.#result(id, outcome)
   }
 
-  /** Bundlers forget receipts, and the chain doesn't. */
-  async #recover(id: Hex, { channel, sequence, since }: CallRecord): Promise<Outcome | undefined> {
+  /** Bundlers and nodes forget old calls, so what they showed is kept, with the proof of a revert. */
+  async #saveOutcome(id: Hex, record: CallRecord, outcome: Outcome, late: boolean): Promise<void> {
+    const { store, sender } = this.options
+    const { success, transaction, cost } = outcome
+    const known = record.outcome?.transaction === transaction ? record.outcome : undefined
+    const shown = success
+      ? undefined
+      : await sender.recover(id, record.since).catch(() => undefined)
+    const proven = !success && (shown ? !shown.success : Boolean(known?.proven))
+    const final = late && (success || shown?.success === false || (proven && this.#old(record)))
+    if (known && !final && known.success === success && Boolean(known.proven) === proven) return
+    const ended: Ended = { success, transaction, cost: String(cost), proven }
+    await store.set(`id:${id}`, JSON.stringify({ ...record, outcome: ended, final }), RECORD_TTL)
+  }
+
+  /** Old enough that no reorg can change it, so a saved outcome stands on its own. */
+  #old(record: CallRecord): boolean {
+    return this.#now() - record.at > SETTLED_MS
+  }
+
+  /** How a call ended, when the bundler no longer knows it. */
+  async #recover(id: Hex, record: CallRecord): Promise<Outcome | undefined> {
     const { sender } = this.options
-    const count = await sender.sequence(channel)
+    const count = await sender.sequence(record.channel)
+    if (count === undefined) return sender.recover(id, record.since)
     // Its number is still free, so it never landed and there is nothing to search for.
-    if (count !== undefined && count <= BigInt(sequence)) return undefined
-    return sender.recover(id, since)
+    if (count <= BigInt(record.sequence)) return undefined
+    // The chain goes first. A saved outcome only fills in for logs that the node has dropped.
+    const kept = this.#old(record) ? record.outcome : undefined
+    const found = await sender.recover(id, record.since).catch((error: unknown) => {
+      if (!kept) throw error
+      return undefined
+    })
+    return found ?? (kept && { ...kept, cost: BigInt(kept.cost) })
   }
 
   #result(id: Hex, { success, transaction }: Pick<Outcome, 'success' | 'transaction'>): Result {
@@ -217,7 +211,9 @@ export class Relay {
     const { store, sender } = this.options
     const saved = await store.get(`id:${id}`)
     if (saved === null) throw new RelayError('already_sent')
-    const { since, channel } = JSON.parse(saved) as CallRecord
+    const record = JSON.parse(saved) as CallRecord
+    const { since, channel, outcome: ended } = record
+    if (ended?.proven && (record.final || this.#old(record))) return { id, channel }
     const outcome = await sender.recover(id, since)
     if (!outcome) throw new RelayError('in_progress')
     if (outcome.success) throw new RelayError('already_sent')

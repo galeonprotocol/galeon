@@ -10,8 +10,6 @@ import { Relay } from './relay'
 import { createSponsoredSender } from './sponsored-sender'
 import { MemoryStore, RedisStore, type Store } from './store'
 
-const RESTART_MS = 5_000
-
 function createFilter(config: Config) {
   try {
     return createCallFilter(config.vault, config.abi, config.functions, config.maxDataBytes)
@@ -36,7 +34,11 @@ function withPrefix(store: Store, prefix: string): Store {
 }
 
 /** Throws a `ConfigError` for a bad setting. The network is first used by a request. */
-export function createRelayHandler(config: Config, log?: (line: string) => void): Handler {
+export function createRelayHandler(
+  config: Config,
+  log?: (line: string) => void,
+  restartMs = 5_000
+): Handler {
   const { vault, maxGas, privateKey } = config
   const filter = createFilter(config)
   const client = connect(config.chain, config.rpcUrl)
@@ -71,7 +73,7 @@ export function createRelayHandler(config: Config, log?: (line: string) => void)
     relay: () => {
       started ??= start().catch((error: unknown) => {
         // Tried again after a pause, because requests aren't counted until the relay has started.
-        setTimeout(() => (started = undefined), RESTART_MS).unref()
+        setTimeout(() => (started = undefined), restartMs).unref()
         throw error
       })
       return started

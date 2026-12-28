@@ -276,6 +276,30 @@ describe('two functions that spend the same ticket', () => {
 })
 
 describe('after the chain replaces its last blocks', () => {
+  it.each([true, false])(
+    'believes the chain over the outcome it saw first (success: %s)',
+    async (success) => {
+      const { relay, sender, clock } = setup()
+      sender.success = success
+      const first = await relay.send(ticket(1n))
+      expect(first.status).toBe(success ? 'done' : 'reverted')
+      // The same transaction lands in another block with the other result, and the bundler forgets.
+      const landed = (await sender.recover(first.id))!
+      sender.recover = async () => ({ ...landed, success: !success })
+      sender.remembers = false
+      clock.now += EXPIRES_MS + 1
+      const now = { ...first, status: success ? 'reverted' : 'done' }
+      expect(await relay.status(first.id)).toEqual(now)
+
+      sender.remembers = sender.success = true
+      const next = relay.send(ticket(1n, 2n))
+      if (success) expect(await next).toMatchObject({ status: 'done' })
+      else await expect(next).rejects.toMatchObject({ code: 'already_sent' })
+      expect(sender.broadcasts).toHaveLength(success ? 2 : 1)
+      expect(await relay.status(first.id)).toEqual(now)
+    }
+  )
+
   it('does not keep saying that a recent call is done', async () => {
     const { relay, sender, clock } = setup()
     const first = await relay.send(ticket(1n))
@@ -315,9 +339,9 @@ describe('after a call reverts in its block', () => {
   it('does not pay again on the word of the bundler alone', async () => {
     const { relay, sender } = setup()
     sender.success = false
-    await relay.send(ticket(1n))
     const recover = sender.recover.bind(sender)
     sender.recover = async () => undefined
+    expect(await relay.send(ticket(1n))).toMatchObject({ status: 'reverted' })
     for (const data of [ticket(1n), ticket(1n, 2n), returnTicket(1n)])
       await expect(relay.send(data)).rejects.toMatchObject({ code: 'in_progress' })
     sender.recover = async (id) => ({ ...(await recover(id))!, success: true })
@@ -326,6 +350,34 @@ describe('after a call reverts in its block', () => {
     sender.recover = recover
     sender.success = true
     expect(await relay.send(ticket(1n))).toMatchObject({ status: 'done' })
+  })
+
+  it('keeps the proof for when the bundler and the node have forgotten the call', async () => {
+    const { relay, sender, clock } = setup()
+    sender.success = false
+    const failed = await relay.send(ticket(1n))
+    clock.now += 30 * 86_400_000
+    sender.remembers = false
+    for (const forgotten of [
+      async () => undefined,
+      async () => Promise.reject(new RelayError('unavailable', 'chain')),
+    ]) {
+      sender.recover = forgotten
+      expect(await relay.status(failed.id)).toEqual(failed)
+    }
+    sender.remembers = sender.success = true
+    expect(await relay.send(ticket(1n))).toMatchObject({ status: 'done' })
+  })
+
+  it('still knows a call that worked when everyone else has forgotten it', async () => {
+    const { relay, sender, clock } = setup()
+    const done = await relay.send(ticket(1n))
+    clock.now += 30 * 86_400_000
+    sender.remembers = false
+    sender.recover = async () => undefined
+    expect(await relay.status(done.id)).toEqual(done)
+    expect(await relay.send(ticket(1n))).toEqual(done)
+    expect(sender.broadcasts).toHaveLength(1)
   })
 
   it('counts the reverts of each ticket on its own', async () => {

@@ -238,11 +238,15 @@ describe('with a paymaster', () => {
 
     // The bundle waits for its block while the balance goes away.
     await rpc('evm_setIntervalMining', 0)
-    const sending = post(handler, transfer(100n))
-    const pool = async () => ((await rpc('txpool_status')) as { pending: Hex }).pending
-    await expect.poll(pool, { timeout: 15_000 }).not.toBe('0x0')
-    await setBalance(0n)
-    await rpc('evm_setIntervalMining', 1)
+    let sending: ReturnType<typeof post>
+    try {
+      sending = post(handler, transfer(100n))
+      const pool = async () => ((await rpc('txpool_status')) as { pending: Hex }).pending
+      await expect.poll(pool, { timeout: 15_000 }).not.toBe('0x0')
+      await setBalance(0n)
+    } finally {
+      await rpc('evm_setIntervalMining', 1)
+    }
     const failed = await sending
     expect(failed).toMatchObject({ http: 200, status: 'reverted' })
     expect(await post(handler, transfer(100n))).toMatchObject({ error: 'would_revert' })

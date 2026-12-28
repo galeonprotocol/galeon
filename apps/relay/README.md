@@ -31,17 +31,17 @@ there once the call is in a block. The hash goes in the body because hosts keep 
 
 Anything else is `{ "error": "<code>" }`:
 
-| Code                                                          | HTTP               | What the app can do                                                                                                                                      |
-| ------------------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bad_request`, `not_found`, `method_not_allowed`, `too_large` | 400, 404, 405, 413 | Fix the request. For `/status`, the relay doesn't know the hash.                                                                                         |
-| `origin_not_allowed`, `call_not_allowed`                      | 403                | Check the configuration: origin, vault and function.                                                                                                     |
-| `would_revert`                                                | 422                | Read the vault. If the note is unspent, make a new proof for the same note.                                                                              |
-| `too_much_gas`                                                | 422                | Nothing. The limit is too low for this call.                                                                                                             |
-| `already_sent`                                                | 409                | Read the vault. This was paid for with another call, or the relay lost its record of one. If the note is still unspent, send the withdrawal another way. |
-| `in_progress`                                                 | 409                | Wait. Another call for the same thing is on its way.                                                                                                     |
-| `too_many_reverts`                                            | 409                | Stop. Three calls for the same thing reverted, so the relay won't pay for another.                                                                       |
-| `busy`, `daily_limit`                                         | 429                | Try again in a minute, or the next day (UTC).                                                                                                            |
-| `sponsor_refused`, `unavailable`, `internal`                  | 502, 503, 500      | Try again. It is safe to repeat the same call.                                                                                                           |
+| Code                                                          | HTTP               | What the app can do                                                                                                                                                          |
+| ------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bad_request`, `not_found`, `method_not_allowed`, `too_large` | 400, 404, 405, 413 | Fix the request. For `/status`, the relay doesn't know the hash.                                                                                                             |
+| `origin_not_allowed`, `call_not_allowed`                      | 403                | Check the configuration: origin, vault and function.                                                                                                                         |
+| `would_revert`                                                | 422                | Read the vault. If the note is unspent, make a new proof for the same note. If the registration isn't there, make a new one.                                                 |
+| `too_much_gas`                                                | 422                | Nothing here, because the limit is too low. The call can still go to the vault another way.                                                                                  |
+| `already_sent`                                                | 409                | Read the vault. This was paid for with another call, or the relay lost its record of one. If the note is still unspent or the registration isn't there, send it another way. |
+| `in_progress`                                                 | 409                | Wait. Another call for the same thing is on its way.                                                                                                                         |
+| `too_many_reverts`                                            | 409                | Read the vault. Three calls for the same thing reverted, so the relay won't pay for another. If it is still needed, send it another way.                                     |
+| `busy`, `daily_limit`                                         | 429                | Try again in a minute, or the next day (UTC).                                                                                                                                |
+| `sponsor_refused`, `unavailable`, `internal`                  | 502, 503, 500      | Try again. It is safe to repeat the same call.                                                                                                                               |
 
 ### Codes that mean nothing was sent
 
@@ -79,10 +79,13 @@ its first transaction.
 A call can pass the simulation and still revert, when the chain changes in between. That gas is spent. The
 relay pays for another one, the same or new, only once the EntryPoint's own event shows that the first
 failed, because a call that reverts undoes everything it did. The bundler's word isn't enough: until the
-chain confirms it, the answer is `in_progress`. After three reverts it stops.
+chain confirms it, the answer is `in_progress`. After three reverts it stops. Anyone can send a call that
+reverted again, because it is public, so a stranger can use up those attempts. The call can still go to the
+vault another way.
 
 When choosing the arguments:
 
+- There are two kinds, `nullifier` and `key`.
 - Use the same kind in every function that spends the same thing, such as `nullifier` in all that spend a
   note, and give those functions the same list where you can.
 - Use another kind for anything a person can choose, such as a registration key. Otherwise someone could
@@ -151,7 +154,7 @@ A maintainer creates these. [.env.example](.env.example) lists every variable.
 5. **Hosting.** Either one Node process with `RELAY_STORE=memory`, or a serverless function with
    `RELAY_STORE=redis` and an [Upstash](https://upstash.com/docs/redis/features/restapi) database. In
    memory a restart resets the day's total, so keep one process, or use Redis there too. The database must
-   not evict keys. A note whose record is lost after a revert can't be sent through the relay again.
+   not evict keys. A note whose record is lost after it was sent can stay blocked at the relay.
 6. **RPC URL** for Base Sepolia, from a node that searches events over 100 blocks. The relay checks that when
    it starts. Also the app's exact origins.
 

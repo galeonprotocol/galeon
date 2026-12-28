@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { parseEther } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Environment, readConfig } from '../src/config'
 import { createRelayHandler } from '../src/create'
-import { EXAMPLE_ABI, TARGET } from './helpers'
+import { EXAMPLE_ABI, TARGET, join } from './helpers'
 
 const KEY = `0x${'12'.repeat(32)}`
-const FUNCTIONS = [{ name: 'join', once: { name: ['name'] }, callsPerMinute: 5, ethPerDay: '0.01' }]
+const FUNCTIONS = [{ name: 'join', once: { key: ['name'] }, callsPerMinute: 5, ethPerDay: '0.01' }]
 
 const good: Environment = {
   RELAY_CHAIN_ID: '84532',
@@ -35,7 +37,7 @@ describe('the configuration', () => {
       chain: { id: 84532 },
       origins: ['https://app.example', 'http://localhost:5173'],
       functions: [
-        { name: 'join', once: { name: ['name'] }, callsPerMinute: 5, dayWei: parseEther('0.01') },
+        { name: 'join', once: { key: ['name'] }, callsPerMinute: 5, dayWei: parseEther('0.01') },
       ],
       sender: {
         kind: 'pimlico',
@@ -69,9 +71,9 @@ describe('the configuration', () => {
     ['RELAY_FUNCTIONS', rule({ once: 'name' })],
     ['RELAY_FUNCTIONS', rule({ once: ['name'] })],
     ['RELAY_FUNCTIONS', rule({ once: {} })],
-    ['RELAY_FUNCTIONS', rule({ once: { name: [] } })],
-    ['RELAY_FUNCTIONS', rule({ once: { name: 'name' } })],
-    ['RELAY_FUNCTIONS', rule({ once: { Name: ['name'] } })],
+    ['RELAY_FUNCTIONS', rule({ once: { key: [] } })],
+    ['RELAY_FUNCTIONS', rule({ once: { key: 'name' } })],
+    ['RELAY_FUNCTIONS', rule({ once: { nullifer: ['name'] } })],
     ['RELAY_FUNCTIONS', rule({ extra: 1 })],
     ['RELAY_FUNCTIONS', rule({ callsPerMinute: 0 })],
     ['RELAY_FUNCTIONS', rule({ callsPerMinute: 1.5 })],
@@ -108,8 +110,46 @@ describe('the configuration', () => {
   })
 
   it('must name functions and arguments of the ABI', () => {
-    const wrong = readConfig({ ...good, RELAY_FUNCTIONS: rule({ once: { name: ['nope'] } }) })
+    const wrong = readConfig({ ...good, RELAY_FUNCTIONS: rule({ once: { key: ['nope'] } }) })
     expect(() => createRelayHandler(wrong)).toThrow('RELAY_FUNCTIONS')
+  })
+})
+
+describe('starting', () => {
+  it('pauses after a failed start and then tries again', async () => {
+    let requests = 0
+    const node = createServer((request, response) => {
+      requests += 1
+      request.resume()
+      response.end(JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32000, message: '' } }))
+    })
+    await new Promise<void>((resolve) => node.listen(0, '127.0.0.1', resolve))
+    const rpcUrl = `http://127.0.0.1:${(node.address() as AddressInfo).port}`
+    const config = { ...readConfig({ ...good, RELAY_SENDER: 'funded' }), rpcUrl }
+    const handler = createRelayHandler(config, () => {}, 300)
+    const send = async () => {
+      const response = await handler(
+        new Request('https://relay.example/', {
+          method: 'POST',
+          headers: { origin: 'https://app.example', 'content-type': 'application/json' },
+          body: JSON.stringify({ to: TARGET, data: join(1) }),
+        })
+      )
+      return (await response.json()).error
+    }
+    try {
+      expect(await send()).toBe('unavailable')
+      const first = requests
+      expect(first).toBeGreaterThan(0)
+      for (let i = 0; i < 20; i++) expect(await send()).toBe('unavailable')
+      expect(requests).toBe(first)
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      expect(await send()).toBe('unavailable')
+      expect(requests).toBeGreaterThan(first)
+    } finally {
+      node.closeAllConnections()
+      node.close()
+    }
   })
 })
 

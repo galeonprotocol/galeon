@@ -101,12 +101,14 @@ function ether(value: unknown): bigint {
   return wei
 }
 
-/** Kinds are lower case, so two spellings of one can't pass for two. */
+/** What a call can spend. A fixed list, because a misspelt kind would stop functions from sharing. */
+const KINDS = ['nullifier', 'key']
+
 function spentArguments(value: unknown): Record<string, string[]> {
   if (typeof value !== 'object' || value === null) throw new Error('not kinds')
   const kinds = Object.entries(value)
   const valid = ([kind, paths]: [string, unknown]) =>
-    /^[a-z]+$/.test(kind) &&
+    KINDS.includes(kind) &&
     Array.isArray(paths) &&
     paths.length > 0 &&
     paths.every((path) => typeof path === 'string')
@@ -177,7 +179,7 @@ export function readConfig(env: Environment): Config {
     }),
     functions: read.check(
       'RELAY_FUNCTIONS',
-      'must be a JSON list of { name, once, callsPerMinute, ethPerDay }, with ethPerDay adding up to RELAY_ETH_PER_DAY at most',
+      'must be a JSON list of { name, once, callsPerMinute, ethPerDay }, with once such as { "nullifier": ["path"] } or { "key": ["path"] }, and ethPerDay adding up to RELAY_ETH_PER_DAY at most',
       (v) => functionRules(v, dayWei)
     ),
     origins: read.check('RELAY_ORIGINS', 'must be origins separated by commas', (v) =>
