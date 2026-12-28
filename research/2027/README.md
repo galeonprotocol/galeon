@@ -40,6 +40,7 @@ npm run gas
 ```
 
 - **`build.mjs`** compiles the circuits with BLS12-381 hash constants and creates the keys. It took about six and a half minutes on an M4 Max and needs about 650 MB of disk.
+- **`build.mjs deposit transact_1x1`** makes only those circuits, with Groth16 keys. The app and its CI job use it. It took under five minutes on the same computer.
 - **`prove.mjs`** makes six proofs per circuit and proof system, verifies them, and checks that altered signals and proofs are rejected. Set `RAPIDSNARK` to the path of a [rapidsnark](https://github.com/iden3/rapidsnark) 0.1.0 prover to time native proving too.
 - **`gas.mjs`** runs the verifiers that snarkjs generates on a local Anvil chain.
 - **`exit.mjs`** is a JavaScript model of the exit without proofs: who gets paid, what is refused, and what happens when a forged note exists.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Compiles the Privacy Pools v2 circuits for BLS12-381 and makes throwaway keys.
+//   node build.mjs                         every circuit, with Groth16 and PLONK keys
+//   node build.mjs deposit transact_1x1    only these, with Groth16 keys
 import { randomBytes } from 'node:crypto'
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { download, here, noteShapes, noteTag, once, run, sha256, shapes, work } from './common.mjs'
@@ -18,6 +20,11 @@ const expected = {
   ragequit: '33a612b1bdd0af8079fce2adf753304eeace509d5c1604c66edea7b80de6cb72',
 }
 const snark = here + 'node_modules/.bin/snarkjs'
+const all = [...shapes, ...noteShapes]
+const only = process.argv.slice(2)
+const unknown = only.filter((shape) => !all.includes(shape))
+if (unknown.length) throw new Error('no circuit called ' + unknown.join(', '))
+const wanted = only.length ? only : all
 const step = (text) => console.log('>', text)
 const quiet = (file, args) => run(file, args, { stdio: ['ignore', 'pipe', 'inherit'] })
 
@@ -72,7 +79,7 @@ function keys(shape) {
   const file = (name) => `${base}.${name}.zkey`
   quiet(snark, ['groth16', 'setup', base + '.r1cs', work + 'groth16.ptau', file('zero')])
   quiet(snark, ['zkey', 'contribute', file('zero'), file('groth16'), '--name=x', entropy])
-  const systems = shapes.includes(shape) ? ['groth16', 'plonk'] : ['groth16']
+  const systems = shapes.includes(shape) && !only.length ? ['groth16', 'plonk'] : ['groth16']
   if (systems.includes('plonk')) {
     quiet(snark, ['plonk', 'setup', base + '.r1cs', work + 'plonk.ptau', file('plonk')])
   }
@@ -87,15 +94,17 @@ if (version !== 'circom compiler 2.2.3') throw new Error('needs circom 2.2.3, fo
 mkdirSync(work, { recursive: true })
 step('circuit sources and BLS12-381 hash constants')
 sources()
-for (const shape of [...shapes, ...noteShapes]) {
+for (const shape of wanted) {
   step('compile ' + shape)
   compile(shape)
 }
 step('throwaway powers of tau for Groth16 (slow)')
 await once('groth16.ptau', localPowers)
-step("Midnight's public setup for PLONK")
-await once('plonk.ptau', convert)
-for (const shape of [...shapes, ...noteShapes]) {
+if (!only.length) {
+  step("Midnight's public setup for PLONK")
+  await once('plonk.ptau', convert)
+}
+for (const shape of wanted) {
   step('keys for ' + shape)
   keys(shape)
 }

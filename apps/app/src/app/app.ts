@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What the recipient app does, without any screen. Screens draw `state` and call these methods,
+// so they can be replaced without touching this file.
+import type { Prover } from '@galeon/wallet-core'
+import type { Demo } from '../demo/demo.js'
+import { WalletSession, type WalletView, newPhrase } from '../wallet/wallet-session.js'
+import { type Progress, Withdrawal } from '../wallet/withdrawal.js'
+import { parseAddress, parseAmount } from './format.js'
+import { type Problem, problemOf } from './problem.js'
+
+export type Screen =
+  | { readonly name: 'start'; readonly problem?: Problem }
+  /** With a `problem`, the balance couldn't be read again and may be old. */
+  | { readonly name: 'home'; readonly problem?: Problem }
+  | { readonly name: 'withdraw'; readonly problem?: Problem }
+  | { readonly name: 'wait'; readonly task: 'create' | Progress }
+  /** The withdrawal stopped. `sent` of `amount` went out before that. */
+  | {
+      readonly name: 'stopped'
+      readonly problem: Problem
+      readonly sent: bigint
+      readonly amount: bigint
+    }
+  | { readonly name: 'done'; readonly amount: bigint; readonly destination: bigint }
+
+export interface AppState {
+  readonly screen: Screen
+  readonly wallet: WalletView
+  /** A test payment was asked for and isn't approved yet. */
+  readonly paying: boolean
+  /** Why the last test payment couldn't be followed to the end. */
+  readonly paymentProblem?: Problem
+}
+
+export interface WithdrawForm {
+  readonly amount: 'all' | string
+  readonly destination: string
+}
+
+/** What the app needs from the outside. The demo gives it a simulated vault and payer. */
+export interface Services extends Pick<Demo, 'vault' | 'pay'> {
+  readonly prover: Prover
+}
+
+export const TEST_PAYMENT = 75_000_000n
+const EMPTY: WalletView = { balance: 0n, available: 0n, payments: [] }
+
+export class App {
+  readonly #services: Services
+  readonly #changed: (state: AppState) => void
+  #state: AppState = { screen: { name: 'start' }, wallet: EMPTY, paying: false }
+  #session: WalletSession | undefined
+  #asked = 0
+  #shown = 0
+  #withdrawal: { readonly run: Withdrawal; readonly destination: bigint } | undefined
+
+  constructor(services: Services, changed: (state: AppState) => void) {
+    this.#services = services
+    this.#changed = changed
+  }
+
+  get state(): AppState {
+    return this.#state
+  }
+
+  /** True once there is something to lose by closing the page. */
+  get open(): boolean {
+    return this.#state.screen.name !== 'start'
+  }
+
+  /** Makes a wallet. Its phrase isn't kept, because this version can't restore one. */
+  async create(): Promise<void> {
+    if (this.#state.screen.name !== 'start') return
+    this.#show({ name: 'wait', task: 'create' })
+    try {
+      const { vault, prover } = this.#services
+      this.#session = await WalletSession.create(vault, prover, newPhrase())
+      this.#show({ name: 'home' })
+    } catch (err) {
+      this.#show({ name: 'start', problem: problemOf(err) })
+    }
+  }
+
+  /** Asks the simulated organisation for a payment and follows it until it is approved. */
+  async receive(): Promise<void> {
+    const session = this.#session
+    if (!session || this.#state.paying) return
+    this.#set({ paying: true, paymentProblem: undefined })
+    try {
+      const { approved } = await this.#services.pay(session.owner, TEST_PAYMENT)
+      await this.#refresh(session)
+      await approved
+      await this.#refresh(session)
+      this.#set({ paying: false })
+    } catch (err) {
+      this.#set({ paying: false, paymentProblem: problemOf(err) })
+    }
+  }
+
+  /** Goes home, except while something is running or an answer is missing. */
+  async home(): Promise<void> {
+    const { screen } = this.#state
+    if (!this.#session || screen.name === 'wait') return
+    if (screen.name === 'stopped' && screen.problem === 'unknown') return
+    this.#withdrawal = undefined
+    this.#set({ screen: { name: 'home' }, paymentProblem: undefined })
+    await this.#refresh(this.#session).catch((err: unknown) => {
+      if (this.#state.screen.name === 'home') {
+        this.#show({ name: 'home', problem: problemOf(err) })
+      }
+    })
+  }
+
+  openWithdraw(): void {
+    const { screen, wallet } = this.#state
+    if (screen.name !== 'home' || screen.problem || wallet.available === 0n) return
+    this.#show({ name: 'withdraw' })
+  }
+
+  async withdraw(form: WithdrawForm): Promise<void> {
+    const session = this.#session
+    if (!session || this.#state.screen.name !== 'withdraw') return
+    const amount = form.amount === 'all' ? 'all' : parseAmount(form.amount)
+    const destination = parseAddress(form.destination)
+    if (!amount) return this.#show({ name: 'withdraw', problem: 'amount' })
+    if (!destination) return this.#show({ name: 'withdraw', problem: 'address' })
+    this.#show({ name: 'wait', task: { step: 'prepare', part: 1, parts: 1 } })
+    try {
+      const run = await Withdrawal.plan(session, amount, destination)
+      this.#withdrawal = { run, destination }
+    } catch (err) {
+      return this.#show({ name: 'withdraw', problem: problemOf(err) })
+    }
+    await this.#run()
+  }
+
+  /** Carries on with a withdrawal that stopped, from where it was. */
+  async retry(): Promise<void> {
+    if (this.#state.screen.name === 'stopped') await this.#run()
+  }
+
+  async #run(): Promise<void> {
+    if (!this.#withdrawal || !this.#session) return
+    const { run, destination } = this.#withdrawal
+    const { amount } = run
+    try {
+      await run.run((task) => this.#show({ name: 'wait', task }))
+    } catch (err) {
+      return this.#show({ name: 'stopped', problem: problemOf(err), sent: run.sent, amount })
+    }
+    this.#withdrawal = undefined
+    this.#show({ name: 'done', amount, destination })
+    // The money is out. If this fails, going home reads the balance again.
+    await this.#refresh(this.#session).catch(() => {})
+  }
+
+  /** Two refreshes can overlap, so an older one never replaces what a newer one read. */
+  async #refresh(session: WalletSession): Promise<void> {
+    const turn = ++this.#asked
+    const wallet = await session.view()
+    if (turn < this.#shown) return
+    this.#shown = turn
+    this.#set({ wallet })
+  }
+
+  #show(screen: Screen): void {
+    this.#set({ screen })
+  }
+
+  #set(change: Partial<AppState>): void {
+    this.#state = { ...this.#state, ...change }
+    this.#changed(this.#state)
+  }
+}
