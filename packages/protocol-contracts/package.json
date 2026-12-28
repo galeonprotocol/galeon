@@ -3,5 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "license": "GPL-3.0-or-later",
-  "galeonCleanRoom": true
+  "galeonCleanRoom": true,
+  "scripts": {
+    "abi:export": "node scripts/export-abi.mjs && prettier --write abi/GaleonVault.json",
+    "abi:check": "node scripts/export-abi.mjs --check"
+  }
 }

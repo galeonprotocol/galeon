@@ -1,6 +1,61 @@
 # Protocol contracts
 
-Reserved for independent implementation. No compiler or framework has been selected.
+The first test vault, written independently. Test assets only. So far there is only the interface: no
+contract has any logic yet.
+
+| Path                      | What it is                                                                             |
+| ------------------------- | -------------------------------------------------------------------------------------- |
+| `src/IGaleonVault.sol`    | Every call, read, event and error of the vault                                         |
+| `abi/GaleonVault.json`    | The same as a JSON ABI, for the app and the relay. Generated, so never edit it by hand |
+| `abi/entries.txt`         | The reviewed list: one readable line per entry of the ABI. Edited by hand only         |
+| `test/VaultAbi.t.sol`     | Pins the hash of the compiler's ABI, and the bytes of a sample of each entry           |
+| `scripts/export-abi.mjs`  | Writes the JSON ABI, or checks it against the interface and the reviewed list          |
+| `scripts/abi-vectors.mjs` | Makes the hashes in the test with ethers, or checks them                               |
+
+It needs Foundry 1.11.0, which gets Solidity 0.8.39 by itself. From this folder:
+
+```sh
+forge test
+pnpm abi:export # after any change to the interface
+pnpm abi:check
+node scripts/abi-vectors.mjs --check ../../node_modules/.pnpm/ethers@6.13.5/node_modules/ethers
+```
+
+`forge test` and `abi:check` both fail if an entry is added or removed, or if a name, type, order,
+`indexed`, return type or mutability changes. The test only says that something changed. `abi:check`
+shows the line. A JSON ABI doesn't list the members of an enum, so `abi:check` can't see them. Only the
+test covers them: it pins the last member of each enum, which catches an added one, and its samples
+catch a change in their order.
+
+To change the ABI on purpose, edit the interface and `abi/entries.txt`, run `abi:export`, then run
+`abi-vectors.mjs` without `--check` and copy its hashes into the test. The app and the relay then need
+the new ABI.
+
+**CI runs none of these commands,** because it doesn't install Foundry yet, so a green pull request says
+nothing about them. Run them by hand before each commit and put the results in the pull request. The
+repository-wide `lint`, `typecheck` and `build` pass without Foundry, because this package has no script
+with those names.
+
+## Rules the ABI can't show
+
+- A fee above zero needs a recipient in every operation. Without one, the call reverts with
+  `WrongFeeRecipient`.
+- `viewingKey` may be at or above the field size `r`. It is raw bytes, is only stored and never goes
+  into Poseidon. Every other number sent to an operation must be below `r`.
+- The field size is checked first, for every number, also when nothing is approved. Any number at or
+  above `r` gets `NotBelowFieldSize`. An amount from 2^128 up to `r` gets `AmountTooLarge`.
+- Reads accept any number. For one that can't exist, they answer that it isn't spent, issued or known.
+- While nothing is approved, every approved root below `r` gets `NothingApproved`, before any other error
+  about that root. The app has to wait, because a new proof wouldn't help.
+- An approvals update has a root and a size that are both zero, which means nothing is approved, or both
+  above zero. If only one is zero, it reverts with `ApprovedRootSizeMismatch`, which is checked before
+  `TooManyApprovals`.
+- `RootPublished` is emitted for all three trees: state, keystore and approved. Its size is fixed, so
+  its cost doesn't grow with the number of users.
+- `KeysRegistered` has both `leafIndex` and `position`, which are equal in this vault. `position`
+  leaves room for key changes in a later vault.
+- A public return without a signature has no deadline. Only the owner can send it, with no fee. With a
+  signature, everything signed counts, the deadline too, whoever sends it.
 
 ## Start with an isolated checkout
 
