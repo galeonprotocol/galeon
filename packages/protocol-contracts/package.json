@@ -6,6 +6,8 @@
   "galeonCleanRoom": true,
   "scripts": {
     "abi:export": "node scripts/export-abi.mjs && prettier --write abi/GaleonVault.json",
-    "abi:check": "node scripts/export-abi.mjs --check"
+    "abi:check": "node scripts/export-abi.mjs --check",
+    "poseidon:generate": "node scripts/poseidon.mjs",
+    "poseidon:check": "node scripts/poseidon.mjs --check"
   }
 }

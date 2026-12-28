@@ -1,7 +1,7 @@
 # Protocol contracts
 
-The first test vault, written independently. Test assets only. So far there is only the interface: no
-contract has any logic yet.
+The first test vault, written independently. Test assets only. So far there are the interface and the
+generated hash contracts. No contract of the vault has any logic yet.
 
 | Path                      | What it is                                                                             |
 | ------------------------- | -------------------------------------------------------------------------------------- |
@@ -11,6 +11,8 @@ contract has any logic yet.
 | `test/VaultAbi.t.sol`     | Pins the hash of the compiler's ABI, and the bytes of a sample of each entry           |
 | `scripts/export-abi.mjs`  | Writes the JSON ABI, or checks it against the interface and the reviewed list          |
 | `scripts/abi-vectors.mjs` | Makes the hashes in the test with ethers, or checks them                               |
+| `generated/poseidon.json` | Creation code of the two hash contracts. Never edit it by hand                         |
+| `scripts/poseidon.mjs`    | Generates that file, or checks it. `scripts/poseidon-constants.json` has its constants |
 
 It needs Foundry 1.11.0, which gets Solidity 0.8.39 by itself. From this folder:
 
@@ -19,6 +21,7 @@ forge test
 pnpm abi:export # after any change to the interface
 pnpm abi:check
 node scripts/abi-vectors.mjs --check ../../node_modules/.pnpm/ethers@6.13.5/node_modules/ethers
+pnpm poseidon:check # downloads the pinned generator and compares the result
 ```
 
 `forge test` and `abi:check` both fail if an entry is added or removed, or if a name, type, order,
