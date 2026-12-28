@@ -64,7 +64,7 @@ with those names.
 
 ## Rules the ABI can't show
 
-- A fee above zero needs a recipient in every operation. Without one, the call reverts with
+- A fee above zero needs a recipient other than the vault in every operation, or the call reverts with
   `WrongFeeRecipient`.
 - `viewingKey` may be at or above the field size `r`. It is raw bytes, is only stored and never goes
   into Poseidon. Every other number sent to an operation must be below `r`.
@@ -87,6 +87,11 @@ with those names.
   such values itself. Any other code that calls the hashes must call `requireField` first.
 - A verifier answers false for a wrong proof, and uses all the gas it gets if a point isn't valid. Whoever
   sends a call should simulate it first.
+
+- Final answers come first: already spent, already used and already registered are checked before the
+  deadline and the roots.
+- Two errors aren't in the ABI of the app: `WrongSetting`, only when the vault is deployed, and
+  `ReentrantCall`, when a call comes from inside another operation.
 
 ## Start with an isolated checkout
 

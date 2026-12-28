@@ -20,8 +20,8 @@ pragma solidity 0.8.39;
 /// below `r` gets `NothingApproved`, before any other error about that root. The caller has to wait,
 /// because a new proof wouldn't help.
 ///
-/// Fees. In every operation, a fee above zero needs a recipient, or the call reverts with
-/// `WrongFeeRecipient`.
+/// Fees. In every operation, a fee above zero needs a recipient other than the vault, or the call
+/// reverts with `WrongFeeRecipient`.
 ///
 /// Proofs. `proof` is the Groth16 proof in 512 bytes: A (128), B (256), C (128). Each coordinate is 64
 /// bytes, big-endian, padded on the left. B is x.c0, x.c1, y.c0, y.c1, as in EIP-2537 and in the
@@ -376,7 +376,7 @@ interface IGaleonVault {
     /// @notice More than amountOut in a withdrawal, or not below the value in a public return.
     error FeeTooHigh(uint256 fee);
 
-    /// @notice Zero with a fee, in any operation, or set in a private payment.
+    /// @notice Zero or the vault with a fee, in any operation, or set in a private payment.
     error WrongFeeRecipient(address feeRecipient);
 
     /// @notice Zero or the vault when money leaves, or set in a private payment.
@@ -416,5 +416,7 @@ interface IGaleonVault {
     error TransferFailed();
 
     /// @notice A USDC balance didn't change by the exact amount.
+    /// @param expected The balance that the exact amount gives.
+    /// @param actual The balance after the transfer.
     error InexactTransfer(address account, uint256 expected, uint256 actual);
 }

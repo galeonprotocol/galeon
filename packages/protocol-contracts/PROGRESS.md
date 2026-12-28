@@ -12,14 +12,16 @@
 - The three verifiers, generated from the committed keys by a script that refuses any other result. They accept one real proof each and refuse it with any signal or point altered.
 - Proof contexts, running hashes and typed signatures. They match every value of the calls the app shares.
 - The vault with its fixed settings, all reads and `register`, with a test for each refusal.
+- Deposits and approvals. A deposit is tested up to the proof, and the transfers on their own.
 
 ## Not done
 
-- Deposits, approvals, withdrawals and public returns.
+- Withdrawals and public returns.
+- No accepted deposit is tested yet. It needs a real proof for the test address.
 - CI doesn't install Foundry, so the contract tests and the ABI checks run by hand.
 - No security review.
 
 ## Next
 
-- The other four operations, tested with real proofs.
+- The other two operations, tested with real proofs.
 - Foundry in CI, pinned by SHA-256, with the first contract that has logic.

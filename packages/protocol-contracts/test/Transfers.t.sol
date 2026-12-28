@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Provenance: P-026
+pragma solidity 0.8.39;
+
+import {GaleonVault} from "../src/GaleonVault.sol";
+import {IGaleonVault as V} from "../src/IGaleonVault.sol";
+import {TestUsdc} from "./TestUsdc.sol";
+import {VaultBase, VaultHarness} from "./VaultBase.sol";
+
+/// @notice The vault's own transfer code with a USDC that misbehaves in one way at a time.
+contract TransfersTest is VaultBase {
+    VaultHarness target;
+
+    function setUp() public override {
+        super.setUp();
+        target = newHarness();
+        usdc.mint(FUNDER, 1000);
+        usdc.mint(address(target), 1000);
+        vm.prank(FUNDER);
+        usdc.approve(address(target), type(uint256).max);
+    }
+
+    function balances(uint256 funder, uint256 held, uint256 destination) internal view {
+        eq(usdc.balanceOf(FUNDER), funder, "funder");
+        eq(usdc.balanceOf(address(target)), held, "vault");
+        eq(usdc.balanceOf(DESTINATION), destination, "destination");
+    }
+
+    function inexact(address account, uint256 expected, uint256 actual)
+        internal
+        pure
+        returns (bytes memory)
+    {
+        return abi.encodeWithSelector(V.InexactTransfer.selector, account, expected, actual);
+    }
+
+    function testExactTransfers() external {
+        target.pull(FUNDER, 100);
+        balances(900, 1100, 0);
+        target.pay(DESTINATION, 40);
+        balances(900, 1060, 40);
+        // Nothing to pay means no call to USDC.
+        usdc.setMode(TestUsdc.Mode.ReturnFalse, 0);
+        target.pay(DESTINATION, 0);
+        balances(900, 1060, 40);
+    }
+
+    function testRefusesAFalseAnswer() external {
+        for (uint256 i = 1; i < 3; i++) {
+            usdc.setMode(TestUsdc.Mode(i), 0); // with and without moving the money
+            expect(abi.encodeWithSelector(V.TransferFailed.selector));
+            target.pull(FUNDER, 100);
+            expect(abi.encodeWithSelector(V.TransferFailed.selector));
+            target.pay(DESTINATION, 100);
+        }
+        balances(1000, 1000, 0);
+    }
+
+    function testRefusesAnotherAmount() external {
+        usdc.setMode(TestUsdc.Mode.MoveLess, 0);
+        expect(inexact(FUNDER, 900, 901));
+        target.pull(FUNDER, 100);
+        expect(inexact(address(target), 900, 901));
+        target.pay(DESTINATION, 100);
+
+        usdc.setMode(TestUsdc.Mode.MoveMore, 0);
+        expect(inexact(FUNDER, 900, 899));
+        target.pull(FUNDER, 100);
+        expect(inexact(address(target), 900, 899));
+        target.pay(DESTINATION, 100);
+
+        // Only the receiving side is wrong.
+        usdc.setMode(TestUsdc.Mode.ArriveLess, 0);
+        expect(inexact(address(target), 1100, 1099));
+        target.pull(FUNDER, 100);
+        expect(inexact(DESTINATION, 100, 99));
+        target.pay(DESTINATION, 100);
+
+        usdc.setMode(TestUsdc.Mode.MoveNothing, 0);
+        expect(inexact(FUNDER, 900, 1000));
+        target.pull(FUNDER, 100);
+        expect(inexact(address(target), 900, 1000));
+        target.pay(DESTINATION, 100);
+        balances(1000, 1000, 0);
+    }
+
+    function testRefusalsOfUsdcItself() external {
+        expect(abi.encodeWithSignature("Error(string)", "allowance"));
+        target.pull(STRANGER, 1);
+        expect(abi.encodeWithSignature("Error(string)", "balance"));
+        target.pull(FUNDER, 1001);
+    }
+
+    /// @dev USDC calls the vault back during a transfer, once with each operation.
+    function testNoOperationRunsDuringATransfer() external {
+        V.DepositTerms memory deposit_;
+        bytes[] memory calls = new bytes[](3);
+        calls[0] = abi.encodeCall(target.register, (OWNER_A, 1, 1, bytes32(uint256(1)), 0, 1, ""));
+        calls[1] = abi.encodeCall(target.deposit, (deposit_, "", "", ""));
+        calls[2] = abi.encodeCall(target.publishApprovals, (11, 1));
+        usdc.setMode(TestUsdc.Mode.CallBack, 0);
+        for (uint256 i; i < calls.length; i++) {
+            usdc.setCall(address(target), calls[i]);
+            for (uint256 way; way < 2; way++) {
+                if (way == 0) target.pull(FUNDER, 10);
+                else target.pay(DESTINATION, 10);
+                require(!usdc.callSucceeded(), "ran");
+                require(bytes4(usdc.callAnswer()) == GaleonVault.ReentrantCall.selector, "error");
+            }
+        }
+    }
+}

@@ -23,6 +23,26 @@ contract VaultHarness is GaleonVault {
         data.size = size;
     }
 
+    function setDepositCount(uint256 count) external {
+        depositCount = count;
+    }
+
+    function setTotalOwed(uint256 amount) external {
+        totalOwed = amount;
+    }
+
+    function setIssued(uint256 commitment) external {
+        commitments[commitment] = Issued(true, false, 0);
+    }
+
+    function pull(address from, uint256 amount) external nonReentrant {
+        _pull(from, amount);
+    }
+
+    function pay(address to, uint256 amount) external nonReentrant {
+        _pay(to, amount);
+    }
+
     /// @dev Calls the vault from inside an operation.
     function callInside(bytes calldata data) external nonReentrant returns (bytes memory answer) {
         (, answer) = address(this).call(data);
@@ -123,6 +143,12 @@ abstract contract VaultBase is TreeBase {
         for (uint256 i; i < length; i++) {
             out[i] = value;
         }
+    }
+
+    /// @dev The one real proof of each circuit in `test/vectors`. It wasn't made for this vault.
+    function realProof(string memory name) internal view returns (bytes memory) {
+        string memory key = string.concat(".", name, ".proof");
+        return vm.parseJsonBytes(vm.readFile("test/vectors/proofs.json"), key);
     }
 
     function expect(bytes memory error_) internal {

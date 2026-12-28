@@ -6,6 +6,7 @@ import {Bindings} from "./Bindings.sol";
 import {IGaleonVault as V} from "./IGaleonVault.sol";
 import {IPoseidon2, IPoseidon3, requireField} from "./Poseidon.sol";
 import {VaultTrees} from "./VaultTrees.sol";
+import {IUsdc} from "./IUsdc.sol";
 import {IDepositVerifier, IPublicReturnVerifier, IWithdrawalVerifier} from "./Verifiers.sol";
 
 /// @title First Galeon test vault
@@ -62,7 +63,11 @@ contract GaleonVault is VaultTrees {
     IWithdrawalVerifier internal immutable WITHDRAWAL_VERIFIER;
     IPublicReturnVerifier internal immutable PUBLIC_RETURN_VERIFIER;
 
+    uint256 internal constant ENVELOPE_LENGTH = 314;
+    uint256 internal constant PROOF_LENGTH = 512;
+
     uint256 public totalOwed;
+    uint256 internal depositCount;
     uint256 internal spentCount;
     bytes32 internal spentHash;
     bytes32 internal deliveredHash;
@@ -150,6 +155,81 @@ contract GaleonVault is VaultTrees {
     }
 
     // ---------------------------------------------------------------------------------------------
+    // Deposit
+    // ---------------------------------------------------------------------------------------------
+
+    function deposit(
+        V.DepositTerms calldata terms,
+        bytes calldata envelope,
+        bytes calldata approvalsRecord,
+        bytes calldata proof
+    ) external nonReentrant {
+        _checkDeposit(terms, envelope, approvalsRecord);
+        bytes32 hash = Bindings.depositHash(_vaultId(), terms, envelope, approvalsRecord);
+        _verifyDeposit(terms, Bindings.contextOf(hash), proof);
+
+        depositCount++;
+        totalOwed += terms.value;
+        _issue(terms.commitment, Issued(true, true, uint128(terms.value)), envelope);
+        emit V.Deposit(
+            terms.commitment,
+            terms.funder,
+            terms.value,
+            terms.fee,
+            terms.feeRecipient,
+            approvalsRecord
+        );
+
+        _pull(terms.funder, terms.value + terms.fee);
+        _pay(terms.feeRecipient, terms.fee);
+    }
+
+    function _checkDeposit(
+        V.DepositTerms calldata terms,
+        bytes calldata envelope,
+        bytes calldata approvalsRecord
+    ) private view {
+        requireField(terms.commitment);
+        requireField(terms.value);
+        requireField(terms.fee);
+        requireField(terms.deadline);
+        _requireAmount(terms.value);
+        _requireAmount(terms.fee);
+        if (terms.value == 0) revert V.ZeroValue();
+        _requireFeeRecipient(terms.fee, terms.feeRecipient);
+        _requireEnvelope(envelope);
+        _requireEnvelope(approvalsRecord);
+        if (msg.sender != terms.funder) revert V.CallerNotFunder(msg.sender);
+
+        _requireNew(terms.commitment);
+        _requireBefore(terms.deadline);
+        uint256 room = cap - totalOwed;
+        if (terms.value > room) revert V.CapExceeded(terms.value, room);
+        // Every deposit uses one approval place, approved or not.
+        if (depositCount == APPROVED_PLACES) revert V.ApprovalPlacesFull();
+        _requireNoteRoom();
+    }
+
+    function _verifyDeposit(V.DepositTerms calldata terms, uint256 context, bytes calldata proof)
+        private
+        view
+    {
+        (uint256[4] memory a, uint256[8] memory b, uint256[4] memory c) = _points(proof);
+        uint256[4] memory signals =
+            [terms.commitment, uint256(uint160(token)), terms.value, context];
+        if (!DEPOSIT_VERIFIER.verifyProof(a, b, c, signals)) revert V.InvalidProof();
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Approvals
+    // ---------------------------------------------------------------------------------------------
+
+    function publishApprovals(uint256 root, uint256 size) external nonReentrant {
+        if (msg.sender != approvalsPublisher) revert V.CallerNotPublisher(msg.sender);
+        _setApprovedRoot(root, size);
+    }
+
+    // ---------------------------------------------------------------------------------------------
     // Shared checks
     // ---------------------------------------------------------------------------------------------
 
@@ -159,6 +239,77 @@ contract GaleonVault is VaultTrees {
 
     function _requireBefore(uint256 deadline) private view {
         if (block.timestamp >= deadline) revert V.DeadlinePassed(deadline);
+    }
+
+    /// @dev Called after the field check of the same number.
+    function _requireAmount(uint256 amount) private pure {
+        if (amount >> 128 != 0) revert V.AmountTooLarge(amount);
+    }
+
+    /// @dev A fee needs a recipient other than the vault.
+    function _requireFeeRecipient(uint256 fee, address feeRecipient) private view {
+        if (fee != 0 && (feeRecipient == address(0) || feeRecipient == address(this))) {
+            revert V.WrongFeeRecipient(feeRecipient);
+        }
+    }
+
+    function _requireEnvelope(bytes calldata envelope) private pure {
+        if (envelope.length != ENVELOPE_LENGTH) revert V.WrongEnvelopeLength(envelope.length);
+    }
+
+    function _requireNew(uint256 commitment) private view {
+        if (commitments[commitment].issued) revert V.CommitmentAlreadyUsed(commitment);
+    }
+
+    /// @dev Splits a proof into A, B and C for a verifier.
+    function _points(bytes calldata proof)
+        private
+        pure
+        returns (uint256[4] memory a, uint256[8] memory b, uint256[4] memory c)
+    {
+        if (proof.length != PROOF_LENGTH) revert V.InvalidProof();
+        return abi.decode(proof, (uint256[4], uint256[8], uint256[4]));
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Shared effects
+    // ---------------------------------------------------------------------------------------------
+
+    /// @dev Records a commitment and adds its note to the tree and to the running hash.
+    function _issue(uint256 commitment, Issued memory record, bytes calldata envelope) private {
+        commitments[commitment] = record;
+        uint256 index = _addNote(commitment);
+        deliveredHash =
+            Bindings.nextDelivered(deliveredHash, index, commitment, keccak256(envelope));
+        emit V.NoteAdded(index, commitment, block.timestamp, envelope);
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Transfers. Each one checks the balance of both sides, and changes them by the exact amount.
+    // ---------------------------------------------------------------------------------------------
+
+    function _pull(address from, uint256 amount) internal {
+        IUsdc usdc = IUsdc(token);
+        uint256 payerBefore = usdc.balanceOf(from);
+        uint256 vaultBefore = usdc.balanceOf(address(this));
+        if (!usdc.transferFrom(from, address(this), amount)) revert V.TransferFailed();
+        _requireBalance(usdc, from, payerBefore - amount);
+        _requireBalance(usdc, address(this), vaultBefore + amount);
+    }
+
+    function _pay(address to, uint256 amount) internal {
+        if (amount == 0) return;
+        IUsdc usdc = IUsdc(token);
+        uint256 vaultBefore = usdc.balanceOf(address(this));
+        uint256 recipientBefore = usdc.balanceOf(to);
+        if (!usdc.transfer(to, amount)) revert V.TransferFailed();
+        _requireBalance(usdc, address(this), vaultBefore - amount);
+        _requireBalance(usdc, to, recipientBefore + amount);
+    }
+
+    function _requireBalance(IUsdc usdc, address account, uint256 expected) private view {
+        uint256 actual = usdc.balanceOf(account);
+        if (actual != expected) revert V.InexactTransfer(account, expected, actual);
     }
 
     // ---------------------------------------------------------------------------------------------
