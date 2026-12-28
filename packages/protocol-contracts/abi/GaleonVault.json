@@ -1292,5 +1292,10 @@
     "type": "error",
     "name": "ZeroValue",
     "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ZeroViewingKey",
+    "inputs": []
   }
 ]

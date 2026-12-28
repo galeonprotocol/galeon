@@ -9,7 +9,7 @@ pragma solidity 0.8.39;
 /// the call reverts with `NotBelowFieldSize`. This is checked before anything else about the number,
 /// also when nothing is approved. Nothing is reduced: Poseidon gives `x` and `x + r` the same hash, so
 /// a larger value could pass for another one. `viewingKey` is raw X25519 bytes, not a number: it may be
-/// at or above `r`, because it is only stored and never goes into Poseidon.
+/// at or above `r`, because it is only stored and never goes into Poseidon. It can't be zero.
 ///
 /// Amounts are base units of USDC, below 2^128. One from 2^128 up to `r` gets `AmountTooLarge`.
 ///
@@ -127,7 +127,7 @@ interface IGaleonVault {
     // ---------------------------------------------------------------------------------------------
 
     /// @notice Registers an owner's keys for good. Anyone may send it.
-    /// @param viewingKey Any 32 bytes. It may be at or above `r`.
+    /// @param viewingKey Any 32 bytes except zero. It may be at or above `r`.
     /// @param signature The owner's EIP-712 `Register` signature: r, s, v in 65 bytes.
     function register(
         address owner,
@@ -362,6 +362,9 @@ interface IGaleonVault {
     error ZeroContext();
 
     error ZeroValue();
+
+    /// @notice A registration needs a viewing key above zero.
+    error ZeroViewingKey();
 
     error UnsupportedShape(uint256 shape);
 

@@ -46,7 +46,7 @@ contract VaultAbiTest {
     uint256 constant DEADLINE = 1800000000;
 
     // Printed by scripts/abi-vectors.mjs, which also compares them with --check
-    bytes32 constant ABI = 0x5ae18ebe76441682785bcdbb1126859637c0a92e1763326044840fc56bac529e;
+    bytes32 constant ABI = 0x1335eb0db03fd701dea39400d0bd6cc08ec2a7d02b7dbb708711d5bce9d766bd;
     bytes32 constant REGISTER = 0x93686eed35f46a038ba054f8cd0441bb7c92a1ce04a82d5a99664f95842efc8c;
     bytes32 constant DEPOSIT = 0x9699db35f23dfae82237401354d4582d2d8bd78efcc8096415be2aafa59fcb30;
     bytes32 constant PUBLISH = 0x7868fe521f45a8a43660ccde8f462bf67138dd59f09dc1d64d2211f0f861cdf2;
@@ -58,7 +58,7 @@ contract VaultAbiTest {
     bytes32 constant READ_ANSWERS =
         0x7121cb63c763e31cf3a7970d965bdbca6261bf062f13cdb943dee5037e73ff60;
     bytes32 constant EVENTS = 0x455884dbd1758f5aadc72551142db42ea5034b2189ec74107ea4719553a31c4d;
-    bytes32 constant ERRORS = 0xa945bd1d3f9593eb7d1f71e209bff897f228945ddf985450e0c087f3abe12b69;
+    bytes32 constant ERRORS = 0x28e35901668c11ea2b2778220ff1bc6d26be21c0fab2824081b1d8d7b9cb1ee6;
 
     function filled(uint256 length, bytes1 value) internal pure returns (bytes memory out) {
         out = new bytes(length);
@@ -307,7 +307,7 @@ contract VaultAbiTest {
             bytes.concat(
                 collect(this.stateErrors, 8),
                 collect(this.limitErrors, 5),
-                collect(this.badCallErrors, 8),
+                collect(this.badCallErrors, 9),
                 collect(this.paymentErrors, 5),
                 collect(this.callerErrors, 8),
                 collect(this.transferErrors, 2)
@@ -356,9 +356,10 @@ contract VaultAbiTest {
         require(i != 2, V.AmountTooLarge({amount: 1 << 128}));
         require(i != 3, V.ZeroContext());
         require(i != 4, V.ZeroValue());
-        require(i != 5, V.UnsupportedShape({shape: 513}));
-        require(i != 6, V.WrongEnvelopeCount({count: 2}));
-        require(i != 7, V.WrongEnvelopeLength({length: 313}));
+        require(i != 5, V.ZeroViewingKey());
+        require(i != 6, V.UnsupportedShape({shape: 513}));
+        require(i != 7, V.WrongEnvelopeCount({count: 2}));
+        require(i != 8, V.WrongEnvelopeLength({length: 313}));
     }
 
     function paymentErrors(uint256 i) external pure {

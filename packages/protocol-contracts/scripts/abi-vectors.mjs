@@ -202,6 +202,7 @@ const errors = {
   AmountTooLarge: { amount: 2n ** 128n },
   ZeroContext: {},
   ZeroValue: {},
+  ZeroViewingKey: {},
   UnsupportedShape: { shape: 513n },
   WrongEnvelopeCount: { count: 2n },
   WrongEnvelopeLength: { length: 313n },

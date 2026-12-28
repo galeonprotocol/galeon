@@ -59,6 +59,7 @@ with those names.
   `WrongFeeRecipient`.
 - `viewingKey` may be at or above the field size `r`. It is raw bytes, is only stored and never goes
   into Poseidon. Every other number sent to an operation must be below `r`.
+- A registration needs a viewing key above zero, or it reverts with `ZeroViewingKey`.
 - The field size is checked first, for every number, also when nothing is approved. Any number at or
   above `r` gets `NotBelowFieldSize`. An amount from 2^128 up to `r` gets `AmountTooLarge`.
 - Reads accept any number. For one that can't exist, they answer that it isn't spent, issued or known.

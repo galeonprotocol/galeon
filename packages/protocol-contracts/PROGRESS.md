@@ -2,7 +2,7 @@
 
 ## Done
 
-- The interface of the first test vault: 20 functions, 7 events and 36 errors, with the rules in its comments.
+- The interface of the first test vault: 20 functions, 7 events and 37 errors, with the rules in its comments.
 - The JSON ABI for the app and the relay, checked against the interface and a reviewed list of its entries.
 - A test that fails when any entry of the ABI changes or an enum gets a new last member, with sample bytes that ethers also produces.
 - The two generated Poseidon contracts, with a script that makes them again and refuses any other result. They match the wallet's library on 200 inputs.
