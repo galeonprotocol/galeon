@@ -68,9 +68,9 @@ async function open(prepare = async () => {}, address = base, options = {}) {
   await prepare(page)
   await page.goto(address)
   /** Waits for a screen, and checks that it says the vault is simulated and fits the width. */
-  const screen = async (title) => {
+  const screen = async (title, { simulated } = t) => {
     await page.getByRole('heading', { name: title, exact: true }).waitFor()
-    assert.equal(await page.getByText(t.simulated).isVisible(), true, title)
+    assert.equal(await page.getByText(simulated).isVisible(), true, title)
     // The page clips what sticks out, so each part is measured.
     const wide = await page.evaluate(() =>
       [
@@ -99,12 +99,13 @@ async function open(prepare = async () => {}, address = base, options = {}) {
     })
     assert.deepEqual(crowded, [], title + ' has crowded text')
   }
-  /** Whether the dark colour of home has finished coming or going. */
-  const dusk = (opacity) =>
+  /** Waits until the sky stops, this many screens below the night. */
+  const sky = (screens) =>
     page.waitForFunction((goal) => {
-      const { document, getComputedStyle } = globalThis
-      return getComputedStyle(document.querySelector('.dusk')).opacity === goal
-    }, opacity)
+      const { document, getComputedStyle, DOMMatrix, innerHeight } = globalThis
+      const { transform } = getComputedStyle(document.querySelector('.sky'))
+      return Math.abs(new DOMMatrix(transform).m42 + goal * innerHeight) < 1
+    }, screens)
   const tap = (name) => page.getByRole('button', { name, exact: true }).click()
   const alert = (text) => page.getByRole('alert').getByText(text).waitFor()
   /** The balance is covered until the person asks for it. */
@@ -116,7 +117,7 @@ async function open(prepare = async () => {}, address = base, options = {}) {
   /** From the amount to the review, with what is chosen by default. */
   const review = async (amount) => {
     await tap(t.withdraw.nextWith(amount))
-    await screen(t.withdraw.destination)
+    await screen(t.withdraw.destination(amount))
     if (!(await page.getByRole('textbox').inputValue())) await tap(t.withdraw.made)
     await tap(t.withdraw.next)
     await screen(t.withdraw.review)
@@ -127,7 +128,7 @@ async function open(prepare = async () => {}, address = base, options = {}) {
     await review(amount)
     await tap(t.withdraw.submit(amount))
   }
-  return { context, page, messages, screen, tap, alert, balance, dusk, review, withdrawAll, t }
+  return { context, page, messages, screen, tap, alert, balance, sky, review, withdrawAll, t }
 }
 
 /** From the first screen to an approved payment. */
@@ -147,10 +148,10 @@ async function receive({ page, screen, tap, balance, t }) {
 
 async function withdrawPart(app) {
   const { page, screen, tap } = app
-  await app.dusk('1')
+  await app.sky(0)
   await tap(texts.home.withdraw)
   await screen(texts.withdraw.title)
-  await app.dusk('0')
+  await app.sky(2)
   assert.equal(await page.getByRole('radio').first().isChecked(), true, 'all is the default')
   await page.getByLabel(texts.withdraw.part).check()
   await tap(texts.withdraw.next)
@@ -161,7 +162,7 @@ async function withdrawPart(app) {
   await page.getByLabel(texts.withdraw.amount).fill('30,50')
   await page.getByText(texts.usdc('44,50')).waitFor()
   await tap(texts.withdraw.nextWith('30,50'))
-  await screen(texts.withdraw.destination)
+  await screen(texts.withdraw.destination('30,50'))
   await tap(texts.withdraw.next)
   await app.alert(texts.problems.address.split('. ')[0])
   await page.getByRole('textbox').fill('0x12')
@@ -201,7 +202,7 @@ async function withdrawRest(app, destination) {
   const { page, screen, tap, context } = app
   await tap(texts.home.withdraw)
   await tap(texts.withdraw.nextWith('44,50'))
-  await screen(texts.withdraw.destination)
+  await screen(texts.withdraw.destination('44,50'))
   // The same address again takes a second decision.
   await page.getByRole('textbox').fill(destination)
   await tap(texts.withdraw.next)
@@ -450,6 +451,19 @@ async function inEnglish() {
   await page.getByLabel(t.withdraw.part).check()
   await page.getByLabel(t.withdraw.amount).fill('30.50')
   await app.review('30.50')
+  // The language changes in the middle of the form, and nothing is lost.
+  await tap(t.dock.otherLanguage)
+  await screen(texts.withdraw.review, texts)
+  await page.getByRole('button', { name: texts.withdraw.submit('30,50') }).waitFor()
+  assert.equal(await page.locator(':focus').textContent(), texts.dock.otherLanguage)
+  await tap(texts.dock.otherLanguage)
+  await screen(t.withdraw.review)
+  await tap(t.dock.help)
+  await page.getByText(t.help.questions[1].question).click()
+  await page.getByText(t.help.questions[1].answer).waitFor()
+  const site = page.getByRole('link', { name: t.help.site })
+  assert.equal(await site.getAttribute('target'), '_blank', 'the wallet stays open')
+  await tap(t.help.close)
   await tap(t.withdraw.submit('30.50'))
   await screen(t.done.title)
   await page.getByText(t.usdc('44.50')).waitFor()

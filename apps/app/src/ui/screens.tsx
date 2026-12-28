@@ -137,8 +137,9 @@ export function Root({ app, state, leave, ...first }: RootProps) {
   const ui: Ui = useMemo(() => ({ language, setLanguage, leave }), [language, leave])
   return (
     <UiContext.Provider value={ui}>
-      {/* It outlives the screens, so that home can fade in and out. */}
-      <div class={screen.name === 'home' ? 'dusk on' : 'dusk'} />
+      {/* One sky for every screen. Money is kept at night, where nobody sees it, and a withdrawal
+          comes out into the day, where it can be seen. */}
+      <div class={screen.name === 'home' ? 'sky night' : 'sky'} />
       {screen.name === 'start' && <Start {...{ app, state, screen }} />}
       {screen.name === 'home' && <Home {...{ app, state, screen }} />}
       {screen.name === 'withdraw' && (

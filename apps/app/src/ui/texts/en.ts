@@ -31,6 +31,19 @@ export const en: Texts = {
     withdraw:
       'An address is like | an account number. If you use a new one each time, | it is harder to tell | that the withdrawals are yours.',
     wait: 'Your phone prepares the withdrawal | without showing your information | to anyone. That is why it takes | a few seconds.',
+    questions: [
+      {
+        question: 'Who can see | my money?',
+        answer:
+          'Your balance is kept | as if at night: | it cannot be seen from outside. Whoever pays you | knows how much they sent.',
+      },
+      {
+        question: 'What shows | when I withdraw?',
+        answer:
+          'The withdrawal comes out into the light: | the amount and the address show, | but not which wallet it left.',
+      },
+    ],
+    site: 'About Galeon',
   },
   address: {
     all: 'Show the full address',
@@ -65,8 +78,8 @@ export const en: Texts = {
     paymentLost: 'We could not follow | the test payment. It may have arrived.',
   },
   withdraw: {
-    steps: 'Steps',
-    step: { amount: 'Amount', destination: 'Address', review: 'Review' },
+    amountName: 'Amount',
+    destinationName: 'Address',
     title: 'How much | to withdraw?',
     allName: 'All',
     all: (amount) => `All, ${amount} USDC`,
@@ -76,7 +89,7 @@ export const en: Texts = {
     amount: 'Amount in USDC',
     next: 'Continue',
     nextWith: (amount) => `Continue with ${amount} USDC`,
-    destination: 'Where | do you send it?',
+    destination: (amount) => `Where do you send | ${amount} USDC?`,
     destinationHint: 'Paste the address | where you want to receive it.',
     made: 'Use a made-up one for the test',
     used: 'You already sent money | to this address. If you repeat it, | it is easier to tell | that the withdrawals are yours.',

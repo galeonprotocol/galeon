@@ -8,8 +8,9 @@
 - Public exits by anyone are read, through the `exit` log in `src/chain/binding.ts`.
 - Received payments under 1 USDC stay out of withdrawals until the person adds them.
 - The circuit files download in the background once the wallet is created.
-- The approved design in `src/ui`, for phones and computers, in Spanish and English. It follows the language of the device and can be switched by hand.
-- The balance starts covered. A withdrawal goes through amount, address and review. It refuses the wallet's own address, and asks again before it repeats one used since the page opened.
+- The approved design in `src/ui`, for phones and computers, in Spanish and English. It follows the language of the device, and every screen has the switch.
+- One sky behind every screen: the balance is at night, where nobody sees it, and a withdrawal comes out into the day, where the amount and the address show. Help says so in words, and links to the site in its own tab.
+- The balance starts covered. A withdrawal goes through amount, address and review. Each screen repeats what is already decided, so there is no step indicator. It refuses the wallet's own address, and asks again before it repeats one used since the page opened.
 - Every wait shows progress. The ink that fills the engraving follows the usual time, not the proof.
 - arkworks on an isolated page, with a run through the real screens in Chrome.
 - A deployed vault over RPC: events, summary, key registration, withdrawal and a sender interface. Tested against a double with real proofs and signatures.

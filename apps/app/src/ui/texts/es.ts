@@ -28,10 +28,23 @@ export const es = {
     title: 'Ayuda',
     close: 'Entendido',
     start: 'Esta es una prueba | con dinero simulado. Puede tocar todo | sin riesgo.',
-    home: 'USDC es dinero digital | que busca valer siempre | un dólar. No cierre ni recargue | esta página: la billetera se borra.',
+    home: 'USDC es dinero digital | que busca valer | siempre un dólar. No cierre ni recargue | esta página: la billetera se borra.',
     withdraw:
       'Una dirección es como | un número de cuenta. Si usa una nueva cada vez, | es más difícil saber | que los retiros son suyos.',
     wait: 'Su teléfono prepara el retiro | sin mostrarle su información | a nadie. Por eso tarda | unos segundos.',
+    questions: [
+      {
+        question: '¿Quién puede ver | mi dinero?',
+        answer:
+          'Su saldo está guardado | como de noche: | no se ve desde afuera. Quien le paga | sabe cuánto le envió.',
+      },
+      {
+        question: '¿Qué se ve | cuando retiro?',
+        answer:
+          'El retiro sale a la luz: | se ven el monto y la dirección, | pero no de qué billetera salió.',
+      },
+    ],
+    site: 'Conocer Galeon',
   },
   address: {
     all: 'Ver la dirección completa',
@@ -66,8 +79,8 @@ export const es = {
     paymentLost: 'No pudimos seguir | el pago de prueba. Puede que haya llegado.',
   },
   withdraw: {
-    steps: 'Pasos',
-    step: { amount: 'Monto', destination: 'Dirección', review: 'Revisar' },
+    amountName: 'Monto',
+    destinationName: 'Dirección',
     title: '¿Cuánto | quiere retirar?',
     allName: 'Todo',
     all: (amount: string) => `Todo, ${amount} USDC`,
@@ -78,7 +91,7 @@ export const es = {
     amount: 'Monto en USDC',
     next: 'Seguir',
     nextWith: (amount: string) => `Seguir con ${amount} USDC`,
-    destination: '¿A dónde | lo envía?',
+    destination: (amount: string) => `¿A dónde | envía ${amount} USDC?`,
     destinationHint: 'Pegue la dirección | donde quiere recibirlo.',
     made: 'Usar una inventada para la prueba',
     used: 'Ya envió dinero | a esta dirección. Si la repite, | es más fácil saber | que los retiros son suyos.',
