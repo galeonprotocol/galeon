@@ -32,6 +32,16 @@ interface StepProps extends Props {
   readonly go: (step: Step, problem?: Problem) => void
 }
 
+/** The keyboard's own button goes on, like the one on the screen. */
+const onEnter = (next: () => void) => ({
+  enterkeyhint: 'next' as const,
+  onKeyDown: (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' || e.repeat || e.isComposing) return
+    e.preventDefault()
+    next()
+  },
+})
+
 const mostOf = ({ all, small }: Offer, draft: Draft) => (draft.small ? all + small : all)
 /** What the draft sends, or `undefined` while the amount can't be read. */
 const sends = (offer: Offer, draft: Draft) =>
@@ -91,6 +101,7 @@ function AmountStep(props: StepProps) {
             aria-label={t.amount}
             placeholder="0"
             value={draft.amount}
+            {...onEnter(next)}
             onInput={(e) => change({ amount: e.currentTarget.value })}
           />
           <small>USDC</small>
@@ -155,6 +166,7 @@ function DestinationStep({ app, screen, draft, used, problem, change, go }: Step
           aria-label={t.destinationName}
           placeholder={t.placeholder}
           value={draft.destination}
+          {...onEnter(next)}
           onInput={(e) => type(e.currentTarget.value.replace(/\s/g, ''))}
         />
         <button type="button" class="link" onClick={() => type(formatAddress(testAddress()))}>

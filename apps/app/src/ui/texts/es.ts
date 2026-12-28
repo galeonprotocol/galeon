@@ -28,7 +28,7 @@ export const es = {
     title: 'Ayuda',
     close: 'Entendido',
     start: 'Esta es una prueba | con dinero simulado. Puede tocar todo | sin riesgo.',
-    home: 'USDC es dinero digital | que busca valer | siempre un dólar. No cierre ni recargue | esta página: la billetera se borra.',
+    home: 'USDC es dinero digital | que busca valer | siempre un dólar. Deje esta página abierta: | si la cierra o la recarga, | la prueba empieza de cero.',
     withdraw:
       'Una dirección es como | un número de cuenta. Si usa una nueva cada vez, | es más difícil saber | que los retiros son suyos.',
     wait: 'Su teléfono prepara el retiro | sin mostrarle su información | a nadie. Por eso tarda | unos segundos.',
@@ -52,7 +52,7 @@ export const es = {
   },
   start: {
     title: 'Reciba dinero | en privado',
-    body: 'Es simple: le llega un pago | y lo retira. Al cerrar o recargar, | todo se borra.',
+    body: 'Es simple: le llega un pago | y lo retira. Cada vez que la abre, | la prueba empieza de cero.',
     create: 'Empezar',
   },
   home: {

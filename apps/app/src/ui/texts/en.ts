@@ -27,7 +27,7 @@ export const en: Texts = {
     title: 'Help',
     close: 'Got it',
     start: 'This is a test | with simulated money. You can tap anything | without risk.',
-    home: 'USDC is digital money | meant to always be worth | one dollar. Don’t close or reload | this page: the wallet is deleted.',
+    home: 'USDC is digital money | meant to always be worth | one dollar. Keep this page open: | if you close or reload it, | the test starts fresh.',
     withdraw:
       'An address is like | an account number. If you use a new one each time, | it is harder to tell | that the withdrawals are yours.',
     wait: 'Your phone prepares the withdrawal | without showing your information | to anyone. That is why it takes | a few seconds.',
@@ -51,7 +51,7 @@ export const en: Texts = {
   },
   start: {
     title: 'Receive money | in private',
-    body: 'It is simple: a payment arrives | and you withdraw it. If you close or reload, | everything is deleted.',
+    body: 'It is simple: a payment arrives | and you withdraw it. Each time you open it, | the test starts fresh.',
     create: 'Start',
   },
   home: {

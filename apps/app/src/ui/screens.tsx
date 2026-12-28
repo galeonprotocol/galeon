@@ -134,6 +134,11 @@ export function Root({ app, state, leave, ...first }: RootProps) {
   useEffect(() => {
     document.documentElement.lang = language
   }, [language])
+  // The browser's own bar continues the sky.
+  useEffect(() => {
+    const bar = document.querySelector<HTMLMetaElement>('meta[name=theme-color]')
+    if (bar) bar.content = screen.name === 'home' ? '#0e1a26' : '#f1f5f5'
+  }, [screen.name])
   const ui: Ui = useMemo(() => ({ language, setLanguage, leave }), [language, leave])
   return (
     <UiContext.Provider value={ui}>

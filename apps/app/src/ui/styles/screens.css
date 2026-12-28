@@ -27,6 +27,8 @@
     #f1f5f5 78%
   );
   transform: translateY(-75%);
+  /* Drawn ahead, so that the first dawn doesn't stutter on a low-end phone. */
+  will-change: transform;
   transition: transform 0.9s cubic-bezier(0.35, 0.1, 0.1, 1);
 }
 .sky.night {
@@ -251,6 +253,15 @@ main > div:not([class]) {
   color: var(--sea);
 }
 
+/* The keyboard is open: no phone is this short otherwise. The button stays above the keys. */
+@media (max-height: 460px) and (max-width: 480px) {
+  .dock {
+    display: none;
+  }
+  main {
+    min-height: 0;
+  }
+}
 @media (max-height: 660px) {
   main {
     gap: 18px;
