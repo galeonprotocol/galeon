@@ -2,7 +2,8 @@
 // Provenance: P-004
 //
 // Writes the vault's ABI for the app and the relay. With --check, fails if the file is out of date.
-// Both fail if an entry differs from abi/entries.txt, the reviewed list. Nothing writes that list: a
+// Both fail if an entry differs from abi/entries.txt, the reviewed list, or if the vault has a call that
+// isn't there. Nothing writes that list: a
 // person edits it, so a change to the ABI always shows up there as a readable line.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -28,12 +29,14 @@ const line = ({ type, name, inputs, outputs, stateMutability, anonymous }) =>
     .filter(Boolean)
     .join(' ')
 
-const abi = JSON.parse(
-  execFileSync('forge', ['inspect', 'src/IGaleonVault.sol:IGaleonVault', 'abi', '--json'], {
-    cwd: root,
-    encoding: 'utf8',
-  })
-)
+const inspect = (contract) =>
+  JSON.parse(
+    execFileSync('forge', ['inspect', `src/${contract}.sol:${contract}`, 'abi', '--json'], {
+      cwd: root,
+      encoding: 'utf8',
+    })
+  )
+const abi = inspect('IGaleonVault')
 
 if (!check) {
   mkdirSync(new URL('.', file), { recursive: true })
@@ -49,6 +52,24 @@ if (!isDeepStrictEqual(reviewed, actual)) {
   const changes = [...removed, ...added].join('\n') || 'Same entries, repeated or in another order'
   throw new Error('The ABI differs from the reviewed list, abi/entries.txt:\n' + changes)
 }
+
+// The vault has exactly the entries of the interface, its constructor and two errors of its own, so
+// it has no call that the reviewed list doesn't show. A read may be `pure` in the vault.
+const EXTRA = ['error ReentrantCall()', 'error WrongSetting()']
+const signature = (entry) =>
+  line(entry)
+    .replace(/ returns .*/, '')
+    .replace(/ pure$/, ' view')
+const deployed = inspect('GaleonVault')
+  .filter(({ type }) => type !== 'constructor')
+  .map(signature)
+const expected = [...abi.map(signature), ...EXTRA]
+if (!isDeepStrictEqual(deployed.sort(), expected.sort())) {
+  const known = new Set(expected)
+  const others = deployed.filter((entry) => !known.has(entry))
+  throw new Error('The vault and its interface differ. Only in the vault: ' + others.join(', '))
+}
+
 if (check) {
   if (!isDeepStrictEqual(JSON.parse(readFileSync(file, 'utf8')), abi)) {
     throw new Error('The exported ABI is out of date. Run pnpm abi:export')

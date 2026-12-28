@@ -15,7 +15,7 @@ import {IDepositVerifier, IPublicReturnVerifier, IWithdrawalVerifier} from "./Ve
 /// @dev Each operation runs its checks in this order: the call by itself, then what is final (spent,
 /// used, registered), then time and limits, then roots, then the proof. After the checks come all
 /// changes to storage and events, and the USDC transfers are last.
-contract GaleonVault is VaultTrees {
+contract GaleonVault is V, VaultTrees {
     struct Settings {
         address token;
         uint256 cap; // above zero and below 2^128
@@ -63,6 +63,7 @@ contract GaleonVault is VaultTrees {
     IWithdrawalVerifier internal immutable WITHDRAWAL_VERIFIER;
     IPublicReturnVerifier internal immutable PUBLIC_RETURN_VERIFIER;
 
+    uint256 internal constant SHAPE_1X1 = 257;
     uint256 internal constant ENVELOPE_LENGTH = 314;
     uint256 internal constant PROOF_LENGTH = 512;
 
@@ -230,6 +231,202 @@ contract GaleonVault is VaultTrees {
     }
 
     // ---------------------------------------------------------------------------------------------
+    // Withdraw or pay
+    // ---------------------------------------------------------------------------------------------
+
+    function withdraw(
+        uint256 nullifier,
+        uint256 commitment,
+        V.ProofRoots calldata roots,
+        V.WithdrawTerms calldata terms,
+        bytes[] calldata envelopes,
+        bytes calldata proof
+    ) external nonReentrant {
+        _checkWithdrawal(nullifier, commitment, roots, terms, envelopes);
+        bytes32 hash = Bindings.withdrawalHash(_vaultId(), terms, envelopes);
+        _verifyWithdrawal(
+            [
+                nullifier,
+                commitment,
+                roots.state,
+                roots.keystore,
+                roots.approved,
+                terms.amountOut,
+                terms.amountOut == 0 ? 0 : uint256(uint160(token)),
+                Bindings.contextOf(hash)
+            ],
+            proof
+        );
+
+        totalOwed -= terms.amountOut;
+        _spend(nullifier, V.Operation.Withdrawal);
+        _issue(commitment, Issued(true, false, 0), envelopes[0]);
+        _emitWithdrawal(nullifier, terms);
+
+        _pay(terms.destination, terms.amountOut - terms.fee);
+        _pay(terms.feeRecipient, terms.fee);
+    }
+
+    function _checkWithdrawal(
+        uint256 nullifier,
+        uint256 commitment,
+        V.ProofRoots calldata roots,
+        V.WithdrawTerms calldata terms,
+        bytes[] calldata envelopes
+    ) private view {
+        requireField(nullifier);
+        requireField(commitment);
+        requireField(roots.state);
+        requireField(roots.keystore);
+        requireField(roots.approved);
+        _checkWithdrawTerms(terms);
+        if (envelopes.length != 1) revert V.WrongEnvelopeCount(envelopes.length);
+        _requireEnvelope(envelopes[0]);
+
+        _requireUnspent(nullifier);
+        _requireNew(commitment);
+        _requireBefore(terms.deadline);
+        _requireNoteRoom();
+        _requireStateRoot(roots.state);
+        _requireKeystoreRoot(roots.keystore);
+        _requireApprovedRoot(roots.approved);
+    }
+
+    function _checkWithdrawTerms(V.WithdrawTerms calldata terms) private view {
+        requireField(terms.shape);
+        requireField(terms.amountOut);
+        requireField(terms.fee);
+        requireField(terms.deadline);
+        _requireAmount(terms.amountOut);
+        _requireAmount(terms.fee);
+        if (terms.shape != SHAPE_1X1) revert V.UnsupportedShape(terms.shape);
+        if (terms.adapter != address(0)) revert V.AdapterNotZero(terms.adapter);
+        if (terms.quoteId != 0) revert V.QuoteIdNotZero(terms.quoteId);
+        if (terms.fee > terms.amountOut) revert V.FeeTooHigh(terms.fee);
+
+        address destination = terms.destination;
+        if (terms.amountOut == 0) {
+            // A private payment. Nothing leaves the vault, so nobody receives anything.
+            if (destination != address(0)) revert V.WrongDestination(destination);
+            if (terms.feeRecipient != address(0)) revert V.WrongFeeRecipient(terms.feeRecipient);
+        } else if (destination == address(0) || destination == address(this)) {
+            revert V.WrongDestination(destination);
+        }
+        _requireFeeRecipient(terms.fee, terms.feeRecipient);
+    }
+
+    function _verifyWithdrawal(uint256[8] memory signals, bytes calldata proof) private view {
+        (uint256[4] memory a, uint256[8] memory b, uint256[4] memory c) = _points(proof);
+        if (!WITHDRAWAL_VERIFIER.verifyProof(a, b, c, signals)) revert V.InvalidProof();
+    }
+
+    function _emitWithdrawal(uint256 nullifier, V.WithdrawTerms calldata terms) private {
+        uint256[] memory nullifiers = new uint256[](1);
+        nullifiers[0] = nullifier;
+        emit V.Withdrawal(
+            nullifiers,
+            terms.destination,
+            terms.amountOut,
+            terms.fee,
+            terms.feeRecipient,
+            terms.adapter,
+            terms.quoteId
+        );
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Public return
+    // ---------------------------------------------------------------------------------------------
+
+    function publicReturn(
+        uint256 nullifier,
+        V.PublicReturnTerms calldata terms,
+        bytes calldata signature,
+        bytes calldata proof
+    ) external nonReentrant {
+        _checkPublicReturn(nullifier, terms, signature);
+        _verifyPublicReturn(nullifier, terms, proof);
+
+        totalOwed -= terms.value;
+        _spend(nullifier, V.Operation.PublicReturn);
+        emit V.PublicReturn(
+            terms.commitment,
+            nullifier,
+            terms.owner,
+            terms.value,
+            terms.label,
+            terms.fee,
+            terms.feeRecipient
+        );
+
+        _pay(terms.owner, terms.value - terms.fee);
+        _pay(terms.feeRecipient, terms.fee);
+    }
+
+    function _checkPublicReturn(
+        uint256 nullifier,
+        V.PublicReturnTerms calldata terms,
+        bytes calldata signature
+    ) private view {
+        requireField(nullifier);
+        requireField(terms.commitment);
+        requireField(terms.keystoreRoot);
+        requireField(terms.value);
+        requireField(terms.label);
+        requireField(terms.fee);
+        requireField(terms.deadline);
+        _requireAmount(terms.value);
+        _requireAmount(terms.fee);
+        if (terms.value == 0) revert V.ZeroValue();
+        if (terms.fee >= terms.value) revert V.FeeTooHigh(terms.fee);
+        _requireFeeRecipient(terms.fee, terms.feeRecipient);
+
+        _requireUnspent(nullifier);
+        if (!commitments[terms.commitment].issued) {
+            revert V.CommitmentNotIssued(terms.commitment);
+        }
+        _requireOwnerAgrees(nullifier, terms, signature);
+        _requireKeystoreRoot(terms.keystoreRoot);
+    }
+
+    /// @dev Without a signature the owner sends the call and pays no fee, and there is no deadline.
+    /// With one, everything signed counts, whoever sends it.
+    function _requireOwnerAgrees(
+        uint256 nullifier,
+        V.PublicReturnTerms calldata terms,
+        bytes calldata signature
+    ) private view {
+        if (signature.length == 0) {
+            if (msg.sender != terms.owner) revert V.CallerNotOwner(msg.sender);
+            if (terms.fee != 0) revert V.FeeNotSigned(terms.fee);
+            return;
+        }
+        _requireBefore(terms.deadline);
+        bytes32 digest = Bindings.publicReturnDigest(
+            _vaultId(), nullifier, terms.fee, terms.feeRecipient, terms.deadline
+        );
+        Bindings.requireSigner(terms.owner, digest, signature);
+    }
+
+    function _verifyPublicReturn(
+        uint256 nullifier,
+        V.PublicReturnTerms calldata terms,
+        bytes calldata proof
+    ) private view {
+        (uint256[4] memory a, uint256[8] memory b, uint256[4] memory c) = _points(proof);
+        uint256[7] memory signals = [
+            nullifier,
+            terms.commitment,
+            terms.keystoreRoot,
+            uint256(uint160(terms.owner)),
+            terms.value,
+            uint256(uint160(token)),
+            terms.label
+        ];
+        if (!PUBLIC_RETURN_VERIFIER.verifyProof(a, b, c, signals)) revert V.InvalidProof();
+    }
+
+    // ---------------------------------------------------------------------------------------------
     // Shared checks
     // ---------------------------------------------------------------------------------------------
 
@@ -261,6 +458,10 @@ contract GaleonVault is VaultTrees {
         if (commitments[commitment].issued) revert V.CommitmentAlreadyUsed(commitment);
     }
 
+    function _requireUnspent(uint256 nullifier) private view {
+        if (spent[nullifier]) revert V.NullifierAlreadySpent(nullifier);
+    }
+
     /// @dev Splits a proof into A, B and C for a verifier.
     function _points(bytes calldata proof)
         private
@@ -274,6 +475,15 @@ contract GaleonVault is VaultTrees {
     // ---------------------------------------------------------------------------------------------
     // Shared effects
     // ---------------------------------------------------------------------------------------------
+
+    /// @dev Withdrawals and public returns share one set of spent nullifiers. Each one enters the
+    /// running hash once, in the order of the events.
+    function _spend(uint256 nullifier, V.Operation operation) private {
+        spent[nullifier] = true;
+        spentHash = Bindings.nextSpent(spentHash, nullifier);
+        emit V.NullifierSpent(nullifier, spentCount, operation);
+        spentCount++;
+    }
 
     /// @dev Records a commitment and adds its note to the tree and to the running hash.
     function _issue(uint256 commitment, Issued memory record, bytes calldata envelope) private {

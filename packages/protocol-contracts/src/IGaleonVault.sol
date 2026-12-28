@@ -157,7 +157,8 @@ interface IGaleonVault {
     function publishApprovals(uint256 root, uint256 size) external;
 
     /// @notice Spends one note and adds one. Pays out, or stays private when `amountOut` is zero.
-    /// @dev For a private payment, destination, fee and fee recipient must be zero too.
+    /// @dev For a private payment, destination, fee and fee recipient must be zero too. The nullifier is
+    /// checked before any root.
     /// @param nullifier Can be spent once, so it makes the call single-use.
     /// @param commitment The new note.
     /// @param envelopes Exactly one, of 314 bytes.
@@ -172,7 +173,9 @@ interface IGaleonVault {
 
     /// @notice Pays a note back to its owner in public. Needs no approval and adds no note.
     /// @dev Without a signature, only the owner may call it, with no fee, and there is no deadline. With
-    /// one, everything signed counts, the deadline too, whoever sends it, the owner included.
+    /// one, everything signed counts, the deadline too, whoever sends it, the owner included. The
+    /// nullifier is checked before the keystore root. Withdrawals and public returns share one set of
+    /// spent nullifiers.
     /// @param nullifier Can be spent once, so it makes the call single-use.
     /// @param signature The owner's EIP-712 `PublicReturn` signature in 65 bytes, or empty.
     function publicReturn(

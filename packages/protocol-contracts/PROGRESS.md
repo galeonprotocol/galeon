@@ -13,15 +13,16 @@
 - Proof contexts, running hashes and typed signatures. They match every value of the calls the app shares.
 - The vault with its fixed settings, all reads and `register`, with a test for each refusal.
 - Deposits and approvals. A deposit is tested up to the proof, and the transfers on their own.
+- Withdrawals, private payments and public returns, tested up to the proof.
+- The gas of a registration, saved in `snapshots/VaultGas.json`.
 
 ## Not done
 
-- Withdrawals and public returns.
-- No accepted deposit is tested yet. It needs a real proof for the test address.
+- No accepted deposit, withdrawal or public return is tested yet. Each needs a real proof for the test address. The same goes for its gas and for random sequences of operations.
 - CI doesn't install Foundry, so the contract tests and the ABI checks run by hand.
 - No security review.
 
 ## Next
 
-- The other two operations, tested with real proofs.
+- Real proofs for the test address, and the accepted cases with them.
 - Foundry in CI, pinned by SHA-256, with the first contract that has logic.

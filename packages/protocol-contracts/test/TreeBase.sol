@@ -43,6 +43,9 @@ interface Vm {
     function accesses(address target)
         external
         returns (bytes32[] memory reads, bytes32[] memory writes);
+    function snapshotGasLastFrame(string calldata group, string calldata name)
+        external
+        returns (uint256);
     function snapshotValue(string calldata group, string calldata name, uint256 value) external;
 }
 

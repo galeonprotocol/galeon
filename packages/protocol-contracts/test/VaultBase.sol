@@ -35,6 +35,17 @@ contract VaultHarness is GaleonVault {
         commitments[commitment] = Issued(true, false, 0);
     }
 
+    function setSpent(uint256 nullifier) external {
+        spent[nullifier] = true;
+    }
+
+    function setRoot(V.Tree tree, uint256 root) external {
+        LeanTree.Data storage data = tree == V.Tree.State ? stateTree : keystoreTree;
+        uint256 old = data.root;
+        data.root = root;
+        _recordRoot(tree, old, root, data.size);
+    }
+
     function pull(address from, uint256 amount) external nonReentrant {
         _pull(from, amount);
     }

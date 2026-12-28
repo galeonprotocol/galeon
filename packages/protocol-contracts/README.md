@@ -23,6 +23,7 @@ and no key can move funds.
 | `generated/verifiers.json` | Source and creation code of the three verifiers. Never edit it by hand                 |
 | `scripts/verifiers.mjs`    | Generates that file from the keys in `packages/circuits/keys`, or checks it            |
 | `scripts/proofs.mjs`       | Writes the real proofs as call data for the tests, or checks them                      |
+| `snapshots/VaultGas.json`  | Gas of whole transactions. `forge test` fails if it changes                            |
 | `snapshots/TreeGas.json`   | Gas of one insert in each tree. `forge test` fails if it changes                       |
 
 It needs Foundry 1.11.0, which gets Solidity 0.8.39 by itself. From this folder:
@@ -36,7 +37,8 @@ pnpm poseidon:check # downloads the pinned generator and compares the result
 pnpm verifiers:check # makes the verifiers again from the keys, and the call data of the real proofs
 ```
 
-`forge test` and `abi:check` both fail if an entry is added or removed, or if a name, type, order,
+`abi:check` also fails if the vault has a call or an error that the interface doesn't have, except the two
+below. `forge test` and `abi:check` both fail if an entry is added or removed, or if a name, type, order,
 `indexed`, return type or mutability changes. The test only says that something changed. `abi:check`
 shows the line. A JSON ABI doesn't list the members of an enum, so `abi:check` can't see them. Only the
 test covers them: it pins the last member of each enum, which catches an added one, and its samples
@@ -50,7 +52,7 @@ would take too many calls. They skip no check, and refuse to deploy outside Foun
 If the gas changes on purpose, run this and then Prettier on `snapshots/`:
 
 ```sh
-forge test --match-contract TreeGasTest --gas-snapshot-check=false --gas-snapshot-emit=true
+forge test --match-contract GasTest --gas-snapshot-check=false --gas-snapshot-emit=true
 ```
 
 To change the ABI on purpose, edit the interface and `abi/entries.txt`, run `abi:export`, then run

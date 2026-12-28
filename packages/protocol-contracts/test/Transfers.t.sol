@@ -94,10 +94,15 @@ contract TransfersTest is VaultBase {
     /// @dev USDC calls the vault back during a transfer, once with each operation.
     function testNoOperationRunsDuringATransfer() external {
         V.DepositTerms memory deposit_;
-        bytes[] memory calls = new bytes[](3);
+        V.ProofRoots memory roots;
+        V.WithdrawTerms memory withdraw_;
+        V.PublicReturnTerms memory return_;
+        bytes[] memory calls = new bytes[](5);
         calls[0] = abi.encodeCall(target.register, (OWNER_A, 1, 1, bytes32(uint256(1)), 0, 1, ""));
         calls[1] = abi.encodeCall(target.deposit, (deposit_, "", "", ""));
         calls[2] = abi.encodeCall(target.publishApprovals, (11, 1));
+        calls[3] = abi.encodeCall(target.withdraw, (1, 1, roots, withdraw_, new bytes[](0), ""));
+        calls[4] = abi.encodeCall(target.publicReturn, (1, return_, "", ""));
         usdc.setMode(TestUsdc.Mode.CallBack, 0);
         for (uint256 i; i < calls.length; i++) {
             usdc.setCall(address(target), calls[i]);
