@@ -36,7 +36,8 @@ The app has three things to set up:
 - Proving runs in a worker, one proof at a time, and keeps the last circuit's key in memory.
 - Both engines check each proof against the key's own verification key before returning it. `proveRequest` then compares the public signals.
 - If arkworks fails to start, crashes or takes longer than `timeoutMs` (90 seconds, counted once the files are here), the same proof is made again with snarkjs, which the prover keeps using. A crash inside one of arkworks' threads shows up as that timeout.
-- A download may take 15 minutes. After that the proof fails and the engine stays.
+- `load(circuit)` downloads a circuit's files ahead of the first proof. They stay until the page closes or `close()` is called, about 29 MB for `transact_1x1`. A proof waits for a download in progress, and downloads the files itself if that failed.
+- A download may take 15 minutes. After that the proof fails and the engine stays. A proof that waited for an early download has 15 more for its own.
 - Errors are `ProverError` with a fixed `code`. Circuit errors can quote private inputs, so they are never passed on.
 - The witness is not logged or stored. It isn't wiped from the worker's memory either; `close()` ends the worker.
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The page's side: picks the engine, talks to the worker and falls back when an engine breaks.
 import type { CircuitInput, CircuitName, Prover } from '@galeon/wallet-core'
+import { Downloads } from './downloads.js'
 import {
   type Artifacts,
   type CircuitFiles,
@@ -35,6 +36,11 @@ export interface ProverOptions {
 
 export interface BrowserProver extends Prover {
   prove(circuit: CircuitName, input: CircuitInput): Promise<Groth16Result>
+  /**
+   * Downloads a circuit's files ahead of its first proof and keeps them until `close`. A proof
+   * waits for a download in progress. If it failed, the proof downloads them itself.
+   */
+  load(circuit: CircuitName): Promise<void>
   /** The engine in use. It changes to snarkjs if arkworks breaks. */
   readonly engine: EngineName
   /** Stops the worker. A proof in progress fails with `closed`. */
@@ -70,6 +76,7 @@ class WorkerProver implements BrowserProver {
   private queue: Promise<unknown> = Promise.resolve()
   private stop?: (err: ProverError) => void
   private closed = false
+  private readonly downloads = new Downloads(DOWNLOAD_LIMIT_MS)
 
   constructor(private readonly options: ProverOptions) {
     this.engine = chooseEngine(options.arkworksUrl)
@@ -82,19 +89,43 @@ class WorkerProver implements BrowserProver {
     return result
   }
 
+  async load(circuit: CircuitName): Promise<void> {
+    if (this.closed) throw new ProverError('closed')
+    await this.downloads.load(circuit, this.files(circuit))
+  }
+
   close(): void {
     this.closed = true
+    void this.downloads.close()
     this.reset(new ProverError('closed'))
   }
 
-  private async run(circuit: CircuitName, input: CircuitInput): Promise<Groth16Result> {
+  private files(circuit: CircuitName): CircuitFiles {
     const files = this.options.artifacts[circuit]
     if (!files) throw new ProverError('circuit unavailable')
+    return absoluteFiles(files)
+  }
+
+  private async run(circuit: CircuitName, input: CircuitInput): Promise<Groth16Result> {
+    const files = this.files(circuit)
+    const kept = await this.downloads.find(circuit)
+    if (!kept) return this.make(files, input)
+    try {
+      return await this.make(kept, input)
+    } catch (err) {
+      if (!(err instanceof ProverError) || !err.code.startsWith('artifact')) throw err
+      // The browser may drop what it kept when memory runs out.
+      this.downloads.forget(circuit, kept)
+      return this.make(files, input)
+    }
+  }
+
+  private async make(files: CircuitFiles, input: CircuitInput): Promise<Groth16Result> {
     const { arkworksUrl } = this.options
     const message = {
       arkworksUrl: arkworksUrl && absolute(arkworksUrl),
       threads: this.options.threads ?? defaultThreads(),
-      files: absoluteFiles(files),
+      files,
       input,
     }
     const { engine } = this

@@ -54,6 +54,8 @@ export interface WithdrawForm {
 export interface Services {
   readonly vault: Vault
   readonly prover: Prover
+  /** Downloads what a withdrawal needs, so that it doesn't have to wait for it. */
+  prepare?(): Promise<void>
   /**
    * Asks the simulated organisation for a payment. Resolves once it is in the vault, waiting for
    * approval. On a network nobody can: payments come from outside.
@@ -119,6 +121,8 @@ export class App {
       this.#session = await WalletSession.create(vault, prover, newPhrase(), {
         smallPayment: this.smallPayment,
       })
+      // Nobody waits for this. If it fails, the withdrawal downloads what is missing.
+      this.#services.prepare?.().catch(() => {})
       this.#show({ name: 'home' })
     } catch (err) {
       const problem = problemOf(err)

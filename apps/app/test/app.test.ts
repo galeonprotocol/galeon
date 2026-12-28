@@ -78,6 +78,33 @@ describe('the journey', () => {
   })
 })
 
+describe('what a withdrawal needs', () => {
+  it('is fetched once the wallet exists, and the screen does not wait for it', async () => {
+    const prepare = vi.fn(() => new Promise<void>(() => {}))
+    const { app, wire, received, vault } = await opened({ prepare })
+    wire.offline()
+    await app.create()
+    expect(prepare).not.toHaveBeenCalled()
+    wire.restore()
+    await received()
+    expect(app.state.screen.name).toBe('home')
+    expect(prepare).toHaveBeenCalledTimes(1)
+    app.openWithdraw()
+    await app.withdraw(ALL)
+    expect(vault.paidTo(SHOP)).toBe(TEST_PAYMENT)
+  })
+
+  it('says nothing if that fails, because the withdrawal tries again', async () => {
+    const prepare = () => Promise.reject(new ProverError('artifact download'))
+    const { app, seen, received, vault } = await opened({ prepare })
+    await received()
+    expect(seen.some((s) => 'problem' in s.screen && s.screen.problem)).toBe(false)
+    app.openWithdraw()
+    await app.withdraw(ALL)
+    expect(vault.paidTo(SHOP)).toBe(TEST_PAYMENT)
+  })
+})
+
 describe('the balance on the screen', () => {
   it('is what "all" sends, also when more is approved while the form is open', async () => {
     const { app, vault, pay, received } = await opened()

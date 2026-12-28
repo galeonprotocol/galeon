@@ -121,9 +121,13 @@ async function asksBeforeClosing({ page, screen, context }) {
 async function journey() {
   const app = await open()
   const { page, messages } = app
+  const keys = []
+  page.on('request', (r) => r.url().endsWith('/transact_1x1.zkey') && keys.push(r.url()))
   await receive(app)
+  assert.equal(keys.length, 1, 'the download starts with the wallet')
   assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true)
   await withdrawRest(app, await withdrawPart(app))
+  assert.equal(keys.length, 1, 'the files are downloaded once')
 
   const kept = await page.evaluate(async () => {
     const { localStorage, sessionStorage, indexedDB, caches, document } = globalThis
@@ -160,6 +164,24 @@ async function wrongFile() {
   await tap(texts.stopped.retry)
   await screen(texts.done.title)
   assert.deepEqual(messages, [])
+  await context.close()
+}
+
+/** The early download fails. Nobody is told, and the withdrawal downloads the files. */
+async function failedDownload() {
+  const files = '**/transact_1x1.*'
+  const app = await open((page) => page.route(files, (route) => route.abort()))
+  const { page, screen, tap, context } = app
+  await receive(app)
+  assert.equal(await page.getByRole('alert').textContent(), '')
+  await tap(texts.home.withdraw)
+  await tap(texts.withdraw.submit)
+  await screen(texts.stopped.title)
+  await app.alert(texts.problems.download)
+  await page.getByText(texts.stopped.nothingSent).waitFor()
+  await page.unroute(files)
+  await tap(texts.stopped.retry)
+  await screen(texts.done.title)
   await context.close()
 }
 
@@ -241,7 +263,15 @@ async function partSent() {
 }
 
 try {
-  await Promise.all([journey(), wrongFile(), ordinaryPage(), start(), partSent(), smallPayments()])
+  await Promise.all([
+    journey(),
+    wrongFile(),
+    failedDownload(),
+    ordinaryPage(),
+    start(),
+    partSent(),
+    smallPayments(),
+  ])
   console.log('browser test passed')
 } finally {
   await browser.close()

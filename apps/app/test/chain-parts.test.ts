@@ -4,11 +4,13 @@ import { MODULUS } from '@galeon/wallet-core'
 import { describe, expect, it, vi } from 'vitest'
 import { approvalSummary, httpApprovals, parseApprovals } from '../src/chain/approvals.js'
 import type { VaultLog } from '../src/chain/binding.js'
+import { connect } from '../src/chain/connect.js'
 import { walletEvents } from '../src/chain/events.js'
 import { NETWORK_FIELDS, parseNetwork } from '../src/chain/network.js'
 import { CallRefused, type RawLog, Rpc, httpTransport } from '../src/chain/rpc.js'
 import { NotSent, httpSender } from '../src/chain/sender.js'
 import { ConnectionError } from '../src/vault/vault.js'
+import { jsonBinding } from './chain-double.js'
 import { VAULT, refusal } from './setup.js'
 
 const reply = (body: unknown, ok = true) =>
@@ -60,6 +62,20 @@ describe('the network file', () => {
       expect(await refusal(read())).toBe(reason)
     }
     expect(await refusal((async () => parseNetwork(null))())).toBe('network chain')
+  })
+
+  it('puts the app together, which downloads the circuit when it prepares', async () => {
+    const get = vi.fn((_url: string) => Promise.reject(new TypeError('offline')))
+    vi.stubGlobal('fetch', get)
+    const pinned = (url: string) => ({ url, sha256: '' })
+    const files = { wasm: pinned('https://app.example/a'), zkey: pinned('https://app.example/b') }
+    const services = connect(file, { transact_1x1: files }, '/prover.js', jsonBinding)
+    expect(services.vault.identity.chain).toBe(84532n)
+    expect(services.pay).toBeUndefined()
+    expect(get).not.toHaveBeenCalled()
+    await expect(services.prepare?.()).rejects.toThrow('artifact download')
+    expect(get.mock.calls.map(([url]) => url)).toEqual([files.wasm.url, files.zkey.url])
+    vi.unstubAllGlobals()
   })
 })
 

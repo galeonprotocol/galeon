@@ -167,6 +167,87 @@ describe('createProver', () => {
   })
 })
 
+describe('load', () => {
+  const requests = () => web.seen.length
+
+  it('downloads the files once, before the first proof and for every later one', async () => {
+    const prover = createProver({ artifacts, ...local() })
+    const before = requests()
+    await Promise.all([prover.load('deposit'), prover.load('deposit')])
+    expect(requests() - before).toBe(2)
+    await expect(prover.prove('deposit', steps.input)).resolves.toHaveProperty('proof')
+    await prover.load('deposit')
+    expect(requests() - before).toBe(2)
+  })
+
+  it('lets a proof wait for a download in progress', async () => {
+    const prover = createProver({ artifacts, ...local() })
+    const before = requests()
+    const loading = prover.load('deposit')
+    await expect(prover.prove('deposit', steps.input)).resolves.toHaveProperty('proof')
+    await loading
+    expect(requests() - before).toBe(2)
+  })
+
+  it('keeps the files when the circuit changes or the worker breaks', async () => {
+    isolated()
+    const two = { ...artifacts, ragequit: { wasm: pin('sums.wasm'), zkey: pin('sums.zkey') } }
+    const breaks: ProveReply = { ok: false, code: 'engine', broken: true }
+    const setup = local(async ({ engine }) => (engine === 'arkworks' ? breaks : undefined))
+    const prover = createProver({ artifacts: two, arkworksUrl, ...setup })
+    await Promise.all([prover.load('deposit'), prover.load('ragequit')])
+    const before = requests()
+    await prover.prove('deposit', steps.input)
+    await prover.prove('ragequit', sums.input)
+    await prover.prove('deposit', steps.input)
+    expect(setup.workers).toHaveLength(2)
+    expect(requests()).toBe(before)
+  })
+
+  it('leaves the download to the proof after a failure', async () => {
+    const get = globalThis.fetch
+    const prover = createProver({ artifacts, ...local() })
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')))
+    await expect(prover.load('deposit')).rejects.toThrow('artifact download')
+    await expect(prover.prove('deposit', steps.input)).rejects.toThrow('artifact download')
+    vi.stubGlobal('fetch', get)
+    await expect(prover.prove('deposit', steps.input)).resolves.toHaveProperty('proof')
+    await expect(prover.load('deposit')).resolves.toBeUndefined()
+  })
+
+  it('refuses files that are changed or not listed', async () => {
+    const prover = createProver({ artifacts: { ragequit: artifacts.ragequit }, ...local() })
+    await expect(prover.load('ragequit')).rejects.toThrow('artifact hash')
+    await expect(prover.prove('ragequit', steps.input)).rejects.toThrow('artifact hash')
+    await expect(prover.load('deposit')).rejects.toThrow('circuit unavailable')
+  })
+
+  it('downloads again if the browser dropped the files', async () => {
+    const make = vi.spyOn(URL, 'createObjectURL')
+    const prover = createProver({ artifacts, ...local() })
+    await prover.load('deposit')
+    for (const { value } of make.mock.results) URL.revokeObjectURL(value as string)
+    const before = requests()
+    await expect(prover.prove('deposit', steps.input)).resolves.toHaveProperty('proof')
+    expect(requests() - before).toBe(2)
+    make.mockRestore()
+  })
+
+  it('stops with the prover, and lets go of the files', async () => {
+    const free = vi.spyOn(URL, 'revokeObjectURL')
+    const prover = createProver({ artifacts, ...local() })
+    await prover.load('deposit')
+    prover.close()
+    await vi.waitFor(() => expect(free).toHaveBeenCalledTimes(2))
+    await expect(prover.load('deposit')).rejects.toThrow('closed')
+    const early = createProver({ artifacts, ...local() })
+    const loading = expect(early.load('deposit')).rejects.toThrow('artifact download')
+    early.close()
+    await loading
+    free.mockRestore()
+  })
+})
+
 describe('when arkworks breaks', () => {
   const broken: ProveReply = { ok: false, code: 'engine', broken: true }
 

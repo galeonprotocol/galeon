@@ -6,6 +6,8 @@
 - Withdrawals survive a lost answer, no connection, a payment that waits for approval and a stale proof.
 - Generated withdrawals over a vault that drops, delays and reorders answers. In those runs, what left the vault matches what the app said.
 - Public exits by anyone are read, through the `exit` log in `src/chain/binding.ts`.
+- "Todo" leaves received payments under 1 USDC out until the person adds them.
+- The circuit files download in the background once the wallet is created.
 - Plain screens in Spanish, apart from the logic. Every wait shows a moving bar, and creating and withdrawing also count the seconds.
 - arkworks on an isolated page, with a run through the real screens in Chrome.
 - A deployed vault over RPC: events, summary, key registration, withdrawal and a sender interface. Tested against a double with real proofs and signatures.
@@ -23,7 +25,7 @@
 - The service that sends people's calls and pays their fees. The codes that promise a call wasn't sent are still to be agreed with it.
 - Addresses are checked for length only, not for their checksum.
 - The bar doesn't say how far a proof is, because the prover doesn't report it. A proof can't be cancelled either.
-- Circuit files are not kept by the app. Android may also close the page in the background, and that ends the wallet.
+- Circuit files are downloaded again each time the page opens, [#94](https://github.com/galeonprotocol/galeon/issues/94). Android may also close the page in the background, and that ends the wallet.
 - The main script is 1.5 MB, 590 KB compressed.
 - No security review, and no test with a screen reader or with recipients.
 
