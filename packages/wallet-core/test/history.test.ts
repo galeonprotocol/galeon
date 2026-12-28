@@ -43,13 +43,6 @@ describe('history', () => {
     expect(await reason(copy)).toBe('duplicate transaction')
   })
 
-  it('rejects a key record that replaces the nullifying or viewing key', async () => {
-    const rotation = log.filter((e) => e.kind === 'key').length - 1
-    expect(await reason(edit('key', () => ({ nkh: 1n }), rotation))).toBe('key replacement')
-    const pub = 'ab'.repeat(32)
-    expect(await reason(edit('key', () => ({ pub }), rotation))).toBe('key replacement')
-  })
-
   it('rejects public signals that do not match the replayed trees', async () => {
     const wrongRoot = edit('transact_1x1', (e) => {
       const signals = [...(field(e, 'publicSignals') as string[])]
@@ -89,8 +82,9 @@ describe('history', () => {
     ).not.toThrow()
   })
 
-  it('rejects a deposit with no value or another token', async () => {
-    expect(await reason(edit('deposit', () => ({ value: 0n })))).toBe('deposit intent')
+  it('rejects a deposit with a false value or another token', async () => {
+    expect(await reason(edit('deposit', () => ({ value: -1n })))).toBe('deposit intent')
+    expect(await reason(edit('deposit', () => ({ value: 0n })))).toBe('public signals')
     expect(await reason(edit('deposit', () => ({ token: 1n })))).toBe('deposit intent')
     expect(await reason(edit('deposit', () => ({ funder: 1n << 160n })))).toBe('deposit intent')
     expect(await reason(edit('deposit', () => ({ funder: -1n })))).toBe('deposit intent')

@@ -76,6 +76,12 @@ describe('an odd transaction by someone else', () => {
     await anaCarriesOn()
   })
 
+  it('can replace the keys of an account with others', async () => {
+    const { owner, auth } = luis.registration
+    chain.emit<KeyEvent>({ kind: 'key', owner, auth, nkh: 5n, pub: 'ab'.repeat(32) })
+    await anaCarriesOn()
+  })
+
   it('can repeat a commitment', async () => {
     chain.rawDeposit(5n, 1n, '02')
     chain.rawDeposit(5n, 1n, '02')

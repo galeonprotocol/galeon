@@ -10,7 +10,7 @@ import {
   lineageReasonOf,
 } from './envelope.js'
 import { WalletError, check } from './errors.js'
-import { type OperationEvent, type WalletEvent, operations, spends } from './events.js'
+import { type OperationEvent, type WalletEvent, operations, spentNullifiers } from './events.js'
 import type { WalletKeys } from './keys.js'
 import { H } from './field.js'
 import { type Note, NO_SOURCE, nullifier, precommitment, sameSource } from './notes.js'
@@ -53,6 +53,11 @@ export interface FoundNote {
 export interface SetAsideEnvelope {
   readonly at: EnvelopeAt
   readonly reason: string
+  /**
+   * True if it opened with this wallet's key, so someone meant it for this person. Otherwise
+   * nobody can say who it was for.
+   */
+  readonly mine: boolean
 }
 
 export interface ScanResult {
@@ -210,9 +215,15 @@ export async function scan(
   for (const { e, slot, job } of pending) {
     const at = { height: e.height, tx: e.tx, index: e.index, slot }
     const out = typeof job === 'number' ? settle(() => classify(cx, e, slot, opened[job])) : job
-    if (out.kind === 'set aside') setAside.push({ at, reason: out.reason })
+    const mine = typeof job === 'number'
+    if (out.kind === 'set aside') setAside.push({ at, reason: out.reason, mine })
     if (out.kind !== 'note') continue
     const cm = e.outputs[slot].cm
+    // Both have the same nullifier, so the second can never be spent and must not count.
+    if (byCommitment.has(cm)) {
+      setAside.push({ at, reason: 'repeated note', mine })
+      continue
+    }
     const f = { note: out.note, commitment: cm, at, ...linked(out, e, byCommitment, nk) }
     found.push(f)
     byCommitment.set(cm, f)
@@ -282,7 +293,7 @@ export function summarize(
   log: readonly WalletEvent[],
   found: readonly FoundNote[]
 ): WalletSummary {
-  const published = new Set(spends(log).map((e) => e.nullifier))
+  const published = new Set(spentNullifiers(log))
   const nk = keys.nk
   const rows = found.map(({ note, commitment, provenance }) => {
     const nf = nullifier(nk, commitment)

@@ -69,7 +69,9 @@ export function openFirst(
   const nonce = labeledExpand(SUITE, secret, 'base_nonce', key.context, 12)
   try {
     return chacha20poly1305(aeadKey, nonce, aad).decrypt(ct)
-  } catch {
-    return null
+  } catch (err) {
+    // A wrong tag is an envelope for someone else. Anything else is a broken cipher.
+    if (err instanceof Error && err.message === 'invalid tag') return null
+    throw err
   }
 }
