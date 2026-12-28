@@ -2,7 +2,7 @@
 // The screens. They draw the app's state and pass on what the person does, and decide nothing.
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import type { App, AppState, Screen, WithdrawForm } from '../app/app.js'
+import type { App, AppState, Offer, Screen, WithdrawForm } from '../app/app.js'
 import { formatAddress, formatAmount, testAddress } from '../app/format.js'
 import type { Problem } from '../app/problem.js'
 import { texts } from './texts.js'
@@ -123,15 +123,26 @@ function Home({ app, state, screen }: Props<'home'>) {
   )
 }
 
-function AmountFields({ available, form, change }: AmountProps) {
+function AmountFields({ offer, limit, form, change }: AmountProps) {
   const all = form.amount === 'all'
+  const sends = form.small ? offer.all + offer.small : offer.all
   return (
     <fieldset>
       <legend class="hidden">{texts.withdraw.title}</legend>
       <label>
         <input type="radio" name="how" checked={all} onChange={() => change({ amount: 'all' })} />
-        {texts.withdraw.all(formatAmount(available))}
+        {texts.withdraw.all(formatAmount(sends))}
       </label>
+      {all && offer.small > 0n && (
+        <label class="extra">
+          <input
+            type="checkbox"
+            checked={form.small === true}
+            onChange={(e) => change({ small: e.currentTarget.checked })}
+          />
+          {texts.withdraw.small(formatAmount(offer.small), formatAmount(limit))}
+        </label>
+      )}
       <label>
         <input type="radio" name="how" checked={!all} onChange={() => change({ amount: '' })} />
         {texts.withdraw.part}
@@ -152,7 +163,8 @@ function AmountFields({ available, form, change }: AmountProps) {
   )
 }
 interface AmountProps {
-  readonly available: bigint
+  readonly offer: Offer
+  readonly limit: bigint
   readonly form: WithdrawForm
   readonly change: (part: Partial<WithdrawForm>) => void
 }
@@ -166,7 +178,7 @@ function Withdraw({ app, form, setForm, screen }: Props<'withdraw'> & FormState)
   return (
     <Page app={app} title={texts.withdraw.title}>
       <form onSubmit={submit} noValidate>
-        <AmountFields available={screen.available} form={form} change={change} />
+        <AmountFields offer={screen} limit={app.smallPayment} form={form} change={change} />
         <label class="field">
           {texts.withdraw.destination}
           <input

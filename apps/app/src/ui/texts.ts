@@ -35,7 +35,9 @@ export const texts = {
   },
   withdraw: {
     title: '¿Cuánto quiere retirar?',
-    all: (amount: string) => `Todo, ${amount} USDC (recomendado)`,
+    all: (amount: string) => `Todo, ${amount} USDC`,
+    small: (amount: string, limit: string) =>
+      `Agregar también ${amount} USDC de pagos menores de ${limit} USDC`,
     part: 'Una parte',
     amount: 'Monto en USDC',
     destination: '¿A dónde lo envía?',
@@ -72,6 +74,7 @@ export const texts = {
   problems: {
     amount: 'Escriba un monto, por ejemplo 25 o 25,50.',
     'amount changed': 'Su saldo cambió. Revise el monto y toque Retirar otra vez.',
+    'only small': 'Lo que puede retirar ahora son pagos pequeños. Agréguelos para retirarlos.',
     address: 'Esa dirección no está completa. Cópiela otra vez.',
     balance: 'No tiene tanto dinero. Escriba un monto menor.',
     waiting: 'Una parte de su dinero todavía está en revisión. Espere o retire menos.',

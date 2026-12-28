@@ -3,7 +3,7 @@
 // and carry on later from the same place, without paying anything twice.
 import { WalletError } from '@galeon/wallet-core'
 import { ConnectionError, neverSent } from '../vault/vault.js'
-import type { Part } from './choose.js'
+import type { Amount, Part } from './choose.js'
 import type { PreparedWithdrawal, WalletSession } from './wallet-session.js'
 
 export interface Progress {
@@ -40,7 +40,7 @@ export class Withdrawal {
 
   static async plan(
     wallet: WalletSession,
-    amount: bigint | 'all',
+    amount: Amount,
     destination: bigint
   ): Promise<Withdrawal> {
     return new Withdrawal(wallet, await wallet.plan(amount), destination)

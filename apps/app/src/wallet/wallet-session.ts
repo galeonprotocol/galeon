@@ -33,7 +33,8 @@ import {
   checkAddress,
   withdrawTerms,
 } from '../vault/vault.js'
-import { type Part, choose } from './choose.js'
+import { type Amount, type Part, choose } from './choose.js'
+import { SMALL_PAYMENT } from './settings.js'
 
 /** A new Spanish recovery phrase of 12 words. */
 export const newPhrase = (): string => generateMnemonic(spanish)
@@ -59,6 +60,8 @@ export interface WalletView {
   readonly balance: bigint
   /** What can be withdrawn now. */
   readonly available: bigint
+  /** The part of `available` in small payments, which "all" leaves out. */
+  readonly small: bigint
   readonly payments: readonly Payment[]
   /** Payments sealed to this person that the wallet can't use. They aren't in the balance. */
   readonly setAside: number
@@ -74,20 +77,30 @@ export interface Held {
   readonly note: Note
   readonly nullifier: bigint
   readonly approved: boolean
+  /** A small payment someone sent, or what is left of one. */
+  readonly small: boolean
+}
+
+export interface SessionOptions {
+  readonly language?: Language
+  /** Received payments below this count as small. */
+  readonly smallPayment?: bigint
 }
 
 export class WalletSession {
   readonly #vault: Vault
   readonly #prover: Prover
   readonly #keys: WalletKeys
+  readonly #smallPayment: bigint
   /** Notes this wallet saw spent by its own withdrawals, and the last history it believed. */
   readonly #confirmed = new Set<bigint>()
   #seen: VaultHistory | undefined
 
-  private constructor(vault: Vault, prover: Prover, keys: WalletKeys) {
+  private constructor(vault: Vault, prover: Prover, keys: WalletKeys, smallPayment: bigint) {
     this.#vault = vault
     this.#prover = prover
     this.#keys = keys
+    this.#smallPayment = smallPayment
   }
 
   /** Opens a new wallet from its phrase and registers its public keys with the vault. */
@@ -95,7 +108,7 @@ export class WalletSession {
     vault: Vault,
     prover: Prover,
     phrase: string,
-    language: Language = 'spanish'
+    { language = 'spanish', smallPayment = SMALL_PAYMENT }: SessionOptions = {}
   ): Promise<WalletSession> {
     const { identity } = vault
     const keys = await deriveKeys(phrase, identity, { language })
@@ -105,7 +118,7 @@ export class WalletSession {
     // A receipt says that some transaction landed. Only the vault can say it was this one.
     const kept = await vault.viewingKey(keys.owner).catch(() => undefined)
     if (kept !== keys.registration.pub) throw new ConnectionError(true)
-    return new WalletSession(vault, prover, keys)
+    return new WalletSession(vault, prover, keys, smallPayment)
   }
 
   /** Public address of the wallet's owner. Whoever pays this person needs it. */
@@ -115,16 +128,18 @@ export class WalletSession {
 
   async view(): Promise<WalletView> {
     const { held, payments, setAside } = await this.#load()
+    const ready = held.filter((h) => h.approved)
     return {
       balance: sum(held),
-      available: sum(held.filter((h) => h.approved)),
+      available: sum(ready),
+      small: sum(ready.filter((h) => h.small)),
       payments,
       setAside,
     }
   }
 
   /** The withdrawals it takes to pay out `amount`. Each one spends a single note. */
-  async plan(amount: bigint | 'all'): Promise<readonly Part[]> {
+  async plan(amount: Amount): Promise<readonly Part[]> {
     return choose((await this.#load()).held, amount)
   }
 
@@ -239,12 +254,24 @@ export class WalletSession {
     const { found, setAside } = await scan(this.#keys, log)
     const admitted = new Set(log.flatMap((e) => (e.kind === 'admit' ? [e.leaf] : [])))
     const approved = (n: Note): boolean => admitted.has(H(n.label))
+    // What an envelope says of a payment's past doesn't count, because whoever pays writes it.
+    const received = found.filter((f) => f.received && !f.change && f.note.value > 0n)
+    const payments: Payment[] = received.map((f) => ({
+      height: f.at.height,
+      value: f.note.value,
+      approved: approved(f.note),
+    }))
+    const small = new Set(
+      found.filter((f) => f.received && f.startValue < this.#smallPayment).map((f) => f.commitment)
+    )
     const held: Held[] = summarize(this.#keys, log, found)
       .rows.filter((r) => !r.spent && r.note.value > 0n)
-      .map(({ note, nullifier }) => ({ note, nullifier, approved: approved(note) }))
-    const payments: Payment[] = found
-      .filter((f) => f.received && f.note.parent === 0n && f.note.value > 0n)
-      .map((f) => ({ height: f.at.height, value: f.note.value, approved: approved(f.note) }))
+      .map(({ note, nullifier, commitment }) => ({
+        note,
+        nullifier,
+        approved: approved(note),
+        small: small.has(commitment),
+      }))
     return { log, held, payments, time, setAside: setAside.filter((x) => x.mine).length }
   }
 }

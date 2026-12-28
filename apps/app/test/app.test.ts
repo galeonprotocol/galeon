@@ -83,16 +83,58 @@ describe('the balance on the screen', () => {
     const { app, vault, pay, received } = await opened()
     await received()
     app.openWithdraw()
-    expect(app.state.screen).toMatchObject({ name: 'withdraw', available: TEST_PAYMENT })
+    expect(app.state.screen).toMatchObject({ name: 'withdraw', all: TEST_PAYMENT, small: 0n })
     await pay(BigInt(app.address!), TEST_PAYMENT)
     await app.withdraw(ALL)
-    const more = { name: 'withdraw', problem: 'amount changed', available: 2n * TEST_PAYMENT }
+    const offer = { all: 2n * TEST_PAYMENT, small: 0n }
+    const more = { name: 'withdraw', problem: 'amount changed', ...offer }
     expect(app.state.screen).toEqual(more)
     expect(app.state.wallet.available).toBe(2n * TEST_PAYMENT)
     expect(vault.paidTo(SHOP)).toBe(0n)
     await app.withdraw(ALL)
     expect(app.state.screen).toMatchObject({ name: 'done', amount: 2n * TEST_PAYMENT })
     expect(vault.paidTo(SHOP)).toBe(2n * TEST_PAYMENT)
+  })
+
+  it('keeps small payments out of "all" until the person adds them', async () => {
+    const { app, vault, pay, received } = await opened()
+    await received()
+    const small = 400_000n
+    await pay(BigInt(app.address!), small)
+    await app.home()
+    expect(app.state.wallet).toMatchObject({ available: TEST_PAYMENT + small, small })
+    app.openWithdraw()
+    expect(app.state.screen).toEqual({ name: 'withdraw', all: TEST_PAYMENT, small })
+    await app.withdraw(ALL)
+    expect(app.state.screen).toMatchObject({ name: 'done', amount: TEST_PAYMENT })
+    await app.home()
+    // Only the small one is left. It isn't lost, but it takes a decision.
+    app.openWithdraw()
+    expect(app.state.screen).toEqual({ name: 'withdraw', all: 0n, small })
+    await app.withdraw(ALL)
+    expect(app.state.screen).toMatchObject({ problem: 'only small', all: 0n, small })
+    expect(vault.paidTo(SHOP)).toBe(TEST_PAYMENT)
+    // Another one arrives, so the amount the person agreed to isn't the same any more.
+    await pay(BigInt(app.address!), small)
+    await app.withdraw({ ...ALL, small: true })
+    expect(app.state.screen).toMatchObject({
+      problem: 'amount changed',
+      all: 0n,
+      small: 2n * small,
+    })
+    await app.withdraw({ ...ALL, small: true })
+    expect(app.state.screen).toMatchObject({ name: 'done', amount: 2n * small })
+    expect(vault.paidTo(SHOP)).toBe(TEST_PAYMENT + 2n * small)
+  })
+
+  it('takes the limit for small payments as a setting', async () => {
+    const all = await world()
+    const services = { vault: line(all.vault).vault, prover: watched().prover }
+    const app = new App(services, () => {}, undefined, TEST_PAYMENT + 1n)
+    await app.create()
+    await all.pay(BigInt(app.address!), TEST_PAYMENT)
+    await app.home()
+    expect(app.state.wallet).toMatchObject({ available: TEST_PAYMENT, small: TEST_PAYMENT })
   })
 
   it('is marked as old, and can not be withdrawn, until it was read again', async () => {

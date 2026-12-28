@@ -17,7 +17,9 @@ describe('receiving', () => {
   it('starts empty, shows a payment, and frees it once approved', async () => {
     const { organisation, approvals, wallet } = await world()
     const ana = await wallet()
-    expect(await ana.view()).toEqual({ balance: 0n, available: 0n, payments: [], setAside: 0 })
+    expect(await ana.view()).toEqual({
+      ...{ balance: 0n, available: 0n, small: 0n, payments: [], setAside: 0 },
+    })
 
     const tx = await organisation.pay(ana.owner, 75n * USDC)
     const waiting = await ana.view()
@@ -27,6 +29,27 @@ describe('receiving', () => {
 
     expect(await approvals.review(tx)).toBe(true)
     expect(await ana.view()).toMatchObject({ available: 75n * USDC })
+  })
+
+  it('counts small payments and what is left of them apart, but not the rest of others', async () => {
+    const { vault, wallet, pay } = await world()
+    const ana = await wallet()
+    // The limit itself isn't small.
+    for (const value of [2n * USDC, USDC, USDC - 1n]) await pay(ana.owner, value)
+    expect(await ana.view()).toMatchObject({ available: 4n * USDC - 1n, small: USDC - 1n })
+    const take = async (value: bigint, amount: bigint) => {
+      const parts = await ana.plan(amount)
+      expect(parts).toHaveLength(1)
+      await ana.send(await ana.prove(parts[0], SHOP))
+      expect(vault.paidTo(SHOP)).toBe(value)
+    }
+    await take(USDC / 2n, USDC / 2n) // from the small one, the smallest that covers it
+    await take(2n * USDC, (3n * USDC) / 2n) // from the 2 USDC
+    const half = USDC / 2n
+    expect(await ana.view()).toMatchObject({ available: 2n * USDC - 1n, small: half - 1n })
+    const other = await WalletSession.create(vault, prover, newPhrase(), { smallPayment: 0n })
+    await pay(other.owner, 1n)
+    expect(await other.view()).toMatchObject({ available: 1n, small: 0n })
   })
 
   it('shows nothing to anyone else', async () => {

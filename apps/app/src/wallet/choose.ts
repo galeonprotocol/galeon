@@ -10,18 +10,25 @@ export interface Part {
   readonly amount: bigint
 }
 
-type Choice = Pick<Held, 'nullifier' | 'approved'> & { readonly note: { readonly value: bigint } }
+type Choice = Pick<Held, 'nullifier' | 'approved' | 'small'> & {
+  readonly note: { readonly value: bigint }
+}
+
+/** `all` leaves small payments out. */
+export type Amount = bigint | 'all' | 'all and small'
 
 const total = (held: readonly Choice[]): bigint => held.reduce((sum, h) => sum + h.note.value, 0n)
 
 /** The smallest note that covers `amount`, or else the fewest, largest first. */
-export function choose(held: readonly Choice[], amount: bigint | 'all'): readonly Part[] {
+export function choose(held: readonly Choice[], amount: Amount): readonly Part[] {
   const ready = held
     .filter((h) => h.approved)
     .sort((a, b) => (a.note.value > b.note.value ? -1 : a.note.value < b.note.value ? 1 : 0))
-  if (amount === 'all') {
+  if (typeof amount === 'string') {
     if (!ready.length) throw new WalletError(held.length ? 'waiting for approval' : 'balance')
-    return ready.map((h) => ({ nullifier: h.nullifier, amount: h.note.value }))
+    const chosen = ready.filter((h) => !h.small || amount === 'all and small')
+    if (!chosen.length) throw new WalletError('only small payments')
+    return chosen.map((h) => ({ nullifier: h.nullifier, amount: h.note.value }))
   }
   if (amount <= 0n) throw new WalletError('amount')
   if (amount > total(held)) throw new WalletError('balance')

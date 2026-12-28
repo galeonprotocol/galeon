@@ -104,12 +104,13 @@ Vite builds the app into static files, because it has no server and no pages to 
 
 ## How a withdrawal behaves
 
-- Withdrawing everything is the default. The circuit spends one payment at a time, so several payments take several proofs, sent one after the other to the same address.
+- "Todo" is the default. The circuit spends one payment at a time, so several payments take several proofs, sent one after the other to the same address.
 - An amount uses the smallest payment that covers it.
 - Before each send, the app looks in the vault for an earlier one. If the answer is lost, it looks again and sends the same proof, so nothing is paid twice.
 - A withdrawal whose answer was lost stays open until the vault shows it, or shows a block past its deadline of 30 minutes. Until then the only button is "Revisar ahora". It can send again, but only the same payment, which the vault takes once, and with the same deadline.
 - The app says that nothing was sent only when the sender, or what it reads from the vault, shows that. A transaction that failed doesn't count, because the call could still land in another one.
 - The change names the destination, so a withdrawal to one address is never taken for one to another.
+- "Todo" leaves out received payments under 1 USDC, and what is left of them, because each payment takes its own proof and transfer. The form shows them apart, and the person can add them. `src/wallet/settings.ts` sets the limit.
 - "Todo" sends the amount on the form. If the balance changes meanwhile, the app shows the new amount and asks again.
 - After a withdrawal, and whenever the person goes home, the old balance is hidden until it is read again. A node that is behind doesn't bring back money the app already saw leave. One up to ten minutes behind doesn't hide a payment it already showed.
 - Every wait ends: two minutes for a read and three for a call that was sent. `src/vault/limits.ts` sets both.
@@ -127,4 +128,4 @@ pnpm --filter @galeon/app test:coverage
 pnpm --filter @galeon/app test:browser
 ```
 
-Every proof in both is real. The tests of `src/chain` put the simulated vault behind JSON-RPC, with an encoding of their own. The network double in `test/unruly-vault.ts` drops, delays and reorders answers from a seed, and checks that what left the vault is what the person was told. `PAID_ONCE=101-200` before the first command tries other seeds. `test:browser` builds the app and goes through its screens in Chrome, with a dropped connection and with an altered key file. The coverage report leaves out `src/ui` and `src/demo/demo.ts`, which only that test runs.
+Every proof in both is real. The tests of `src/chain` put the simulated vault behind JSON-RPC, with an encoding of their own. The network double in `test/unruly-vault.ts` drops, delays and reorders answers from a seed, and checks that what left the vault is what the person was told. `PAID_ONCE=101-200` before the first command tries other seeds. `test:browser` builds the app and goes through its screens in Chrome, with a dropped connection, an altered key file and a higher limit for small payments. The coverage report leaves out `src/ui` and `src/demo/demo.ts`, which only that test runs.

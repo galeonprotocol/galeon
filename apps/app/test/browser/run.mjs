@@ -2,7 +2,8 @@
 // Builds the app and goes through it in Chrome, as a person would. Needs `circuits`, and the
 // prover's `build:wasm` and `build`.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
@@ -13,10 +14,25 @@ process.chdir(root)
 await build({ logLevel: 'error' })
 const server = await preview({ logLevel: 'error', preview: { port: 0, strictPort: false } })
 const base = `http://localhost:${server.httpServer.address().port}/`
+
+/** The same app with a higher limit, so that the 75 USDC of the test payment count as small. */
+const small = mkdtempSync(join(tmpdir(), 'galeon-app-'))
+const settings = {
+  name: 'higher-limit',
+  transform: (code, id) =>
+    id.endsWith('/src/wallet/settings.ts')
+      ? 'export const SMALL_PAYMENT = 100_000_000n'
+      : undefined,
+}
+const other = { logLevel: 'error', build: { outDir: small, emptyOutDir: true } }
+await build({ ...other, plugins: [settings] })
+const smallServer = await preview({ ...other, preview: { port: 0, strictPort: false } })
+const smallBase = `http://localhost:${smallServer.httpServer.address().port}/`
+
 const browser = await chromium.launch({ channel: 'chrome' })
 
 /** Opens the app in a clean profile. `messages` collects everything the page logs. */
-async function open(prepare = async () => {}) {
+async function open(prepare = async () => {}, address = base) {
   const context = await browser.newContext({ viewport: { width: 360, height: 640 } })
   const page = await context.newPage()
   page.setDefaultTimeout(60_000)
@@ -24,7 +40,7 @@ async function open(prepare = async () => {}) {
   page.on('console', (m) => messages.push(m.text()))
   page.on('pageerror', (e) => messages.push(String(e)))
   await prepare(page)
-  await page.goto(base)
+  await page.goto(address)
   /** Waits for a screen, and checks that it says the vault is simulated and fits the width. */
   const screen = async (title) => {
     await page.getByRole('heading', { name: title, exact: true }).waitFor()
@@ -182,6 +198,23 @@ async function start() {
   await context.close()
 }
 
+/** Small payments stay out of "Todo" until the person adds them. */
+async function smallPayments() {
+  const app = await open(undefined, smallBase)
+  const { page, screen, tap, context } = app
+  await receive(app)
+  await tap(texts.home.withdraw)
+  await page.getByLabel(texts.withdraw.all('0'), { exact: true }).waitFor()
+  await tap(texts.withdraw.submit)
+  await app.alert(texts.problems['only small'])
+  await page.getByLabel(texts.withdraw.small('75', '100')).check()
+  await page.getByLabel(texts.withdraw.all('75'), { exact: true }).waitFor()
+  await tap(texts.withdraw.submit)
+  await screen(texts.done.title)
+  await page.getByText(texts.done.body('75')).waitFor()
+  await context.close()
+}
+
 /** Two payments, and the connection drops during the second: one part went out, one didn't. */
 async function partSent() {
   const app = await open()
@@ -208,10 +241,12 @@ async function partSent() {
 }
 
 try {
-  await Promise.all([journey(), wrongFile(), ordinaryPage(), start(), partSent()])
+  await Promise.all([journey(), wrongFile(), ordinaryPage(), start(), partSent(), smallPayments()])
   console.log('browser test passed')
 } finally {
   await browser.close()
   await server.close()
+  await smallServer.close()
+  rmSync(small, { recursive: true, force: true })
 }
 process.exit(0) // the build keeps threads open

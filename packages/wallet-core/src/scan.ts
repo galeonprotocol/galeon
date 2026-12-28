@@ -47,6 +47,13 @@ export interface FoundNote {
    * a transfer from another owner, or a deposit none of the wallet's accounts funded.
    */
   readonly received: boolean
+  /**
+   * True if it came out of spending another of the wallet's notes in the same event. The note's
+   * own `parent` proves nothing, because whoever pays writes it.
+   */
+  readonly change: boolean
+  /** Value of the note its change chain starts from: its own, unless it is change. */
+  readonly startValue: bigint
 }
 
 /** An envelope the wallet can't use. The reason is a fixed code and holds no contents. */
@@ -240,18 +247,22 @@ function linked(
   e: OperationEvent,
   byCommitment: ReadonlyMap<bigint, FoundNote>,
   nk: bigint
-): Pick<FoundNote, 'provenance' | 'received'> {
+): Omit<FoundNote, 'note' | 'commitment' | 'at'> {
   const { note, provenance, received } = out
-  if (note.parent === 0n) return { provenance, received }
+  const start = { change: false, startValue: note.value }
+  if (note.parent === 0n) return { provenance, received, ...start }
   const parent = byCommitment.get(note.parent)
   const spendsParent = e.kind !== 'deposit' && e.nullifier === nullifier(nk, note.parent)
-  const chained = parent && spendsParent ? parent.received : true
-  if (!provenance.verified) return { provenance, received: chained }
-  if (!parent || !spendsParent) return { provenance: unverified('parent'), received: chained }
-  if (!sameSource(note.source, parent.note.source)) {
-    return { provenance: unverified('source'), received: chained }
+  if (!parent || !spendsParent) {
+    const reason = provenance.verified ? unverified('parent') : provenance
+    return { provenance: reason, received: true, ...start }
   }
-  return { provenance: parent.provenance, received: chained }
+  const chain = { received: parent.received, change: true, startValue: parent.startValue }
+  if (!provenance.verified) return { provenance, ...chain }
+  if (!sameSource(note.source, parent.note.source)) {
+    return { provenance: unverified('source'), ...chain }
+  }
+  return { provenance: parent.provenance, ...chain }
 }
 
 const unverified = (reason: string): Provenance => ({ verified: false, reason })

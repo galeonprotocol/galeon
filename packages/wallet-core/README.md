@@ -84,6 +84,7 @@ One envelope never stops a scan.
 - Only failures caused by an envelope count as "not ours" or "set aside". Any other error, such as an unusable viewing key, missing Web Crypto or an X25519 engine that breaks halfway, is thrown.
 - A note that appears twice counts once, because both have the same nullifier. The second is set aside with reason `repeated note`.
 - `mine` says whether a set-aside envelope opened with this wallet's key. If it didn't, nobody can say who it was for.
+- `change` and `startValue` say whether a note is change and what the payment it started from was worth. They come from what the event spent, not from the envelope.
 - A public exit (`exit`) marks its note as spent.
 - Envelopes the wallet can't use (wrong length, version or KEM id, a value at or above the modulus, a note that does not open its commitment, another token) are set aside with their event position, output slot and a reason code. They never count in the balance. Reasons are fixed codes and never include envelope contents.
 - `seal` checks only the commitment opening for `transfer` envelopes, so change keeps its input's history fields. `deposit` and `asp` envelopes are checked in full.

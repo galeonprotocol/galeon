@@ -315,6 +315,33 @@ describe('received notes', () => {
     expect(summarize(w, chain.log, [f]).balance).toBe(600n)
   })
 
+  it('start at a deposit, whatever its envelope says it comes from', async () => {
+    const chain = new Chain()
+    chain.register(w)
+    const mine = await deposit(chain, w, await makeAsp(), UNIT, 0n)
+    // Someone else's deposit that claims to be change of a bigger note, or of no known one.
+    for (const parent of [commitment(mine), 5n]) {
+      const n = { ...falseHistory(1000n), parent }
+      const cm = commitment(n)
+      const wire = await encrypt(w.registration.pub, plaintext(n), cm)
+      chain.rawDeposit(cm, 1000n, wire, n.label)
+      const f = (await scan(w, chain.log)).found.at(-1)
+      expect(f).toMatchObject({ received: true, change: false, startValue: 1000n })
+    }
+  })
+
+  it('pass their first value to change, and to change of change', async () => {
+    const { chain, note } = await received(false)
+    const [once] = await spend(chain, w, note, [{ owner: w.owner, value: 100n }])
+    await spend(chain, w, once, [{ owner: w.owner, value: 10n }])
+    const { found } = await scan(w, chain.log)
+    expect(found.map((f) => [f.note.value, f.change, f.startValue])).toEqual([
+      [600n, false, 600n],
+      [100n, true, 600n],
+      [10n, true, 600n],
+    ])
+  })
+
   it('pass the received flag to change', async () => {
     const { chain, note } = await received(false)
     await spend(chain, w, note, [{ owner: w.owner, value: 100n }])

@@ -4,11 +4,12 @@ import { choose } from '../src/wallet/choose.js'
 import { refusal } from './setup.js'
 
 /** One note per value, named by its place. Those after `|` wait for approval. */
-const notes = (ready: bigint[], waiting: bigint[] = []) =>
+const notes = (ready: bigint[], waiting: bigint[] = [], small: bigint[] = []) =>
   [...ready, ...waiting].map((value, i) => ({
     note: { value },
     nullifier: BigInt(i),
     approved: i < ready.length,
+    small: small.includes(value),
   }))
 const reason = (...args: Parameters<typeof choose>) => refusal((async () => choose(...args))())
 
@@ -34,6 +35,13 @@ describe('choose', () => {
       { nullifier: 0n, amount: 5n },
       { nullifier: 1n, amount: 5n },
     ])
+  })
+
+  it('leaves small payments out of everything unless asked', async () => {
+    const held = notes([50n, 1n, 2n], [], [1n])
+    expect(choose(held, 'all').map((p) => p.amount)).toEqual([50n, 2n])
+    expect(choose(held, 'all and small').map((p) => p.amount)).toEqual([50n, 2n, 1n])
+    expect(await reason(notes([1n], [7n], [1n]), 'all')).toBe('only small payments')
   })
 
   it('says why it cannot', async () => {
