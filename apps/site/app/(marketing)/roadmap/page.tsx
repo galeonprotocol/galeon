@@ -61,7 +61,7 @@ export default function RoadmapPage() {
             <p className="actions">
               <SiteLinkAnchor
                 className="link"
-                link={{ label: 'The repository', href: LINKS.github, external: true }}
+                link={{ label: 'The board', href: LINKS.board, external: true }}
               />
             </p>
           </div>

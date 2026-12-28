@@ -10,7 +10,7 @@ Approved on 25 October 2026 as the round-4 prototype: Plain Sight's quiet, ruled
 
 - One artistic moment: the master mark engraved in lines in the hero (canvas), and again as a static engraving on the closing band.
 - Very large light display type with hanging lines; few words per screen.
-- Content in ruled rows and columns: facts row, three steps with line diagrams, a who-sees-what table, a dated trust ledger with a plan beside each gap.
+- Content in ruled rows and columns: facts row, three steps with line diagrams, a who-sees-what table, a trust ledger: what the design fixes and what an operator decides.
 - Full-bleed bands for the problem (ink), the creed (sea) and the close (sea).
 - No dark mode yet. No cookies or trackers.
 
@@ -82,7 +82,7 @@ Colour rule from the logo: sea `#1D5C5E` for the big mark, ink for anything unde
 
 ## Copy
 
-All words live in `content/landing.ts`, `content/about.ts` and `content/roadmap.ts`. The brand name comes from `SITE_NAME` in `lib/site.ts`. Voice: "you" is the person being paid, "we" is the team, every sentence is true of the code today or marked as intent. Never "mixer", "untraceable", "anonymous", "audited" for our own code, "production-ready" or finance framing; no competitor names; no em dashes in headlines. The roadmap's gaps and plans must match the trust ledger on the landing.
+All words live in `content/landing.ts`, `content/about.ts` and `content/roadmap.ts`. The brand name comes from `SITE_NAME` in `lib/site.ts`. Voice: "you" is the person being paid, "we" is the team, every sentence is true of the code today or marked as intent. Never "mixer", "untraceable", "anonymous", "audited" for our own code, "production-ready" or finance framing; no competitor names; no em dashes in headlines. The roadmap must agree with the trust ledger on the landing.
 
 ## SEO and sharing
 

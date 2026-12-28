@@ -1,9 +1,8 @@
 /**
  * Landing copy. Every word on `/` lives here.
  *
- * Source: research/round4/copy/final.json (25 October 2026), revised after
- * the October review: no chain named, no status disclaimers, shorter body
- * copy, and a framework view of trust. The brand name comes from `SITE_NAME`
+ * It describes the 2027 design (docs/decisions/0001-2027-architecture.md) and
+ * says what isn't built yet. No chain is named. The brand name comes from `SITE_NAME`
  * in `lib/site.ts`; change it there. Two lines depend on the name itself and
  * must be rewritten if it changes: the copyright line and the mark's
  * accessible name.
@@ -49,7 +48,7 @@ const CONTACT: SiteLink = CONTACT_EMAIL
   ? { label: 'Write to the team', href: `mailto:${CONTACT_EMAIL}` }
   : { label: 'Write to the team', href: LINKS.issues, external: true }
 
-const LITEPAPER: SiteLink = { label: 'Litepaper', href: LINKS.litepaper, external: true }
+const DESIGN: SiteLink = { label: 'Design', href: LINKS.design, external: true }
 const SOURCE: SiteLink = { label: 'Source', href: LINKS.github, external: true }
 const VIEW_SOURCE: SiteLink = { label: 'View the source', href: LINKS.github, external: true }
 
@@ -57,14 +56,14 @@ export const META = {
   title: `${BRAND} · Open-source privacy for public blockchains`,
   // chat apps show this as the link preview's headline: it names the brand, as the tab title does
   ogTitle: `${BRAND} · Privacy at the level you need`,
-  ogDescription: `${BRAND} is an open-source privacy protocol for public blockchains, built in Colombia. Stealth addresses, privacy pools and zero-knowledge proofs, used as far as you need.`,
+  ogDescription: `${BRAND} is an open-source privacy protocol for public blockchains, in development in Colombia. Stealth addresses, privacy pools and zero-knowledge proofs, used as far as you need.`,
 } as const
 
 export const NAV_COPY = {
   home: `${BRAND} home`,
   skip: 'Skip to content',
   links: NAV,
-  tools: [LITEPAPER, SOURCE],
+  tools: [DESIGN, SOURCE],
   menu: 'Menu',
   close: 'Close',
   /** The bar's theme button: pressed means dark is on. */
@@ -72,7 +71,7 @@ export const NAV_COPY = {
 } as const
 
 export const HERO = {
-  eyebrow: 'Open-source privacy protocol',
+  eyebrow: 'Open-source privacy protocol · in development',
   title: {
     lines: [
       ['Privacy', 0],
@@ -83,7 +82,7 @@ export const HERO = {
   } satisfies DisplayTitle,
   /** Rendered as one paragraph with the three technologies in bold. */
   lede: {
-    lead: `${BRAND} keeps payments on public blockchains private with`,
+    lead: `${BRAND} is being built to keep payments on public blockchains private, with`,
     tech: ['stealth addresses', 'privacy pools', 'zero-knowledge proofs'],
     tail: 'Use only what you need.',
   },
@@ -116,49 +115,49 @@ export const HOW = {
     size: { desktop: 124, phone: 44 },
     redact: 'privacy',
   } satisfies DisplayTitle,
-  lede: 'Start with the first level. Add the other two when you need them.',
+  lede: 'This is the design. | Under each level is how far it has got.',
   steps: [
     {
       n: '01',
       name: 'Hidden in plain sight',
-      mono: 'One-time addresses · EIP-5564',
+      mono: 'One-time addresses · library written, link planned',
       line: 'Each payment lands | at its own one-time address.',
-      text: 'A Port is a payment link you share. Every payment through it gets a fresh address that only your keys can spend from. The Port itself is public, with the wallet that created it, so create it from a wallet that does not name you. Payers use the wallet they already have.',
+      text: 'You will share one receive link. Whoever pays you uses it to work out a fresh address (EIP-5564), and only your keys can spend from it. The chain shows the payment and its amount, without your usual address.',
     },
     {
       n: '02',
       name: 'Out of reach',
-      mono: 'Approval-gated pool · Privacy Pools model',
-      line: 'Funds pass through an approval-gated pool, | and the chain stops showing | which deposit paid which withdrawal.',
-      text: 'Only money that came through a Port can enter. Your browser proves your deposit is in the approved set without saying which one, and the contract checks that proof on-chain. Who approves deposits is up to whoever runs it: the reference deployment approves every one.',
+      mono: 'Shared pool · first version in progress',
+      line: 'Payments sit in a shared pool, | and the chain stops showing | which deposit paid which withdrawal.',
+      text: 'When you withdraw, your device will prove that the money came from an approved deposit without saying which one. The contract checks the proof. You can take out part and leave the rest inside. Matching amounts or times, or a small pool, can still hint at which one.',
     },
     {
       n: '03',
       name: 'Yours to tell',
-      mono: 'Selective disclosure · PDF reports',
+      mono: 'Selective disclosure · planned',
       line: 'When someone needs the record, you choose what they see.',
-      text: 'Make a report for a period, for one Port or all of them, and send it yourself. Nothing is published.',
+      text: 'For money you put in yourself, you will be able to prove to one reader, such as an auditor, which deposit a withdrawal came from. You send it, and nothing is published.',
     },
   ] satisfies readonly Step[],
   diagram: {
     payers: 'payers',
     addresses: 'one-time addresses',
     recipient: 'you',
-    port: 'one Port link',
+    port: 'one receive link',
     approved: 'approved set',
     pool: 'shared pool',
     proof: 'proof',
-    report: 'Report',
-    period: 'Jan to Mar 2026',
-    scope: 'Port: all',
+    report: 'Proof',
+    period: 'One withdrawal',
+    scope: 'For one reader',
     cols: ['date', 'amount', 'from'],
     reader: 'auditor',
     sent: 'sent by you',
     receiveAlt:
-      'Three payers use the same Port link. Each payment lands at its own one-time address.',
+      'Three payers use the same receive link. Each payment lands at its own one-time address.',
     settleAlt:
       'Deposits enter a shared pool. A withdrawal proves its deposit is in the approved set without saying which one.',
-    proveAlt: 'A report for one period and all Ports, sent by you to one reader.',
+    proveAlt: 'The history of one withdrawal, sent by you to one reader.',
   },
 } as const
 
@@ -171,7 +170,7 @@ export const PRINCIPLE = {
     phone: ['Privacy', 'is a right.', 'Compliance', 'is a responsibility.'],
     size: { desktop: 108, phone: 44 },
   } satisfies DisplayTitle,
-  body: 'So the pool asks for both. A withdrawal can stay private only if its deposit was approved.',
+  body: 'So the pool asks for both. | A withdrawal is private only if its deposit was approved. | Without approval, the money can still leave, in public.',
 } as const
 
 export const WHO = {
@@ -185,29 +184,39 @@ export const WHO = {
     phone: ['It depends', 'on who', 'is looking.'],
     size: { desktop: 124, phone: 44 },
   } satisfies DisplayTitle,
-  lede: `What each party can learn, including whoever runs ${BRAND}.`,
+  lede: `What each party will be able to learn. | One operator can hold more than one of these roles.`,
   cols: { who: 'Who', sees: 'Sees', hidden: 'Does not see' },
-  /** One short line a cell: the detail is in the litepaper's trust model (TRUST.link). */
+  /** One short line a cell: the detail is in the design (TRUST.link). */
   rows: [
     {
       who: 'Anyone reading the chain',
-      sees: 'Each payment, its Port and the wallet that created the Port. Every pool deposit and withdrawal.',
-      hidden: 'Which deposit paid which withdrawal, though a small pool can still hint.',
+      sees: 'Every deposit and withdrawal: the amount, the time, who paid in and the address the money went out to.',
+      hidden:
+        'Which deposit paid a private withdrawal, though matching amounts, timing or a small pool can still hint.',
     },
     {
       who: 'Whoever pays you',
-      sees: "What they paid, and the Port's other payments.",
-      hidden: 'Your keys, or where funds go after a private withdrawal.',
+      sees: 'What they paid you, and when.',
+      hidden:
+        'Your keys. Withdrawals are public, so matching amounts or timing can point to yours.',
     },
     {
-      who: `Whoever runs ${BRAND}`,
-      sees: 'Payments to the Ports whose viewing keys it holds, and which of your deposits became which withdrawals.',
-      hidden: 'Your spending keys, so its viewing keys alone cannot spend.',
+      who: 'Whoever approves deposits',
+      sees: 'Each deposit, who paid it and the record sealed for them.',
+      hidden:
+        'Your keys. The record does not say which withdrawal used a deposit, though amounts and timing can hint.',
+    },
+    {
+      who: 'Whoever sends your withdrawal',
+      sees: 'The withdrawal, when you asked for it and the internet address you asked from.',
+      hidden:
+        'Your keys. They cannot change the amount or the destination. Withdrawing everything shows them the total.',
     },
     {
       who: 'An auditor you choose',
-      sees: 'The report you hand over.',
-      hidden: 'Anything else the chain does not already show.',
+      sees: 'The proof you hand over.',
+      hidden:
+        'Your keys, or your other deposits. The proof does show the history of the deposit it is about.',
     },
   ],
 } as const
@@ -215,30 +224,30 @@ export const WHO = {
 /** Under the table: where the trust sits, as two short lists. */
 export const TRUST = {
   holds: {
-    title: 'Holds by design',
+    title: 'Fixed by the design',
     items: [
-      'Spending keys stay on your device',
-      'Proofs are verified on-chain',
-      'Only money that came through a Port enters the pool',
-      'Any deposit can be taken back, in public',
-      'Open source: MIT, Apache-2.0 and GPL-3.0',
+      'Your keys stay on your device',
+      'Twelve words are enough to recover your wallet',
+      'Contracts cannot be upgraded, and no role can move your money',
+      'Taking money out in public needs no approval, though a pause or a freeze by the USDC issuer can block it',
+      'New code is open source under GPL-3.0',
     ],
   },
   operator: {
-    title: 'Set by whoever runs it',
+    title: 'Decided by whoever runs it',
     items: [
-      'Who holds viewing keys',
-      'Screening: the reference deployment approves every deposit',
-      'Which relayers send withdrawals',
-      'Who runs the proving setup',
-      'Who can upgrade or pause the contracts',
+      'Which deposits are approved',
+      'Who sends withdrawals and pays their network fee',
+      'Who can pause the pool for a few days',
+      'Who holds the switch that turns proofs off for good',
+      'How much money a pool may hold',
     ],
   },
   qualifier:
-    'The first list holds while the contracts run as deployed: | whoever can upgrade them can change it.',
+    'This design is not deployed yet. | It will use only test money | until an outside review is done.',
   link: {
-    label: 'Trust model and known limitations',
-    href: `${LINKS.litepaper}#4-trust-model-and-current-limitations`,
+    label: 'Risks and what is not done yet',
+    href: `${LINKS.design}#risks`,
     external: true,
   } satisfies SiteLink,
 } as const
@@ -256,11 +265,11 @@ export const AUDIENCE = {
   items: [
     [
       'Programmes',
-      'Aid and cash-transfer programmes that pay people on a public chain, without each payment landing in a wallet that names the person.',
+      'Aid and cash-transfer programmes that want to pay people on a public chain without exposing what each person receives and spends.',
     ],
     [
       'Organisations',
-      "Teams that pay staff or suppliers on a public chain, without every payment landing in someone's everyday wallet.",
+      "Teams that want to pay staff or suppliers on a public chain without every payment landing in someone's everyday wallet.",
     ],
     [
       'People',
@@ -268,7 +277,7 @@ export const AUDIENCE = {
     ],
   ] as const,
   developers:
-    'Developers can read and fork the contracts | and the stealth address library on GitHub.',
+    'Developers can read and run the wallet code, | the circuits and the stealth address library on GitHub.',
 } as const
 
 export const CLOSE = {
@@ -280,7 +289,7 @@ export const CLOSE = {
     phone: ['Yours to tell.'],
     size: { desktop: 200, phone: 64 },
   } satisfies DisplayTitle,
-  body: `If you pay people on a public chain, write to us. We would like to run ${BRAND} with you, under your own policy.`,
+  body: `If you pay people on a public chain, write to us. We want to know what you would need before trying ${BRAND}.`,
   primary: CONTACT,
   secondary: VIEW_SOURCE,
 } as const
@@ -298,7 +307,7 @@ export const FOOTER = {
           label: l.label,
           href: l.href,
         })),
-        { label: 'Litepaper', href: LINKS.litepaper, external: true },
+        { label: 'Design', href: LINKS.design, external: true },
       ],
     },
     {
@@ -320,7 +329,7 @@ export const FOOTER = {
   ] satisfies readonly { title: string; links: readonly SiteLink[] }[],
   base: [
     `© 2026 ${BRAND} contributors`,
-    'MIT, Apache-2.0 and GPL-3.0',
+    'GPL-3.0, with earlier parts under MIT',
     'No cookies or trackers on these pages',
   ],
   /** The 2025 prototype, kept at a tag in the repository. */

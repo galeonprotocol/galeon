@@ -5,7 +5,7 @@ import { SiteLinkAnchor } from './site-link'
 /**
  * Where the trust sits, under the who-sees-what table: what holds by design,
  * and what whoever runs a deployment decides, as two short lists, then the one
- * caveat and the litepaper's trust model for the detail. `#trust` lands here.
+ * caveat and the design's risks for the detail. `#trust` lands here.
  */
 export function TrustLedger() {
   return (

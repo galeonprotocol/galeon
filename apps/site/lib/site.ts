@@ -8,7 +8,7 @@ export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://www.galeonp
 export const SITE_NAME = 'Galeon'
 export const SITE_TAGLINE = 'Open-source privacy for public blockchains'
 export const SITE_DESCRIPTION =
-  'An open-source privacy protocol for public blockchains. Payments land at one-time addresses instead of your wallet, and you choose who sees the record.'
+  'An open-source privacy protocol for public blockchains. It is being built in the open and tested without real money.'
 
 /** Public contact address; the contact links become a mailto. Leave empty to fall back to GitHub issues. */
 export const CONTACT_EMAIL = 'hello@galeon.finance'
@@ -17,10 +17,13 @@ export const CONTACT_EMAIL = 'hello@galeon.finance'
 export const LOGO_PNG = '/brand/galeon-icon-512.png'
 
 export const LINKS = {
-  github: 'https://github.com/mateodaza/galeon',
-  litepaper: 'https://github.com/galeonprotocol/galeon/blob/main/docs/litepaper-v0.1.md',
-  issues: 'https://github.com/mateodaza/galeon/issues',
-  license: 'https://github.com/mateodaza/galeon/blob/main/LICENSE',
+  github: 'https://github.com/galeonprotocol/galeon',
+  /** The accepted 2027 design, with its risks and what is not done yet. */
+  design:
+    'https://github.com/galeonprotocol/galeon/blob/main/docs/decisions/0001-2027-architecture.md',
+  board: 'https://github.com/orgs/galeonprotocol/projects/1',
+  issues: 'https://github.com/galeonprotocol/galeon/issues',
+  license: 'https://github.com/galeonprotocol/galeon/blob/main/LICENSE',
   eip5564: 'https://eips.ethereum.org/EIPS/eip-5564',
   eip6538: 'https://eips.ethereum.org/EIPS/eip-6538',
   privacyPoolsPaper: 'https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4563364',
