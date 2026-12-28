@@ -137,6 +137,8 @@ export function Root({ app, state, leave, ...first }: RootProps) {
   const ui: Ui = useMemo(() => ({ language, setLanguage, leave }), [language, leave])
   return (
     <UiContext.Provider value={ui}>
+      {/* It outlives the screens, so that home can fade in and out. */}
+      <div class={screen.name === 'home' ? 'dusk on' : 'dusk'} />
       {screen.name === 'start' && <Start {...{ app, state, screen }} />}
       {screen.name === 'home' && <Home {...{ app, state, screen }} />}
       {screen.name === 'withdraw' && (

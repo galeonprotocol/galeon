@@ -99,6 +99,12 @@ async function open(prepare = async () => {}, address = base, options = {}) {
     })
     assert.deepEqual(crowded, [], title + ' has crowded text')
   }
+  /** Whether the dark colour of home has finished coming or going. */
+  const dusk = (opacity) =>
+    page.waitForFunction((goal) => {
+      const { document, getComputedStyle } = globalThis
+      return getComputedStyle(document.querySelector('.dusk')).opacity === goal
+    }, opacity)
   const tap = (name) => page.getByRole('button', { name, exact: true }).click()
   const alert = (text) => page.getByRole('alert').getByText(text).waitFor()
   /** The balance is covered until the person asks for it. */
@@ -121,7 +127,7 @@ async function open(prepare = async () => {}, address = base, options = {}) {
     await review(amount)
     await tap(t.withdraw.submit(amount))
   }
-  return { context, page, messages, screen, tap, alert, balance, review, withdrawAll, t }
+  return { context, page, messages, screen, tap, alert, balance, dusk, review, withdrawAll, t }
 }
 
 /** From the first screen to an approved payment. */
@@ -141,8 +147,10 @@ async function receive({ page, screen, tap, balance, t }) {
 
 async function withdrawPart(app) {
   const { page, screen, tap } = app
+  await app.dusk('1')
   await tap(texts.home.withdraw)
   await screen(texts.withdraw.title)
+  await app.dusk('0')
   assert.equal(await page.getByRole('radio').first().isChecked(), true, 'all is the default')
   await page.getByLabel(texts.withdraw.part).check()
   await tap(texts.withdraw.next)

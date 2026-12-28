@@ -5,9 +5,28 @@
   flex-direction: column;
   height: 100dvh;
   overflow: hidden;
-  background: var(--ground);
   color: var(--ink);
   isolation: isolate;
+}
+/* The colour of home. It fades while the words of the next screen come in. */
+.dusk {
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(#0e1a26 12%, #143c47 55%, #1d5c5e);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.dusk.on {
+  opacity: 1;
+}
+.body,
+.dock {
+  animation: arrive 0.4s ease;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
 }
 .notice {
   flex: none;
@@ -63,6 +82,7 @@ main > div:not([class]) {
   place-content: center;
   place-items: center;
   min-height: 52px;
+  border-radius: 16px;
   color: var(--ink-2);
   font-size: min(1rem, 5.1vw);
   font-weight: 600;
@@ -141,7 +161,6 @@ main > div:not([class]) {
   --button: #f4f8f8;
   --on-button: #0e1a26;
   --soft: rgb(244 248 248 / 13%);
-  background: linear-gradient(#0e1a26 12%, #143c47 55%, #1d5c5e);
 }
 .home dialog {
   --ink: #0e1a26;
