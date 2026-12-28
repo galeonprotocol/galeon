@@ -7,6 +7,7 @@
   overflow: hidden;
   color: var(--ink);
   isolation: isolate;
+  --mark: clamp(76px, 65dvh - 302px, 230px);
 }
 /* One sky, four screens tall: night at the top, dawn in the middle, day at the bottom. Home is at
    the top, and each answer of a withdrawal moves further into the day. */
@@ -41,12 +42,13 @@
   transform: translateY(-60%);
 }
 .notice,
-.body,
+main > :not(.engraving),
+.actions,
 .dock {
   animation: arrive 0.4s ease backwards;
 }
 /* The words wait for the light they are read in. */
-:is(.home, [data-step='amount']) :is(.body, .dock) {
+:is(.home, [data-step='amount']) :is(main > *, .actions, .dock) {
   animation-delay: 0.2s;
 }
 /* A new button ignores a second tap that was meant for the one before it. */
@@ -140,9 +142,10 @@ main > div:not([class]) {
   position: absolute;
   top: 50%;
   left: 50%;
-  height: min(100%, 300px);
+  /* One size on every screen of a phone, unless a screen has no room for it. */
+  height: min(100%, var(--mark));
   aspect-ratio: 1;
-  transform: translate(-50%, -50%);
+  translate: -50% -50%;
 }
 .engraving svg {
   position: absolute;
@@ -169,7 +172,7 @@ main > div:not([class]) {
 }
 .wait .engraving {
   flex: none;
-  width: min(208px, 56%);
+  width: var(--mark);
   min-height: 0;
   aspect-ratio: 1;
   margin: 0 auto 16px;
@@ -180,10 +183,9 @@ main > div:not([class]) {
 }
 .result .amount {
   justify-content: safe center;
-  margin: 8px 0;
 }
 .result .panel {
-  margin-top: 16px;
+  margin-top: 4px;
   text-align: left;
 }
 

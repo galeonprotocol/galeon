@@ -68,8 +68,11 @@ async function open(prepare = async () => {}, address = base, options = {}) {
   await prepare(page)
   await page.goto(address)
   /** Waits for a screen, and checks that it says the vault is simulated and fits the width. */
+  const marks = new Set()
   const screen = async (title, { simulated } = t) => {
     await page.getByRole('heading', { name: title, exact: true }).waitFor()
+    const mark = await page.locator('.engraving > div').evaluate((e) => e.offsetWidth)
+    if (mark) marks.add(mark)
     assert.equal(await page.getByText(simulated).isVisible(), true, title)
     // The page clips what sticks out, so each part is measured.
     const wide = await page.evaluate(() =>
@@ -148,6 +151,7 @@ async function open(prepare = async () => {}, address = base, options = {}) {
     tap,
     alert,
     balance,
+    marks,
     seen,
     inView,
     sky,
@@ -289,6 +293,7 @@ async function journey() {
   assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true)
   await withdrawRest(app, await withdrawPart(app))
   assert.equal(keys.length, 1, 'the files are downloaded once')
+  assert.equal(app.marks.size, 1, `the engraving changes size: ${[...app.marks]}`)
 
   const kept = await page.evaluate(async () => {
     const { localStorage, sessionStorage, indexedDB, caches, document } = globalThis
