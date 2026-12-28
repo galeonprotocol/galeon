@@ -2,7 +2,7 @@
 // Withdrawals over a vault that drops, delays and reorders answers, made up from a seed. The
 // person does what the screens allow. What left the vault must be what the app told them.
 import { expect } from 'vitest'
-import { App } from '../src/app/app.js'
+import { App, type Screen } from '../src/app/app.js'
 import { formatAddress, formatAmount } from '../src/app/format.js'
 import { SHOP, USDC, prover } from './setup.js'
 import { type Fate, type Luck, UnrulyVault } from './unruly-vault.js'
@@ -32,16 +32,17 @@ function badLuck({ chance, pick }: ReturnType<typeof dice>): Luck {
   }
 }
 
-/** Two or three withdrawals with one seed. Returns how many the app called finished. */
-export async function paidOnce(seed: number): Promise<number> {
+/** Two or three withdrawals with one seed. */
+export async function paidOnce(seed: number): Promise<void> {
   const roll = dice(seed)
   const { chance, pick } = roll
   const vault = new UnrulyVault({ rootFirst: chance(0.7), oldRoots: pick([0, 1, 4]) })
   const app = new App({ vault, prover }, () => {})
   await app.create()
   for (const value of [30n, 30n, 45n]) await vault.fund(BigInt(app.address!), value * USDC)
+  /** The type checker can't see that a call changes the screen. */
+  const screen = (): Screen => app.state.screen
   let told = 0n
-  let finished = 0
 
   const calm = vault.luck
   const reachHome = async () => {
@@ -55,21 +56,20 @@ export async function paidOnce(seed: number): Promise<number> {
   for (let n = pick([2, 3]); n > 0; n--) {
     await reachHome()
     app.openWithdraw()
-    if (app.state.screen.name !== 'withdraw') break
+    if (screen().name !== 'withdraw') break
     const amount = pick(['all', '30', '30', '20', '50'])
     await app.withdraw({ amount, destination: formatAddress(SHOP) })
-    for (let tries = 0; app.state.screen.name === 'stopped'; tries++) {
+    for (let tries = 0, at = screen(); at.name === 'stopped'; tries++, at = screen()) {
       // After a while the network behaves, so that every run comes to an end.
       if (tries > 6) vault.luck = calm
-      const { problem, sent } = app.state.screen
-      if (problem !== 'unknown' && chance(0.6)) {
-        told += sent // the person gives up, believing only this much went out
+      if (at.problem !== 'unknown' && chance(0.6)) {
+        told += at.sent // the person gives up, believing only this much went out
         await app.home()
       } else await app.retry()
     }
-    if (app.state.screen.name === 'done') {
-      told += app.state.screen.amount
-      finished++
+    const end = screen()
+    if (end.name === 'done') {
+      told += end.amount
     }
   }
   vault.luck = calm
@@ -78,9 +78,20 @@ export async function paidOnce(seed: number): Promise<number> {
   await reachHome()
   const left = 105n * USDC - vault.paid
   expect(formatAmount(app.state.wallet.balance), `seed ${seed}`).toBe(formatAmount(left))
-  return finished
 }
 
-/** Seeds `from` to `to`, in one test each so that a failure names its seed. */
-export const seeds = (from: number, to: number): number[] =>
-  Array.from({ length: to - from + 1 }, (_, i) => from + i)
+/** The first eleven went wrong before the app remembered lost answers. */
+const SEEDS = [
+  6, 17, 23, 25, 54, 60, 85, 86, 89, 94, 99, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14,
+]
+
+/**
+ * Every other seed, for one of two test files that run side by side. A proof takes seconds, so
+ * there are few. `PAID_ONCE=101-200` tries others.
+ */
+export function seeds(half: 0 | 1): number[] {
+  const range = /^(\d+)-(\d+)$/.exec(process.env.PAID_ONCE ?? '')
+  const [from, to] = range ? [Number(range[1]), Number(range[2])] : [0, -1]
+  const asked = Array.from({ length: to - from + 1 }, (_, i) => from + i)
+  return (range ? asked : SEEDS).filter((_, i) => i % 2 === half)
+}

@@ -26,6 +26,9 @@ export const texts = {
     receive: 'Recibir un pago de prueba',
     address: 'Para que le paguen, comparta este código:',
     check: 'Revisar otra vez',
+    updating: 'Actualizando su saldo…',
+    setAside:
+      'Le enviaron un pago que esta billetera no puede usar. No está en su saldo. Avise a quien le paga.',
     outdated: 'No pudimos actualizar su saldo. Puede que no esté al día.',
     paymentLost: 'No pudimos seguir el pago de prueba. Puede que haya llegado.',
     closing: 'No cierre ni recargue esta página: la billetera se borra y no se puede recuperar.',
@@ -68,6 +71,7 @@ export const texts = {
   },
   problems: {
     amount: 'Escriba un monto, por ejemplo 25 o 25,50.',
+    'amount changed': 'Su saldo cambió. Revise el monto y toque Retirar otra vez.',
     address: 'Esa dirección no está completa. Cópiela otra vez.',
     balance: 'No tiene tanto dinero. Escriba un monto menor.',
     waiting: 'Una parte de su dinero todavía está en revisión. Espere o retire menos.',

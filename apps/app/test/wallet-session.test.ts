@@ -17,7 +17,7 @@ describe('receiving', () => {
   it('starts empty, shows a payment, and frees it once approved', async () => {
     const { organisation, approvals, wallet } = await world()
     const ana = await wallet()
-    expect(await ana.view()).toEqual({ balance: 0n, available: 0n, payments: [] })
+    expect(await ana.view()).toEqual({ balance: 0n, available: 0n, payments: [], setAside: 0 })
 
     const tx = await organisation.pay(ana.owner, 75n * USDC)
     const waiting = await ana.view()

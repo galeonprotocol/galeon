@@ -73,14 +73,28 @@ function Incoming({ state: { wallet, paying } }: { state: AppState }) {
   )
 }
 
+const Updating = () => (
+  <div role="status">
+    <p>{texts.home.updating}</p>
+    <progress aria-label={texts.home.updating} />
+  </div>
+)
+
 function Home({ app, state, screen }: Props<'home'>) {
   const problem = screen.problem ?? state.paymentProblem
+  // While it is read again nobody knows the balance, so the old one isn't shown as if it were.
+  const updating = state.outdated && !screen.problem
   return (
     <Page app={app} title={texts.home.title}>
-      <p class="amount">
-        {formatAmount(state.wallet.balance)} {texts.currency}
-      </p>
-      <Incoming state={state} />
+      {updating ? (
+        <Updating />
+      ) : (
+        <p class="amount">
+          {formatAmount(state.wallet.balance)} {texts.currency}
+        </p>
+      )}
+      {!updating && <Incoming state={state} />}
+      {!updating && state.wallet.setAside > 0 && <p>{texts.home.setAside}</p>}
       {screen.problem && <p>{texts.home.outdated}</p>}
       {state.paymentProblem && <p>{texts.home.paymentLost}</p>}
       <Alert problem={problem} />
@@ -89,7 +103,7 @@ function Home({ app, state, screen }: Props<'home'>) {
           {texts.home.check}
         </button>
       )}
-      {!screen.problem && state.wallet.available > 0n && (
+      {!screen.problem && !updating && state.wallet.available > 0n && (
         <button type="button" onClick={() => app.openWithdraw()}>
           {texts.home.withdraw}
         </button>
@@ -143,7 +157,7 @@ interface AmountProps {
   readonly change: (part: Partial<WithdrawForm>) => void
 }
 
-function Withdraw({ app, state, form, setForm, screen }: Props<'withdraw'> & FormState) {
+function Withdraw({ app, form, setForm, screen }: Props<'withdraw'> & FormState) {
   const change = (part: Partial<WithdrawForm>) => setForm({ ...form, ...part })
   const submit = (e: Event) => {
     e.preventDefault()
@@ -152,7 +166,7 @@ function Withdraw({ app, state, form, setForm, screen }: Props<'withdraw'> & For
   return (
     <Page app={app} title={texts.withdraw.title}>
       <form onSubmit={submit} noValidate>
-        <AmountFields available={state.wallet.available} form={form} change={change} />
+        <AmountFields available={screen.available} form={form} change={change} />
         <label class="field">
           {texts.withdraw.destination}
           <input

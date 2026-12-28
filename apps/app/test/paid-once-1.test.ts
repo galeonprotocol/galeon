@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A quarter of the seeds, because test files run side by side.
-import { describe, expect, it } from 'vitest'
+// Half of the seeds, because test files run side by side.
+import { describe, it } from 'vitest'
 import { paidOnce, seeds } from './paid-once.js'
 
-describe('nobody is paid twice, and nobody is told otherwise', () => {
-  it.each(seeds(1, 15))('seed %i', async (seed) => {
-    expect(await paidOnce(seed)).toBeGreaterThanOrEqual(0)
-  })
+describe('nobody is paid twice or told something else', () => {
+  it.each(seeds(0))('seed %i', paidOnce)
 })

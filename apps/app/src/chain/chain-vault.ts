@@ -14,6 +14,7 @@ import {
   type DepositCall,
   type PayingVault,
   type Receipt,
+  RevertedError,
   type SignKeys,
   type VaultHistory,
   type WithdrawCall,
@@ -23,7 +24,7 @@ import { type ReadApprovals, approvalSummary } from './approvals.js'
 import type { OwnerRecord, Summary, TreeSummary, VaultBinding } from './binding.js'
 import { type PlacedLog, approvalEvents, walletEvents } from './events.js'
 import type { Network } from './network.js'
-import { CallRefused, type Rpc } from './rpc.js'
+import { type Call, CallRefused, type Rpc } from './rpc.js'
 import { NotSent, type Sender } from './sender.js'
 
 export interface ChainVaultOptions {
@@ -98,7 +99,7 @@ export class ChainVault implements PayingVault {
   async #load(known: { readonly logs: readonly PlacedLog[]; readonly read: number }) {
     const { rpc, binding } = this.#options
     const to = this.identity.vault
-    const [{ number }, { time }] = await Promise.all([
+    const [{ number, time: asOf }, { time }] = await Promise.all([
       rpc.block(this.#options.network.readTag),
       rpc.block('latest'),
     ])
@@ -114,7 +115,7 @@ export class ChainVault implements PayingVault {
     const log = [...events, ...approved]
     await verifyHistory(this.identity, log, { finalState: state })
     this.#known = { logs, read: number }
-    return { log, state, time }
+    return { log, state, time, asOf }
   }
 
   async #logs(from: number, to: number): Promise<PlacedLog[]> {
@@ -147,22 +148,30 @@ export class ChainVault implements PayingVault {
     const call = { to: this.identity.vault, data }
     await this.#try(call)
     const tx = await this.#options.sender.send(call).catch((err: unknown) => {
-      if (err instanceof NotSent || err instanceof ConnectionError) throw err
-      throw new ConnectionError(true)
+      if (err instanceof NotSent) throw err
+      throw new ConnectionError(true, err instanceof ConnectionError ? err.tx : undefined)
     })
     const receipt = await this.#until(() => this.#options.rpc.receipt(tx))
     if (!receipt) throw new ConnectionError(true, tx)
-    if (!receipt.ok) {
-      await this.#try(call)
-      throw new WalletError('reverted')
-    }
+    if (!receipt.ok) throw new RevertedError(await this.#refusal(call))
     // Reads may come from a node that is behind, or stop at an older block on purpose.
     const { readTag } = this.#options.network
     await this.#until(async () => (await this.#options.rpc.block(readTag)).number >= receipt.height)
     return { tx, height: receipt.height }
   }
 
-  async #try(call: { readonly to: bigint; readonly data: string }): Promise<void> {
+  /** Why the vault refuses a call that failed, if it still does. */
+  async #refusal(call: Call): Promise<string> {
+    try {
+      await this.#try(call)
+    } catch (err) {
+      if (err instanceof WalletError) return err.reason
+      throw new ConnectionError(true)
+    }
+    return 'reverted'
+  }
+
+  async #try(call: Call): Promise<void> {
     const { rpc, binding } = this.#options
     try {
       await rpc.call(call)

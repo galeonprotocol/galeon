@@ -16,11 +16,11 @@ import {
   checkHeader,
   depositContext,
   isOperation,
-  isSpend,
   latestKeys,
   outputLeaves,
   registrationSigner,
   rootOf,
+  spentNullifiers,
   vaultStateOf,
   withdrawContext,
 } from '@galeon/wallet-core'
@@ -77,7 +77,8 @@ export class SimulatedVault implements PayingVault {
 
   async history(): Promise<VaultHistory> {
     const log = [...this.#log]
-    return { log, state: vaultStateOf(Trees.of(log), log), time: BigInt(this.#now()) }
+    const time = BigInt(this.#now())
+    return { log, state: vaultStateOf(Trees.of(log), log), time, asOf: time }
   }
 
   async viewingKey(owner: bigint): Promise<string | undefined> {
@@ -158,8 +159,7 @@ export class SimulatedVault implements PayingVault {
       const { destination, amount, envelope } = call
       const context = withdrawContext(this.identity, withdrawTerms(call))
       const [nullifier, cm, ...rest] = signalsOf(call.proof)
-      const spent = this.#log.some((e) => isSpend(e) && e.nullifier === nullifier)
-      require(!spent, 'spent')
+      require(!spentNullifiers(this.#log).includes(nullifier), 'spent')
       require(this.#inTime(call), 'deadline')
       const trees = Trees.of(this.#log)
       const roots = [trees.state, trees.keystore, trees.asp].map(rootOf)

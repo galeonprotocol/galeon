@@ -94,7 +94,7 @@ describe('a withdrawal whose answer was lost', () => {
   })
 
   it('stays open while the last block read is older than its deadline', async () => {
-    const vault = new UnrulyVault()
+    const vault = new UnrulyVault({ rootFirst: true, oldRoots: 1 })
     const app = await atTheForm(vault, 30n, 30n)
     vault.stir()
     vault.luck = { ...CALM, fate: () => 'lost', behind: () => 1 }

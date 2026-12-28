@@ -2,13 +2,14 @@
 // Everything that can go wrong, as a short list the screens have a message for.
 import { ProverError } from '@galeon/prover'
 import { WalletError } from '@galeon/wallet-core'
-import { NotSent } from '../chain/sender.js'
-import { ConnectionError } from '../vault/vault.js'
+import { ConnectionError, NotSent } from '../vault/vault.js'
 
 export type Problem =
   /** Not an amount, or zero. */
   | 'amount'
   | 'address'
+  /** "All" is no longer the amount the form showed. */
+  | 'amount changed'
   /** More than the wallet holds. */
   | 'balance'
   /** Enough money, but part of it isn't approved yet. */
