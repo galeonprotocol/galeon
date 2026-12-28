@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A static, client-only app. Needs `circuits` and the prover's `build:wasm` first.
-import { cpSync, existsSync, readFileSync } from 'node:fs'
+// A static, client-only app. Needs the published test keys of packages/circuits and the prover's
+// `build:wasm` first.
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { type ViteDevServer, defineConfig } from 'vite'
-import { vaultBinding } from './src/chain/abi.ts'
-import { NETWORK_FIELDS, parseNetwork } from './src/chain/network.ts'
+import { keyFile, pinnedHash } from './scripts/lib/keys.ts'
+import { needsVault, onlyAppCode } from './scripts/lib/published-build.ts'
+import { deployment } from './src/chain/deployment.ts'
 import { LANGUAGES, pickLanguage } from './src/ui/texts/index.ts'
 
 const here = (path: string) => join(import.meta.dirname, path)
@@ -18,28 +20,35 @@ function required(path: string, how: string): string {
 // of other sites. Browsers that don't know it use the slower prover.
 const headers = { 'Document-Isolation-Policy': 'isolate-and-credentialless' }
 
-/** With a network.json the app talks to that vault. Without one, the vault is simulated. */
-function networkFile(): string {
-  if (!existsSync(here('network.json'))) return 'null'
-  if (!vaultBinding) throw new Error('network.json needs the contract ABI (src/chain/abi.ts)')
-  const file = JSON.parse(readFileSync(here('network.json'), 'utf8'))
-  parseNetwork(file)
-  return JSON.stringify(file, NETWORK_FIELDS)
+/**
+ * Copies the withdrawal's files to where the app is served from, and returns their hashes for the
+ * app's code. New keys get a new address, so no browser cache can hand out old ones.
+ */
+function withdrawalFiles() {
+  const folder = `circuits/${pinnedHash('transact_1x1.zkey').slice(0, 12)}`
+  const kept = existsSync(here('public/circuits')) ? readdirSync(here('public/circuits')) : []
+  for (const old of kept.filter((name) => !folder.endsWith(name))) {
+    rmSync(here(`public/circuits/${old}`), { recursive: true })
+  }
+  const file = (name: string) => {
+    cpSync(keyFile(name), here(`public/${folder}/${name}`))
+    return { url: `/${folder}/${name}`, sha256: pinnedHash(name) }
+  }
+  return { wasm: file('transact_1x1.wasm'), zkey: file('transact_1x1.zkey') }
 }
 
 /** What shows while the script loads, in the language of the device. */
-const firstTexts = (network: string) => ({
+const firstTexts = {
   name: 'first-texts',
   transformIndexHtml(html: string) {
     const blocks = Object.entries(LANGUAGES).map(([language, texts]) => {
-      const notice = network === 'null' ? texts.simulated : texts.testNetwork
-      return `<div class="opening" lang="${language}"><p class="notice">${notice}</p><p>${texts.loading}</p><progress aria-label="${texts.loading}"></progress></div>`
+      return `<div class="opening" lang="${language}"><p class="notice">${texts.testNetwork}</p><p>${texts.loading}</p><progress aria-label="${texts.loading}"></progress></div>`
     })
     return html
       .replace('<!-- first texts -->', blocks.join(''))
       .replace('<!-- language -->', languageScript)
   },
-})
+}
 const languageScript = `<script>document.documentElement.lang = (${pickLanguage.toString()})(navigator.languages)</script>`
 
 /**
@@ -80,20 +89,21 @@ const approvals = {
   configurePreviewServer: serveApprovals,
 }
 
-export default defineConfig(({ isPreview }) => {
+export default defineConfig(({ isPreview, mode }) => {
   const server = { host: '127.0.0.1', port: 4173, strictPort: true, headers }
   if (isPreview) return { preview: server, plugins: [approvals] }
-  const circuits = required('public/circuits/manifest.json', 'pnpm --filter @galeon/app circuits')
   const wasm = required('../../packages/prover/wasm/threads', '@galeon/prover build:wasm')
   // Bundlers break the prover's threads, so its files are served as they are.
   cpSync(wasm, here('public/arkworks'), { recursive: true })
-  const network = networkFile()
+  // The browser test brings its own vault. Everything else needs the real one.
+  const published = mode !== 'browser-test'
+  const checks = published ? [needsVault(deployment), onlyAppCode(here('.'), here('public'))] : []
   return {
     server,
-    plugins: [firstTexts(network), titleFont, approvals],
-    define: { __CIRCUITS__: readFileSync(circuits, 'utf8'), __NETWORK__: network },
+    plugins: [...checks, firstTexts, titleFont, approvals],
+    define: { __WITHDRAWAL_FILES__: JSON.stringify(withdrawalFiles()) },
     oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
-    worker: { format: 'es' },
+    worker: { format: 'es', plugins: () => (published ? [onlyAppCode(here('.'))] : []) },
     build: { target: 'es2022' },
   }
 })

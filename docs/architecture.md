@@ -10,7 +10,7 @@ deployed or audited.
 galeon/
 ├── apps/
 │   ├── site/                # Public site (exists)
-│   ├── app/                 # Recipient wallet (exists, simulated vault)
+│   ├── app/                 # Recipient wallet (exists, no vault yet)
 │   └── dashboard/           # Organization dashboard (planned)
 ├── packages/
 │   ├── wallet-core/         # Wallet logic (exists)
@@ -30,8 +30,8 @@ galeon/
   [galeonprotocol.org](https://www.galeonprotocol.org). It holds no wallet code.
 - **`apps/app`** is the wallet that people receive and withdraw with. It is
   a client-only static web app: keys, notes and proofs stay on the device, and
-  no Galeon server sees them. It has to run on low-end devices. For now it runs
-  against a simulated vault inside the page. Its screens, its logic and the vault
+  no Galeon server sees them. It has to run on low-end devices. It needs a
+  deployed vault, and there is none yet. Its screens, its logic and the vault
   sit behind separate interfaces, so a contract or a new design replaces one part.
 - **`apps/dashboard`** will be the tool organizations use to send payouts and
   look after the accounts they manage for recipients.

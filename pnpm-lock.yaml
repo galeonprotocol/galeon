@@ -237,9 +237,6 @@ importers:
       preact:
         specifier: 11.3.0
         version: 11.3.0
-      snarkjs:
-        specifier: 0.8.0
-        version: 0.8.0
     devDependencies:
       '@galeon/eslint-config':
         specifier: workspace:*
@@ -256,6 +253,9 @@ importers:
       playwright-core:
         specifier: 1.66.1
         version: 1.66.1
+      snarkjs:
+        specifier: 0.8.0
+        version: 0.8.0
       tsx:
         specifier: 4.23.16
         version: 4.23.16

@@ -66,7 +66,7 @@ function AmountStep(props: StepProps) {
   const action = <Button onClick={next} text={amount ? t.nextWith(money(amount)) : t.next} />
   return (
     <Page
-      {...{ app, look: 'task', topic: 'withdraw', step: 'amount', title: t.title }}
+      {...{ look: 'task', topic: 'withdraw', step: 'amount', title: t.title }}
       back={() => app.home()}
       actions={action}
     >
@@ -137,7 +137,7 @@ function DestinationStep({ app, draft, used, problem, change, go }: StepProps) {
   )
   return (
     <Page
-      {...{ app, look: 'task', topic: 'withdraw', step: 'destination', title: t.destination }}
+      {...{ look: 'task', topic: 'withdraw', step: 'destination', title: t.destination }}
       back={() => go('amount')}
       actions={actions}
     >
@@ -171,7 +171,7 @@ function ReviewStep({ app, state, screen, draft, problem, go }: StepProps) {
   const action = <Button onClick={() => void app.withdraw(draft)} text={t.submit(money(amount))} />
   return (
     <Page
-      {...{ app, look: 'task', topic: 'withdraw', step: 'review', title: t.review }}
+      {...{ look: 'task', topic: 'withdraw', step: 'review', title: t.review }}
       back={() => go('destination')}
       actions={action}
     >

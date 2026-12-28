@@ -18,7 +18,7 @@ import {
   seal,
   viewingKem,
 } from '@galeon/wallet-core'
-import type { PayingVault } from '../vault/vault.js'
+import type { PayingVault } from '../../src/vault/vault.js'
 
 const hex = (bytes: Uint8Array): string =>
   [...bytes].map((x) => x.toString(16).padStart(2, '0')).join('')

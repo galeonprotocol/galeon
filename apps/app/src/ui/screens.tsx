@@ -20,7 +20,7 @@ function Start({ app, screen }: Props<'start'>) {
   const t = useUi().texts.start
   return (
     <Page
-      {...{ app, look: 'start', topic: 'start', title: t.title, canExit: false }}
+      {...{ look: 'start', topic: 'start', title: t.title, canExit: false }}
       actions={<Button onClick={() => app.create()} text={t.create} />}
     >
       <Text text={t.body} />
@@ -38,7 +38,7 @@ const SLOW_AFTER = 13
  */
 const inkAfter = (seconds: number) => 0.95 * (1 - Math.exp(-seconds / 5))
 
-function Wait({ app, screen: { task } }: Props<'wait'>) {
+function Wait({ screen: { task } }: Props<'wait'>) {
   const { texts } = useUi()
   const t = texts.wait
   const [seconds, setSeconds] = useState(0)
@@ -51,7 +51,7 @@ function Wait({ app, screen: { task } }: Props<'wait'>) {
   const usual = task === 'create' ? t.seconds : t.usual
   return (
     <Page
-      {...{ app, look: 'wait', topic: 'wait', title: t[step], canExit: false }}
+      {...{ look: 'wait', topic: 'wait', title: t[step], canExit: false }}
       filled={inkAfter(seconds)}
     >
       <progress class="unseen" aria-label={plain(t[step])} />
@@ -78,7 +78,7 @@ function Stopped({ app, screen: { problem, sent, amount } }: Props<'stopped'>) {
   )
   return (
     <Page
-      {...{ app, look: 'result', topic: 'wait', actions, canExit: !unknown }}
+      {...{ look: 'result', topic: 'wait', actions, canExit: !unknown }}
       title={unknown ? t.unknownTitle : t.title}
       filled={unknown || sent > 0n ? 0.85 : 0.3}
     >
@@ -95,7 +95,7 @@ function Done({ app, state, screen }: Props<'done'>) {
   const t = texts.done
   return (
     <Page
-      {...{ app, look: 'result', topic: 'withdraw', title: t.title, filled: 1 }}
+      {...{ look: 'result', topic: 'withdraw', title: t.title, filled: 1 }}
       actions={<Button onClick={() => app.home()} text={t.close} />}
     >
       <Amount value={screen.amount} />

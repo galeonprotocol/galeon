@@ -2,38 +2,31 @@
 import { ProverError } from '@galeon/prover'
 import { type Prover, Trees, WalletError, vaultStateOf } from '@galeon/wallet-core'
 import { describe, expect, it, vi } from 'vitest'
-import { App, type AppState, type Services, TEST_PAYMENT } from '../src/app/app.js'
+import { App, type AppState, type Services } from '../src/app/app.js'
 import { formatAddress } from '../src/app/format.js'
 import { problemOf } from '../src/app/problem.js'
 import { NotSent } from '../src/chain/sender.js'
 import { ConnectionError, type Vault } from '../src/vault/vault.js'
 import { SHOP, line, watched, world } from './setup.js'
 
+const TEST_PAYMENT = 75_000_000n
 const ALL = { amount: 'all', destination: formatAddress(SHOP) } as const
 
 async function opened(change: Partial<Services> = {}) {
   const all = await world()
   const wire = line(all.vault)
   const watch = watched()
-  const { promise: approval, resolve: approve } = Promise.withResolvers<void>()
-  const services: Services = {
-    vault: wire.vault,
-    prover: watch.prover,
-    pay: async (owner, value) => {
-      const tx = await all.organisation.pay(owner, value)
-      return { approved: approval.then(async () => void (await all.approvals.review(tx))) }
-    },
-    ...change,
-  }
+  const services: Services = { vault: wire.vault, prover: watch.prover, ...change }
   const seen: AppState[] = []
   const app = new App(services, (state) => seen.push(state))
   const screens = () => seen.map((s) => s.screen.name).filter((x, i, xs) => x !== xs[i - 1])
+  /** A wallet with an approved payment, which the app finds by itself. */
   const received = async () => {
     await app.create()
-    approve()
-    await app.receive()
+    await all.pay(BigInt(app.address!), TEST_PAYMENT)
+    await app.check()
   }
-  return { ...all, app, seen, screens, wire, watch, approve, received }
+  return { ...all, app, seen, screens, wire, watch, received }
 }
 
 describe('the journey', () => {
@@ -42,7 +35,7 @@ describe('the journey', () => {
     expect(app.open).toBe(false)
     await received()
     expect(app.open).toBe(true)
-    expect(app.state).toMatchObject({ paying: false, wallet: { available: TEST_PAYMENT } })
+    expect(app.state.wallet.available).toBe(TEST_PAYMENT)
     app.openWithdraw()
     await app.withdraw(ALL)
     const done = { name: 'done', amount: TEST_PAYMENT, destination: SHOP }
@@ -53,23 +46,24 @@ describe('the journey', () => {
   })
 
   it('shows a payment before it is approved, and keeps it in the wallet', async () => {
-    const { app, seen, approve } = await opened()
+    const { app, organisation, approvals } = await opened()
     await app.create()
-    const payment = app.receive()
-    await expect.poll(() => app.state.wallet.balance, { timeout: 20_000 }).toBe(TEST_PAYMENT)
-    expect(app.state).toMatchObject({ paying: true, wallet: { available: 0n } })
+    const tx = await organisation.pay(BigInt(app.address!), TEST_PAYMENT)
+    await app.check()
+    expect(app.state.wallet).toMatchObject({ balance: TEST_PAYMENT, available: 0n })
     app.openWithdraw()
     expect(app.state.screen.name).toBe('home')
-    approve()
-    await payment
-    expect(seen.at(-1)).toMatchObject({ paying: false, wallet: { available: TEST_PAYMENT } })
+    await approvals.review(tx)
+    await app.check()
+    expect(app.state.wallet.available).toBe(TEST_PAYMENT)
   })
 
   it('ignores a second tap and calls that make no sense yet', async () => {
     const { app, vault, received } = await opened()
-    await Promise.all([app.receive(), app.home(), app.withdraw(ALL), app.retry()])
+    await Promise.all([app.check(), app.home(), app.withdraw(ALL), app.retry()])
     expect(app.state.screen.name).toBe('start')
-    await Promise.all([received(), app.create()])
+    await Promise.all([app.create(), app.create()])
+    await received()
     await app.create()
     app.openWithdraw()
     await Promise.all([app.withdraw(ALL), app.withdraw(ALL), app.home()])
@@ -222,14 +216,20 @@ describe('the balance on the screen', () => {
   })
 
   it('never shows what there was before as what is left', async () => {
-    const { app, seen, watch, received } = await opened()
+    const { app, seen, watch, vault, pay, received } = await opened()
     await received()
+    // A look for news starts at home. It ends while the proof is made, with another payment.
+    const { promise: answer, resolve } = Promise.withResolvers<void>()
+    const read = vault.history.bind(vault)
+    vi.spyOn(vault, 'history').mockImplementationOnce(() => answer.then(read))
+    const looking = app.check()
     app.openWithdraw()
-    // Another payment arrives while the proof is made, and its read ends before the money leaves.
     watch.meanwhile(async () => {
       watch.meanwhile()
-      await app.receive()
-      expect(app.state).toMatchObject({ outdated: false, wallet: { balance: 2n * TEST_PAYMENT } })
+      await pay(BigInt(app.address!), TEST_PAYMENT)
+      resolve()
+      await looking
+      expect(app.state).toMatchObject({ outdated: true, wallet: { balance: 2n * TEST_PAYMENT } })
     })
     await app.withdraw(ALL)
     const done = seen.filter(({ screen }) => screen.name === 'done')
@@ -366,19 +366,19 @@ describe('problems', () => {
     expect(other.state.screen).toEqual({ name: 'start', problem: 'create' })
   })
 
-  it('says so when a payment or the balance cannot be read', async () => {
-    const { app, wire, approve } = await opened()
+  it('says so when the balance cannot be read, and finds the payment later', async () => {
+    const { app, wire, pay } = await opened()
     await app.create()
-    approve()
+    await pay(BigInt(app.address!), TEST_PAYMENT)
     wire.offline()
-    await app.receive()
-    expect(app.state).toMatchObject({ paying: false, paymentProblem: 'offline' })
+    await app.check()
+    expect(app.state.screen).toEqual({ name: 'home', problem: 'offline' })
     await app.home()
     expect(app.state.screen).toEqual({ name: 'home', problem: 'offline' })
     app.openWithdraw()
     expect(app.state.screen.name).toBe('home')
     wire.restore()
-    await app.home()
+    await app.check()
     expect(app.state.screen).toEqual({ name: 'home' })
     expect(app.state.wallet.balance).toBe(TEST_PAYMENT)
   })

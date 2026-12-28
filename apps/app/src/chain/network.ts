@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The one place that says which network and which vault the app talks to. It is checked when the
-// app is built, and trusted from then on: a vault can't vouch for itself.
+// Which network and which vault the app talks to. `deployment.ts` has the values. They are checked
+// when the app is built, and trusted from then on: a vault can't vouch for itself.
 import { type VaultIdentity, WalletError, vaultConfig } from '@galeon/wallet-core'
 import type { BlockTag } from './rpc.js'
 
@@ -25,13 +25,23 @@ const refuse = (name: string): never => {
   throw new WalletError(`network ${name}`)
 }
 
-/** Every field of the file. Nothing else gets into the app. */
 export const NETWORK_FIELDS = [
-  ...['chain', 'vault', 'token', 'keystore', 'version', 'configId', 'startBlock'],
-  ...['readTag', 'rpcUrl', 'logRange', 'approvalsUrl', 'senderUrl'],
-]
+  'chain',
+  'vault',
+  'token',
+  'keystore',
+  'version',
+  'configId',
+  'startBlock',
+  'readTag',
+  'rpcUrl',
+  'logRange',
+  'approvalsUrl',
+  'senderUrl',
+] as const
+export type NetworkField = (typeof NETWORK_FIELDS)[number]
 
-/** Reads the configuration file. Addresses and `configId` are hex with `0x`. */
+/** Reads the fields of a deployment. Addresses and `configId` are hex with `0x`. */
 export function parseNetwork(json: unknown): Network {
   const file = (json ?? {}) as Record<string, unknown>
   const text = (name: string, form: RegExp): string => {

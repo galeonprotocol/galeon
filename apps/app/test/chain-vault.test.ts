@@ -10,12 +10,12 @@ import {
 import { describe, expect, it, vi } from 'vitest'
 import { Rpc, type Transport } from '../src/chain/rpc.js'
 import { NotSent } from '../src/chain/sender.js'
-import { ApprovalService, Organisation } from '../src/demo/organisation.js'
-import { SimulatedVault } from '../src/vault/simulated-vault.js'
+import { ApprovalService, Organisation } from '../scripts/lib/organisation.js'
+import { SimulatedVault } from './double/simulated-vault.js'
 import { ConnectionError } from '../src/vault/vault.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
 import { Withdrawal } from '../src/wallet/withdrawal.js'
-import { chainOver, pack, unpack } from './chain-double.js'
+import { chainOver, pack, unpack } from './double/chain.js'
 import { PAYER, SHOP, USDC, VAULT, prover, refusal, verify } from './setup.js'
 
 async function network() {

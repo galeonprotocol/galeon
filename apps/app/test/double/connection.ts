@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The simulated vault runs inside the page, so it would answer even in airplane mode. This puts
-// the phone's real connection in between.
-import { ConnectionError, type Vault } from '../vault/vault.js'
+// Puts a connection that a test can cut in front of a vault.
+import { ConnectionError, type Vault } from '../../src/vault/vault.js'
 
 /** The same vault, reachable only while `online` says so. An answer can also get lost. */
 export function overConnection(vault: Vault, online: () => boolean): Vault {

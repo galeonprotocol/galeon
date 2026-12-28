@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pays people from the organisation's side of a test network.
+//   pnpm --filter @galeon/app organisation check
 //   pnpm --filter @galeon/app organisation last
 //   pnpm --filter @galeon/app organisation pay <address> <amount>
 //   pnpm --filter @galeon/app organisation approve <transaction>
-// It reads network.json and takes its test keys from the environment. See the README.
-import { readFileSync } from 'node:fs'
+// It uses src/chain/deployment.ts and takes its test keys from the environment. `check` needs none.
+// See the README.
 import { join } from 'node:path'
 import { formatAddress, parseAddress, parseAmount } from '../src/app/format.js'
-import { vaultBinding } from '../src/chain/abi.js'
-import { parseNetwork } from '../src/chain/network.js'
+import { deployed, deployment } from '../src/chain/deployment.js'
 import { httpTransport } from '../src/chain/rpc.js'
 import { ConnectionError } from '../src/vault/vault.js'
-import { commands } from './lib/commands.js'
+import { checkNetwork, commands } from './lib/commands.js'
 import { nodeProver } from './lib/prover.js'
 
-const usage = 'use: last, pay <address> <amount> or approve <transaction>'
+const usage = 'use: check, last, pay <address> <amount> or approve <transaction>'
 const root = join(import.meta.dirname, '..')
 const approvalsFile = join(root, 'approvals.json')
 
@@ -25,10 +25,12 @@ function secret(name: string): string {
 }
 
 async function main([command, first, second]: string[]): Promise<void> {
-  const binding = vaultBinding
-  if (!binding) throw new Error('the contract has no exported ABI yet (src/chain/abi.ts)')
-  const network = parseNetwork(JSON.parse(readFileSync(join(root, 'network.json'), 'utf8')))
+  const { network, binding } = deployed(deployment)
   const transport = httpTransport(network.rpcUrl)
+  if (command === 'check') {
+    console.log(await checkNetwork({ network, transport, binding }))
+    return
+  }
   const run = await commands({
     network,
     transport,

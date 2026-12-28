@@ -5,7 +5,6 @@ import type { Texts } from './es.js'
 export const en: Texts = {
   loading: 'Opening the test…',
   noStart: 'This test could not open in this browser. Open it in an up-to-date Chrome.',
-  simulated: 'This is a test. It is not real money.',
   testNetwork: 'Test on a test network. It is not real money.',
   back: 'Back to the start',
   usdc: (amount) => `${amount} USDC`,
@@ -26,7 +25,7 @@ export const en: Texts = {
   help: {
     title: 'Help',
     close: 'Got it',
-    start: 'This is a test | with simulated money. You can tap anything | without risk.',
+    start: 'This is a test | and the money is not real. You can tap anything | without risk.',
     home: 'USDC is digital money | meant to always be worth | one dollar. Don’t close or reload | this page: the wallet is deleted.',
     withdraw:
       'An address is like | an account number. If you use a new one each time, | it is harder to tell | that the withdrawals are yours.',
@@ -50,19 +49,16 @@ export const en: Texts = {
     covered: 'Balance hidden',
     empty: 'No money | has arrived yet',
     emptyHint: 'When a payment arrives, | you will see it here.',
-    coming: 'A payment | is on its way.',
     reviewing: 'A payment arrived. We are checking it.',
     ready: 'You can withdraw | your money now.',
     partReady: 'Part of it | is still being checked.',
     withdraw: 'Withdraw',
-    receive: 'Receive a test payment',
     address: 'To get paid, | share this code:',
     check: 'Check again',
     updating: 'Updating | your balance…',
     setAside:
       'You were sent a payment | that this wallet | cannot use. It is not in your balance. Tell the person who pays you.',
     outdated: 'We could not update | your balance. It may be out of date.',
-    paymentLost: 'We could not follow | the test payment. It may have arrived.',
   },
   withdraw: {
     steps: 'Steps',

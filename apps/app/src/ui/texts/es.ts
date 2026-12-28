@@ -6,7 +6,6 @@ import type { Problem } from '../../app/problem.js'
 export const es = {
   loading: 'Abriendo la prueba…',
   noStart: 'Esta prueba no se pudo abrir en este navegador. Ábrala en Chrome actualizado.',
-  simulated: 'Esto es una prueba. No es dinero real.',
   testNetwork: 'Prueba en una red de pruebas. No es dinero real.',
   back: 'Volver al inicio',
   usdc: (amount: string) => `${amount} USDC`,
@@ -27,7 +26,7 @@ export const es = {
   help: {
     title: 'Ayuda',
     close: 'Entendido',
-    start: 'Esta es una prueba | con dinero simulado. Puede tocar todo | sin riesgo.',
+    start: 'Esta es una prueba | y el dinero no es real. Puede tocar todo | sin riesgo.',
     home: 'USDC es dinero digital | que busca valer siempre | un dólar. No cierre ni recargue | esta página: la billetera se borra.',
     withdraw:
       'Una dirección es como | un número de cuenta. Si usa una nueva cada vez, | es más difícil saber | que los retiros son suyos.',
@@ -51,19 +50,16 @@ export const es = {
     covered: 'Saldo tapado',
     empty: 'Todavía no | le ha llegado dinero',
     emptyHint: 'Cuando llegue un pago, | lo verá aquí.',
-    coming: 'Viene un pago | en camino.',
     reviewing: 'Le llegó un pago. Lo estamos revisando.',
     ready: 'Ya puede retirar | su dinero.',
     partReady: 'Una parte | todavía está en revisión.',
     withdraw: 'Retirar',
-    receive: 'Recibir un pago | de prueba',
     address: 'Para que le paguen, | comparta este código:',
     check: 'Revisar otra vez',
     updating: 'Actualizando | su saldo…',
     setAside:
       'Le enviaron un pago | que esta billetera | no puede usar. No está en su saldo. Avise a quien le paga.',
     outdated: 'No pudimos actualizar | su saldo. Puede que no esté al día.',
-    paymentLost: 'No pudimos seguir | el pago de prueba. Puede que haya llegado.',
   },
   withdraw: {
     steps: 'Pasos',

@@ -2,7 +2,8 @@
 
 ## Done
 
-- Create a wallet, receive a payment and withdraw all or part of it, against a simulated vault that verifies every proof.
+- Create a wallet, receive a payment and withdraw all or part of it. Tested against a vault double that verifies every proof, over RPC.
+- Nothing is simulated in the published build. It stops without a vault, and if code of the tests gets in.
 - Withdrawals survive a lost answer, no connection, a payment that waits for approval and a stale proof.
 - Generated withdrawals over a vault that drops, delays and reorders answers. In those runs, what left the vault matches what the app said.
 - Public exits by anyone are read, through the `exit` log in `src/chain/binding.ts`.
@@ -14,11 +15,11 @@
 - arkworks on an isolated page, with a run through the real screens in Chrome.
 - A deployed vault over RPC: events, summary, key registration, withdrawal and a sender interface. Tested against a double with real proofs and signatures.
 - A script for the organisation's side of a test network.
-- A CI job with cached throwaway circuits and keys.
+- A CI job with the published test keys of `packages/circuits`, the ones the vault verifies with.
 
 ## Not done
 
-- No contract yet. `src/chain/abi.ts` is empty until its ABI is exported, so nothing has run against a deployed vault.
+- No contract yet. `src/chain/deployment.ts` is empty until there are an ABI and addresses, so the app can't be built for publishing and nothing has run against a deployed vault.
 - Making a public exit from the app. It only reads those of others.
 - Restore.
 - The app doesn't say so when the approvals list is missing. The money shows as waiting.
@@ -30,12 +31,12 @@
 - Several accounts for one person, a dark mode and the screen with the recovery phrase.
 - The progress doesn't say how far a proof is, because the prover doesn't report it. A proof can't be cancelled either.
 - Circuit files are downloaded again each time the page opens, [#94](https://github.com/galeonprotocol/galeon/issues/94). Android may also close the page in the background, and that ends the wallet.
-- The main script is 1.5 MB, 590 KB compressed.
+- The main script is 1.25 MB, 560 KB compressed.
 - No security review, and no test with a screen reader or with recipients.
 
 ## Next
 
 - Try the design on the reference phone and with recipients.
-- Published circuits and keys, [#92](https://github.com/galeonprotocol/galeon/issues/92).
-- The ABI of the test vault, then the whole flow on a test network, [#27](https://github.com/galeonprotocol/galeon/issues/27).
+- Keys with a public setup record, [#92](https://github.com/galeonprotocol/galeon/issues/92). The test keys are a download that expires after 90 days.
+- The ABI and addresses of the test vault, then the whole flow on a test network, [#27](https://github.com/galeonprotocol/galeon/issues/27).
 - Restore, receive links and the testnet.

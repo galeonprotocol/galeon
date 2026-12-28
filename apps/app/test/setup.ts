@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Real circuits, keys and proofs. Run `pnpm --filter @galeon/app circuits` first.
-import { readFileSync } from 'node:fs'
+// Real circuits, keys and proofs. They need the download of packages/circuits.
 import { type Proof, type Prover, type VaultIdentity, WalletError } from '@galeon/wallet-core'
-import { circuitFile, nodeProver as prover } from '../scripts/lib/prover.js'
-import { overConnection } from '../src/demo/connection.js'
-import { ApprovalService, Organisation } from '../src/demo/organisation.js'
-import { SimulatedVault } from '../src/vault/simulated-vault.js'
+import { verificationKey } from '../scripts/lib/keys.js'
+import { nodeProver as prover } from '../scripts/lib/prover.js'
+import { overConnection } from './double/connection.js'
+import { ApprovalService, Organisation } from '../scripts/lib/organisation.js'
+import { SimulatedVault } from './double/simulated-vault.js'
 import { ConnectionError, type Vault } from '../src/vault/vault.js'
-import { groth16Verifier } from '../src/vault/verifier.js'
+import { groth16Verifier } from './double/verifier.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
 
 export { prover }
-const manifest = JSON.parse(readFileSync(circuitFile('manifest.json'), 'utf8'))
 
 export const VAULT: VaultIdentity = {
   chain: 31337n,
@@ -25,8 +24,8 @@ export const PAYER = 0xa11cen
 export const SHOP = 0x5409n
 
 export const verify = groth16Verifier({
-  deposit: manifest.deposit.vkey,
-  transact_1x1: manifest.transact_1x1.vkey,
+  deposit: verificationKey('deposit'),
+  transact_1x1: verificationKey('transact_1x1'),
 })
 
 export async function world() {

@@ -6,11 +6,12 @@ import { approvalSummary, httpApprovals, parseApprovals } from '../src/chain/app
 import type { VaultLog } from '../src/chain/binding.js'
 import { connect } from '../src/chain/connect.js'
 import { walletEvents } from '../src/chain/events.js'
-import { NETWORK_FIELDS, parseNetwork } from '../src/chain/network.js'
+import { type Deployment, deployed } from '../src/chain/deployment.js'
+import { parseNetwork } from '../src/chain/network.js'
 import { CallRefused, type RawLog, Rpc, httpTransport } from '../src/chain/rpc.js'
 import { NotSent, httpSender } from '../src/chain/sender.js'
 import { ConnectionError } from '../src/vault/vault.js'
-import { jsonBinding } from './chain-double.js'
+import { jsonBinding } from './double/chain.js'
 import { VAULT, refusal } from './setup.js'
 
 const reply = (body: unknown, ok = true) =>
@@ -44,10 +45,6 @@ describe('the network file', () => {
     })
   })
 
-  it('puts nothing else in the app', () => {
-    expect([...NETWORK_FIELDS].sort()).toEqual(Object.keys(file).sort())
-  })
-
   it('is refused if anything is missing or malformed', async () => {
     const cases: [object, string][] = [
       ...Object.keys(file).map((k): [object, string] => [{ [k]: undefined }, `network ${k}`]),
@@ -69,14 +66,29 @@ describe('the network file', () => {
     vi.stubGlobal('fetch', get)
     const pinned = (url: string) => ({ url, sha256: '' })
     const files = { wasm: pinned('https://app.example/a'), zkey: pinned('https://app.example/b') }
-    const services = connect(file, { transact_1x1: files }, '/prover.js', jsonBinding)
+    const services = connect({ network: file, binding: jsonBinding }, files, '/prover.js')
     expect(services.vault.identity.chain).toBe(84532n)
-    expect(services.pay).toBeUndefined()
     expect(get).not.toHaveBeenCalled()
     await expect(services.prepare?.()).rejects.toThrow('artifact download')
     // One file after the other, and each is tried twice.
     expect(get.mock.calls.map(([url]) => url)).toEqual([files.wasm.url, files.wasm.url])
     vi.unstubAllGlobals()
+  })
+})
+
+describe('a deployment', () => {
+  const network = { chain: 84532 } as Deployment['network']
+
+  it('has no field that would be published for nothing', () => {
+    const extra = { ...network, adminKey: 'x' } as Deployment['network']
+    expect(() => deployed({ network: extra, binding: jsonBinding })).toThrow('"adminKey"')
+  })
+
+  it('says what is missing', () => {
+    expect(() => deployed(undefined)).toThrow('Fill in apps/app/src/chain/deployment.ts')
+    const half = { network, binding: jsonBinding }
+    expect(() => deployed(half)).toThrow('The field "vault" in apps/app/src/chain/deployment.ts')
+    expect(() => connect(undefined, {} as never, '')).toThrow('no vault to talk to')
   })
 })
 

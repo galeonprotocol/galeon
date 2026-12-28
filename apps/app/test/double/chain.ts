@@ -8,31 +8,15 @@ import {
   isOperation,
   vaultStateOf,
 } from '@galeon/wallet-core'
-import { approvalSummary } from '../src/chain/approvals.js'
-import type { RegisterArgs, VaultBinding, VaultLog, WithdrawArgs } from '../src/chain/binding.js'
-import { ChainVault } from '../src/chain/chain-vault.js'
-import { CallRefused, type Call, Rpc, type Transport } from '../src/chain/rpc.js'
-import type { SimulatedVault } from '../src/vault/simulated-vault.js'
-import type { DepositCall } from '../src/vault/vault.js'
+import { approvalSummary } from '../../src/chain/approvals.js'
+import type { RegisterArgs, VaultLog, WithdrawArgs } from '../../src/chain/binding.js'
+import { ChainVault } from '../../src/chain/chain-vault.js'
+import { CallRefused, type Call, Rpc, type Transport } from '../../src/chain/rpc.js'
+import { jsonBinding, pack, unpack } from './binding.js'
+import type { SimulatedVault } from './simulated-vault.js'
+import type { DepositCall } from '../../src/vault/vault.js'
 
-export const pack = (x: unknown): string =>
-  '0x' +
-  Buffer.from(JSON.stringify(x, (_, v) => (typeof v === 'bigint' ? `n${v}` : v))).toString('hex')
-export const unpack = (data: string) =>
-  JSON.parse(Buffer.from(data.slice(2), 'hex').toString(), (_, v) =>
-    typeof v === 'string' && /^n\d+$/.test(v) ? BigInt(v.slice(1)) : v
-  )
-
-export const jsonBinding: VaultBinding = {
-  summary: { encode: () => pack({ name: 'summary' }), decode: unpack },
-  owner: { encode: (owner) => pack({ name: 'owner', args: owner }), decode: unpack },
-  encodeRegister: (args) => pack({ name: 'register', args }),
-  encodeWithdraw: (args) => pack({ name: 'withdraw', args }),
-  encodeDeposit: (args) => pack({ name: 'deposit', args }),
-  encodeApprovals: (args) => pack({ name: 'approve', args }),
-  decodeLog: ({ data }) => unpack(data) ?? undefined,
-  reason: unpack,
-}
+export { jsonBinding, pack, unpack }
 
 const number = (x: number) => '0x' + x.toString(16)
 

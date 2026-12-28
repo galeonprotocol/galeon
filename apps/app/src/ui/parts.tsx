@@ -10,11 +10,10 @@ interface ButtonProps {
   readonly text: string
   readonly onClick: () => void
   readonly quiet?: boolean
-  readonly disabled?: boolean
 }
 
-export const Button = ({ text, onClick, quiet = false, disabled = false }: ButtonProps) => (
-  <button type="button" class={quiet ? 'quiet' : 'main'} disabled={disabled} onClick={onClick}>
+export const Button = ({ text, onClick, quiet = false }: ButtonProps) => (
+  <button type="button" class={quiet ? 'quiet' : 'main'} onClick={onClick}>
     <Phrases text={text} />
   </button>
 )

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Builds the app and goes through it in Chrome, as a person would. Needs `circuits`, and the
-// prover's `build:wasm` and `build`.
+// Builds the app and goes through it in Chrome, as a person would, against the network in
+// network.ts. Needs the download of packages/circuits and the prover's `build:wasm` and `build`.
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
+import { keyFile } from '../../scripts/lib/keys.ts'
 import { en } from '../../src/ui/texts/en.ts'
 import { es } from '../../src/ui/texts/es.ts'
+import { pay, testNetwork } from './network.ts'
 
 /** The texts as people read them, without the marks for line breaks. */
 const read = (value) => {
@@ -21,39 +23,45 @@ const english = read(en)
 
 const root = join(import.meta.dirname, '../..')
 process.chdir(root)
-await build({ logLevel: 'error' })
-const server = await preview({ logLevel: 'error', preview: { port: 0, strictPort: false } })
-const base = `http://localhost:${server.httpServer.address().port}/`
+const dist = mkdtempSync(join(tmpdir(), 'galeon-app-'))
+const config = (outDir, ...plugins) => ({
+  ...{ mode: 'browser-test', logLevel: 'error', plugins: [testNetwork(), ...plugins] },
+  ...{ build: { outDir, emptyOutDir: true }, preview: { port: 0, strictPort: false } },
+})
+const portOf = (server) => server.httpServer.address().port
+await build(config(dist))
+const server = await preview(config(dist))
 
-/**
- * The same app with a higher limit, so that the 75 USDC of the test payment count as small. After
- * `loseAnswer`, the next withdrawal reaches the vault and the connection drops before its answer.
- */
+/** The same app with a higher limit, so that the 75 USDC of the test payment count as small. */
 const small = mkdtempSync(join(tmpdir(), 'galeon-app-'))
-const swap = (code, from, to) => {
-  assert.equal(code.split(from).length, 2, from)
-  return code.replace(from, to)
-}
 const settings = {
-  name: 'test-settings',
-  transform(code, id) {
-    if (id.endsWith('/src/wallet/settings.ts')) return 'export const SMALL_PAYMENT = 100_000_000n'
-    if (!id.endsWith('/src/demo/connection.ts')) return undefined
-    const result = 'const result = await Promise.allSettled([run()])'
-    const drop = 'if (sends && globalThis.loseAnswer) globalThis.dropped = true'
-    const drops = swap(code, result, `${result}; ${drop}`)
-    return drops.replaceAll('!online()', '(globalThis.dropped || !online())')
-  },
+  name: 'higher-limit',
+  transform: (code, id) =>
+    id.endsWith('/src/wallet/settings.ts')
+      ? 'export const SMALL_PAYMENT = 100_000_000n'
+      : undefined,
 }
-const other = { logLevel: 'error', build: { outDir: small, emptyOutDir: true } }
-await build({ ...other, plugins: [settings] })
-const smallServer = await preview({ ...other, preview: { port: 0, strictPort: false } })
-const smallBase = `http://localhost:${smallServer.httpServer.address().port}/`
+await build(config(small, settings))
+const smallServer = await preview(config(small))
 
 const browser = await chromium.launch({ channel: 'chrome' })
 
-/** Opens the app in a clean profile. `messages` collects everything the page logs. */
-async function open(prepare = async () => {}, address = base, options = {}) {
+/** Chrome finds `*.localhost` by itself. Node asks the system, which may not know it. */
+const direct = (route) => {
+  const url = new URL(route.request().url())
+  const { host } = url
+  url.hostname = '127.0.0.1'
+  return { url: url.href, headers: { ...route.request().headers(), host } }
+}
+
+let opened = 0
+
+/**
+ * Opens the app in a clean profile, on a network of its own. `messages` collects everything the
+ * page logs, except that the connection was cut, which the scenarios do on purpose.
+ */
+async function open(prepare = async () => {}, port = portOf(server), options = {}) {
+  const host = `n${++opened}.localhost:${port}`
   const t = options.locale && options.locale !== 'es-CO' ? english : texts
   const context = await browser.newContext({
     viewport: { width: 360, height: 640 },
@@ -63,14 +71,15 @@ async function open(prepare = async () => {}, address = base, options = {}) {
   const page = await context.newPage()
   page.setDefaultTimeout(60_000)
   const messages = []
-  page.on('console', (m) => messages.push(m.text()))
+  const cut = /ERR_INTERNET_DISCONNECTED/
+  page.on('console', (m) => cut.test(m.text()) || messages.push(m.text()))
   page.on('pageerror', (e) => messages.push(String(e)))
-  await prepare(page)
-  await page.goto(address)
-  /** Waits for a screen, and checks that it says the vault is simulated and fits the width. */
+  await prepare(page, `http://${host}/`)
+  await page.goto(`http://${host}/`)
+  /** Waits for a screen, and checks that it says this is a test network and fits the width. */
   const screen = async (title) => {
     await page.getByRole('heading', { name: title, exact: true }).waitFor()
-    assert.equal(await page.getByText(t.simulated).isVisible(), true, title)
+    assert.equal(await page.getByText(t.testNetwork).isVisible(), true, title)
     // The page clips what sticks out, so each part is measured.
     const wide = await page.evaluate(() =>
       [
@@ -127,21 +136,40 @@ async function open(prepare = async () => {}, address = base, options = {}) {
     await review(amount)
     await tap(t.withdraw.submit(amount))
   }
-  return { context, page, messages, screen, tap, alert, balance, dusk, review, withdrawAll, t }
+  /** Pays the address on the screen. Returns what approves the payment. */
+  const paid = async () => {
+    const address = await page.getByText(/^0x[0-9a-f]{40}$/).textContent()
+    return pay(host, address, 75_000_000n)
+  }
+  return {
+    context,
+    page,
+    messages,
+    screen,
+    tap,
+    alert,
+    balance,
+    dusk,
+    review,
+    withdrawAll,
+    paid,
+    t,
+  }
 }
 
 /** From the first screen to an approved payment. */
-async function receive({ page, screen, tap, balance, t }) {
+async function receive({ page, screen, tap, balance, paid, t }) {
   await screen(t.start.title)
   await tap(t.start.create)
   await screen(t.home.title)
   await page.getByText(t.home.empty).waitFor()
   await screen(t.home.title)
-  await tap(t.home.receive)
+  const approve = await paid()
   await page.getByText(t.home.reviewing.split('. ')[0]).waitFor()
   assert.equal(await page.getByRole('button', { name: t.home.withdraw }).count(), 0)
+  await approve()
   await page.getByText(t.home.ready).waitFor()
-  assert.equal(await page.getByText('75').count(), 0, 'the balance starts covered')
+  assert.equal(await page.getByText(t.usdc('75')).count(), 0, 'the balance starts covered')
   await balance('75')
 }
 
@@ -196,6 +224,20 @@ async function fullAddress(page) {
   return address
 }
 
+/**
+ * Cuts the connection once the proof is made. The app reads the vault to plan and to prove, and a
+ * third time before it sends. Each read starts with two questions about blocks.
+ */
+function cutAfterProof({ page, context }) {
+  let asked = 0
+  const count = async (request) => {
+    if (!request.postData()?.includes('eth_getBlockByNumber') || ++asked !== 5) return
+    page.off('request', count)
+    await context.setOffline(true)
+  }
+  page.on('request', count)
+}
+
 /** The connection drops while the proof is made, and comes back. */
 async function withdrawRest(app, destination) {
   const { page, screen, tap, context } = app
@@ -217,11 +259,12 @@ async function withdrawRest(app, destination) {
   await tap(texts.withdraw.next)
   await screen(texts.withdraw.review)
   assert.notEqual(await fullAddress(page), destination)
+  cutAfterProof(app)
   await tap(texts.withdraw.submit('44,50'))
   await screen(texts.wait.prepare)
-  await context.setOffline(true)
   await screen(texts.stopped.title)
   await app.alert(texts.problems.offline)
+  await page.getByText(texts.stopped.nothingSent.split('. ')[0]).waitFor()
   await context.setOffline(false)
   await tap(texts.stopped.retry)
   await screen(texts.done.title)
@@ -267,7 +310,7 @@ async function journey() {
 
 /** One changed byte in the key gives another hash. The app must not prove with it. */
 async function wrongFile() {
-  const body = readFileSync(join(root, 'dist/circuits/transact_1x1.zkey'))
+  const body = readFileSync(keyFile('transact_1x1.zkey'))
   body[body.length - 1] ^= 1
   let altered = true
   const app = await open((page) =>
@@ -322,9 +365,9 @@ async function stalledDownload() {
 
 /** Safari, Firefox and in-app browsers don't isolate the page, so snarkjs has to do. */
 async function ordinaryPage() {
-  const app = await open((page) =>
-    page.route(base, async (route) => {
-      const response = await route.fetch()
+  const app = await open((page, address) =>
+    page.route(address, async (route) => {
+      const response = await route.fetch(direct(route))
       const { 'document-isolation-policy': _, ...headers } = response.headers()
       await route.fulfill({ response, headers })
     })
@@ -346,7 +389,7 @@ async function start() {
     await page.route(script, (route) => route.abort())
   })
   await page.getByText(texts.loading).waitFor()
-  await page.getByText(texts.simulated).waitFor()
+  await page.getByText(texts.testNetwork).waitFor()
   await page.unroute(script)
   await page.addInitScript(() => Object.defineProperty(globalThis, 'crypto', { value: {} }))
   await page.reload()
@@ -354,10 +397,9 @@ async function start() {
   await context.close()
 }
 
-/** Small payments stay out of "Todo" until the person adds them. */
-/** On a phone on its side, where the buttons don't fit and have to scroll. */
+/** Small payments stay out of "Todo" until the person adds them. On a phone on its side, where the buttons don't fit and have to scroll. */
 async function smallPayments() {
-  const app = await open(undefined, smallBase, {
+  const app = await open(undefined, portOf(smallServer), {
     viewport: { width: 568, height: 320 },
     locale: 'es-CO',
   })
@@ -390,11 +432,12 @@ async function smallPayments() {
 
 /** Two payments on the narrowest phone, and the connection drops during the second: one part went out, one didn't. */
 async function partSent() {
-  const app = await open(undefined, base, { viewport: { width: 320, height: 568 } })
+  const app = await open(undefined, undefined, { viewport: { width: 320, height: 568 } })
   const { page, screen, tap, context } = app
   await receive(app)
-  await tap(texts.home.receive)
-  await page.getByText(texts.home.ready).waitFor()
+  await (
+    await app.paid()
+  )()
   await app.balance('150')
   await app.withdrawAll('150')
   await page.getByText(texts.wait.part(2, 2)).waitFor()
@@ -415,10 +458,15 @@ async function partSent() {
 
 /** The connection drops right after the money goes out, so nobody knows whether it did. */
 async function lostAnswer() {
-  const app = await open(undefined, smallBase)
+  const app = await open(undefined, portOf(smallServer))
   const { page, screen, tap, context } = app
   await receive(app)
-  await page.evaluate(() => (globalThis.loseAnswer = true))
+  // The call reaches the vault, and then neither its answer nor anything else comes back.
+  await page.route('**/test/send', async (route) => {
+    await route.fetch(direct(route))
+    await context.setOffline(true)
+    await route.abort()
+  })
   await tap(texts.home.withdraw)
   await page.getByLabel(texts.withdraw.small('75', '100')).check()
   await app.review('75')
@@ -428,7 +476,7 @@ async function lostAnswer() {
   for (const name of [texts.back, texts.dock.exit, texts.dock.back]) {
     assert.equal(await page.getByRole('button', { name, exact: true }).count(), 0, name)
   }
-  await page.evaluate(() => (globalThis.dropped = globalThis.loseAnswer = false))
+  await context.setOffline(false)
   await tap(texts.stopped.check)
   await screen(texts.done.title)
   await page.getByText(texts.usdc('0'), { exact: true }).waitFor()
@@ -438,7 +486,7 @@ async function lostAnswer() {
 /** The language of the device, the switch, a computer, and leaving from the screen. */
 async function inEnglish() {
   const wide = { locale: 'en-US', viewport: { width: 1280, height: 760 } }
-  const app = await open(undefined, base, wide)
+  const app = await open(undefined, undefined, wide)
   const { page, screen, tap, context, t } = app
   await screen(t.start.title)
   await tap(t.dock.otherLanguage)
@@ -469,7 +517,7 @@ async function inEnglish() {
 async function otherLanguage() {
   const script = '**/assets/index-*.js'
   const cut = (page) => page.route(script, (route) => route.abort())
-  const { page, screen, context } = await open(cut, base, { locale: 'fr-FR' })
+  const { page, screen, context } = await open(cut, undefined, { locale: 'fr-FR' })
   await page.getByText(english.loading).waitFor()
   assert.equal(await page.getByText(texts.loading).isVisible(), false)
   await page.unroute(script)
@@ -497,6 +545,6 @@ try {
   await browser.close()
   await server.close()
   await smallServer.close()
-  rmSync(small, { recursive: true, force: true })
+  for (const folder of [dist, small]) rmSync(folder, { recursive: true, force: true })
 }
 process.exit(0) // the build keeps threads open
