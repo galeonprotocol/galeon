@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Small pieces that several screens use.
-import { useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { formatAddress } from '../app/format.js'
 import type { Problem } from '../app/problem.js'
 import { useUi } from './context.js'
@@ -25,14 +25,22 @@ export const Text = ({ text, strong = false }: { text: string; strong?: boolean 
   </p>
 )
 
-/** Always there, so that a screen reader notices when a problem appears in it. */
-export function Alert({ problem }: { problem: Problem | undefined }) {
-  const { texts } = useUi()
+/** Always there, so that a screen reader notices when a text appears in it. It scrolls into view. */
+export function Message({ role, text }: { role: 'alert' | 'status'; text: string | undefined }) {
+  const line = useRef<HTMLParagraphElement>(null)
+  useLayoutEffect(() => {
+    if (text) line.current?.scrollIntoView({ block: 'nearest' })
+  }, [text])
   return (
-    <p class="problem" role="alert">
-      {problem && <Phrases text={texts.problems[problem]} />}
+    <p ref={line} class="problem" role={role}>
+      {text && <Phrases text={text} />}
     </p>
   )
+}
+
+export function Alert({ problem }: { problem: Problem | undefined }) {
+  const { texts } = useUi()
+  return <Message role="alert" text={problem && texts.problems[problem]} />
 }
 
 export function Amount({ value }: { value: bigint }) {

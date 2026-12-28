@@ -146,7 +146,7 @@ export function Page({ app, look, title, topic, step, filled, ...rest }: PagePro
   const spoken = useRef(language)
   // A screen reader starts each screen at its title. Changing the language isn't a new screen.
   useEffect(() => {
-    if (spoken.current === language) heading.current?.focus()
+    if (spoken.current === language) heading.current?.focus({ preventScroll: true })
     spoken.current = language
   }, [title, language])
   return (

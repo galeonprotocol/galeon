@@ -201,6 +201,7 @@ p .sentence {
   text-box: normal;
 }
 .problem {
+  scroll-margin: 16px;
   color: var(--ink);
   font-weight: 600;
 }

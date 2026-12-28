@@ -107,7 +107,19 @@ async function open(prepare = async () => {}, address = base, options = {}) {
       return Math.abs(new DOMMatrix(transform).m42 + goal * innerHeight) < 1
     }, screens)
   const tap = (name) => page.getByRole('button', { name, exact: true }).click()
-  const alert = (text) => page.getByRole('alert').getByText(text).waitFor()
+  /** A message counts only if the whole of it can be seen. */
+  const seen = (text) =>
+    page
+      .locator('.problem', { hasText: text })
+      .evaluate((e) => {
+        const look = (done) => new globalThis.IntersectionObserver(([x]) => done(x)).observe(e)
+        return new Promise(look).then((x) => x.intersectionRatio)
+      })
+      .then((share) => assert.ok(share > 0.99, `${text} is hidden: ${share}`))
+  const alert = async (text) => {
+    await page.getByRole('alert').getByText(text).waitFor()
+    await seen(text)
+  }
   /** The balance is covered until the person asks for it. */
   const balance = async (amount) => {
     const shown = page.getByRole('button', { name: t.home.hideLabel })
@@ -128,7 +140,7 @@ async function open(prepare = async () => {}, address = base, options = {}) {
     await review(amount)
     await tap(t.withdraw.submit(amount))
   }
-  return { context, page, messages, screen, tap, alert, balance, sky, review, withdrawAll, t }
+  return { context, page, messages, screen, tap, alert, balance, seen, sky, review, withdrawAll, t }
 }
 
 /** From the first screen to an approved payment. */
@@ -400,7 +412,10 @@ async function partSent() {
   await tap(texts.home.receive)
   await page.getByText(texts.home.ready).waitFor()
   await app.balance('150')
-  await app.withdrawAll('150')
+  await tap(texts.home.withdraw)
+  await app.review('150')
+  const destination = await fullAddress(page)
+  await tap(texts.withdraw.submit('150'))
   await page.getByText(texts.wait.part(2, 2)).waitFor()
   await screen(texts.wait.prepare)
   await context.setOffline(true)
@@ -414,6 +429,15 @@ async function partSent() {
   await context.setOffline(false)
   await tap(texts.home.check)
   await app.balance('75')
+  // What was sent went to this address, and the warning has to fit on this phone too.
+  await tap(texts.home.withdraw)
+  await tap(texts.withdraw.nextWith('75'))
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems.address.split('. ')[0])
+  await page.getByRole('textbox').fill(destination)
+  await tap(texts.withdraw.next)
+  await page.getByText(texts.withdraw.used.split('. ')[0]).waitFor()
+  await app.seen(texts.withdraw.used.split('. ')[0])
   await context.close()
 }
 

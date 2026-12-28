@@ -7,7 +7,7 @@ import { formatAddress, parseAddress, parseAmount, testAddress } from '../app/fo
 import type { Problem } from '../app/problem.js'
 import { useUi } from './context.js'
 import { Page, type Step } from './page.js'
-import { AddressRow, Alert, Amount, Button, Option, Row, Text } from './parts.js'
+import { AddressRow, Alert, Amount, Button, Message, Option, Row, Text } from './parts.js'
 
 export interface Draft {
   readonly amount: 'all' | string
@@ -162,7 +162,7 @@ function DestinationStep({ app, screen, draft, used, problem, change, go }: Step
         </button>
       </div>
       <Alert problem={problem} />
-      <div role="status">{repeats && <Text strong text={t.used} />}</div>
+      <Message role="status" text={repeats ? t.used : undefined} />
     </Page>
   )
 }
