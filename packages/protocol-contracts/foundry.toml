@@ -1,0 +1,11 @@
+# Foundry 1.11.0. Prague is the first EVM version with the BLS12-381 operations (EIP-2537).
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+libs = []
+solc_version = "0.8.39"
+evm_version = "prague"
+
+[fmt]
+line_length = 100
