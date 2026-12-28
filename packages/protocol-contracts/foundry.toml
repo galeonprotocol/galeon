@@ -12,6 +12,9 @@ optimizer_runs = 200
 # goes through the IR. Everything in src keeps the settings above.
 additional_compiler_profiles = [{ name = "via-ir", via_ir = true }]
 compilation_restrictions = [{ paths = "test/VaultAbi.t.sol", via_ir = true }]
+# Tests fail if the gas of an insert differs from the saved file. The README says how to update it.
+gas_snapshot_check = true
+gas_snapshot_emit = false
 # The ABI test reads the compiler's own output. The others read the generated hash contracts and the
 # values of the wallet library.
 fs_permissions = [

@@ -17,6 +17,7 @@ hashes, the trees and the root rules. No operation of the vault exists yet.
 | `scripts/abi-vectors.mjs` | Makes the hashes in the ABI test with ethers, or checks them                           |
 | `generated/poseidon.json` | Creation code of the two hash contracts. Never edit it by hand                         |
 | `scripts/poseidon.mjs`    | Generates that file, or checks it. `scripts/poseidon-constants.json` has its constants |
+| `snapshots/TreeGas.json`  | Gas of one insert in each tree. `forge test` fails if it changes                       |
 
 It needs Foundry 1.11.0, which gets Solidity 0.8.39 by itself. From this folder:
 
@@ -36,6 +37,12 @@ catch a change in their order.
 
 The tests read only files of this folder and what Foundry has just built in `out/`. The test harness can
 put a tree at any size. It isn't the vault, and it refuses to deploy outside Foundry's local chain.
+
+If the gas changes on purpose, run this and then Prettier on `snapshots/`:
+
+```sh
+forge test --match-contract TreeGasTest --gas-snapshot-check=false --gas-snapshot-emit=true
+```
 
 To change the ABI on purpose, edit the interface and `abi/entries.txt`, run `abi:export`, then run
 `abi-vectors.mjs` without `--check` and copy its hashes into the test. The app and the relay then need

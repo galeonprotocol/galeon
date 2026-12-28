@@ -8,6 +8,7 @@
 - The two generated Poseidon contracts, with a script that makes them again and refuses any other result. They match the wallet's library on 200 inputs.
 - The state tree and the keystore tree. Their roots match the wallet's library from 1 to 33 leaves and at the last place, and one leaf more is refused.
 - The root records and rules: 30 minutes for a replaced state root, every past keystore root, and only the current approved root.
+- The gas of one insert in each tree, saved in `snapshots/TreeGas.json`. A test fails if it changes.
 
 ## Not done
 
