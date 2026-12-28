@@ -46,6 +46,7 @@ galeon/
 │   └── site/                # Public site (galeonprotocol.org)
 ├── packages/
 │   ├── wallet-core/         # Wallet logic for the 2027 vault: keys, notes, scan and restore
+│   ├── circuits/            # Circuits on BLS12-381 and throwaway test keys
 │   ├── stealth/             # Stealth address cryptography (EIP-5564/6538), from the prototype
 │   ├── protocol-contracts/  # Independent workspace for the new contracts
 │   ├── eslint-config/       # Shared ESLint configuration
