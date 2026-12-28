@@ -8,20 +8,53 @@
   color: var(--ink);
   isolation: isolate;
 }
-/* The colour of home. It fades while the words of the next screen come in. */
-.dusk {
+/* One sky, four screens tall: night at the top, dawn in the middle, day at the bottom. Home is at
+   the top, and each answer of a withdrawal moves further into the day. */
+.sky {
   position: fixed;
-  inset: 0;
-  background: linear-gradient(#0e1a26 12%, #143c47 55%, #1d5c5e);
-  opacity: 0;
-  transition: opacity 0.4s ease;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 400%;
+  background: linear-gradient(
+    #0e1a26 3%,
+    #143c47 13.75%,
+    #1d5c5e 25%,
+    #5f9897 33%,
+    #b0cdcc 41%,
+    #cfe0df 50%,
+    #e2ecec 62%,
+    #f1f5f5 78%
+  );
+  transform: translateY(-75%);
+  transition: transform 0.9s cubic-bezier(0.35, 0.1, 0.1, 1);
 }
-.dusk.on {
-  opacity: 1;
+.sky.night {
+  transform: none;
 }
+.sky:has(~ [data-step='amount']) {
+  transform: translateY(-50%);
+}
+.sky:has(~ [data-step='destination']) {
+  transform: translateY(-60%);
+}
+.notice,
 .body,
 .dock {
-  animation: arrive 0.4s ease;
+  animation: arrive 0.4s ease backwards;
+}
+/* The words wait for the light they are read in. */
+:is(.home, [data-step='amount']) :is(.body, .dock) {
+  animation-delay: 0.2s;
+}
+/* A new button ignores a second tap that was meant for the one before it. */
+.actions > button {
+  animation: settle 0.5s step-end;
+}
+@keyframes settle {
+  from {
+    pointer-events: none;
+  }
 }
 @keyframes arrive {
   from {
@@ -31,7 +64,7 @@
 .notice {
   flex: none;
   padding: 9px 12px;
-  background: var(--soft);
+  background: var(--veil);
   color: var(--ink);
   font-size: 1rem;
   font-weight: 600;
@@ -163,6 +196,8 @@ main > div:not([class]) {
   --soft: rgb(244 248 248 / 13%);
 }
 .home dialog {
+  --sea: #1d5c5e;
+  --rule: rgb(14 26 38 / 12%);
   --ink: #0e1a26;
   --ink-2: #474f56;
   --button: #0e1a26;
@@ -216,126 +251,6 @@ main > div:not([class]) {
   color: var(--sea);
 }
 
-/* The three steps of a withdrawal. */
-.steps {
-  display: flex;
-  gap: 8px;
-  padding: 20px 20px 0;
-  color: var(--ink-2);
-  font-size: min(1rem, 5vw);
-  line-height: 1.2;
-  list-style: none;
-}
-.steps li {
-  flex: 1;
-  padding-top: 10px;
-  border-top: 3px solid var(--rule);
-}
-.steps [aria-current] {
-  border-color: var(--ink);
-  color: var(--ink);
-  font-weight: 600;
-}
-.task main {
-  gap: 24px;
-  padding-top: 32px;
-  text-align: left;
-}
-.options {
-  display: grid;
-  gap: 12px;
-}
-.option {
-  position: relative;
-  display: grid;
-  gap: 14px;
-  padding: 20px 60px 20px 20px;
-  border-radius: 24px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  line-height: 1.1;
-  cursor: pointer;
-}
-.option input {
-  position: absolute;
-  top: 50%;
-  right: 20px;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 2px var(--line);
-  transform: translateY(-50%);
-  appearance: none;
-  outline: 0;
-}
-.option:has(:checked) {
-  background: var(--button);
-  color: var(--on-button);
-}
-.option:has(:checked) :is(.strong, .hint) {
-  color: inherit;
-}
-.option :checked {
-  background: radial-gradient(circle, var(--button) 6px, var(--on-button) 7px);
-  box-shadow: none;
-}
-.number {
-  font: 400 2rem/1 var(--title-font);
-  letter-spacing: -0.045em;
-  word-spacing: 0.08em;
-}
-.hint {
-  color: var(--ink-2);
-  font-size: 1rem;
-}
-.field :is(input, textarea) {
-  width: 100%;
-  min-height: 60px;
-  padding: 0 16px;
-  border-radius: 20px;
-  background: var(--surface);
-  box-shadow: inset 0 0 0 2px var(--line);
-  font-weight: 600;
-}
-/* Two lines, so that the whole address shows. */
-.field textarea {
-  display: block;
-  padding: 14px 16px;
-  font-family: var(--letters);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-  resize: none;
-}
-.field .link {
-  margin-top: 4px;
-  font-size: 1rem;
-}
-.field.number {
-  display: flex;
-  gap: 12px;
-  align-items: baseline;
-}
-.field.number input {
-  min-width: 0;
-  letter-spacing: -0.03em;
-}
-.field :is(input, textarea)::placeholder {
-  color: var(--ink-2);
-  font-weight: 400;
-}
-.extra {
-  display: grid;
-  grid-template-columns: 28px 1fr;
-  gap: 14px;
-  align-items: center;
-  min-height: 48px;
-  line-height: 1.3;
-}
-.extra input {
-  width: 28px;
-  height: 28px;
-  accent-color: var(--ink);
-}
 @media (max-height: 660px) {
   main {
     gap: 18px;
@@ -344,9 +259,6 @@ main > div:not([class]) {
   .task main {
     gap: 20px;
     padding: 24px 20px 10px;
-  }
-  .steps {
-    padding-top: 14px;
   }
   .actions {
     padding: 10px 20px;

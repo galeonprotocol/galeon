@@ -77,9 +77,9 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
   await prepare(page, `http://${host}/`)
   await page.goto(`http://${host}/`)
   /** Waits for a screen, and checks that it says this is a test network and fits the width. */
-  const screen = async (title) => {
+  const screen = async (title, { testNetwork } = t) => {
     await page.getByRole('heading', { name: title, exact: true }).waitFor()
-    assert.equal(await page.getByText(t.testNetwork).isVisible(), true, title)
+    assert.equal(await page.getByText(testNetwork).isVisible(), true, title)
     // The page clips what sticks out, so each part is measured.
     const wide = await page.evaluate(() =>
       [
@@ -108,14 +108,27 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
     })
     assert.deepEqual(crowded, [], title + ' has crowded text')
   }
-  /** Whether the dark colour of home has finished coming or going. */
-  const dusk = (opacity) =>
+  /** Waits until the sky stops, this many screens below the night. */
+  const sky = (screens) =>
     page.waitForFunction((goal) => {
-      const { document, getComputedStyle } = globalThis
-      return getComputedStyle(document.querySelector('.dusk')).opacity === goal
-    }, opacity)
+      const { document, getComputedStyle, DOMMatrix, innerHeight } = globalThis
+      const { transform } = getComputedStyle(document.querySelector('.sky'))
+      return Math.abs(new DOMMatrix(transform).m42 + goal * innerHeight) < 1
+    }, screens)
   const tap = (name) => page.getByRole('button', { name, exact: true }).click()
-  const alert = (text) => page.getByRole('alert').getByText(text).waitFor()
+  /** A message counts only if the whole of it can be seen. */
+  const seen = (text) =>
+    page
+      .locator('.problem', { hasText: text })
+      .evaluate((e) => {
+        const look = (done) => new globalThis.IntersectionObserver(([x]) => done(x)).observe(e)
+        return new Promise(look).then((x) => x.intersectionRatio)
+      })
+      .then((share) => assert.ok(share > 0.99, `${text} is hidden: ${share}`))
+  const alert = async (text) => {
+    await page.getByRole('alert').getByText(text).waitFor()
+    await seen(text)
+  }
   /** The balance is covered until the person asks for it. */
   const balance = async (amount) => {
     const shown = page.getByRole('button', { name: t.home.hideLabel })
@@ -125,7 +138,7 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
   /** From the amount to the review, with what is chosen by default. */
   const review = async (amount) => {
     await tap(t.withdraw.nextWith(amount))
-    await screen(t.withdraw.destination)
+    await screen(t.withdraw.destination(amount))
     if (!(await page.getByRole('textbox').inputValue())) await tap(t.withdraw.made)
     await tap(t.withdraw.next)
     await screen(t.withdraw.review)
@@ -149,7 +162,8 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
     tap,
     alert,
     balance,
-    dusk,
+    seen,
+    sky,
     review,
     withdrawAll,
     paid,
@@ -175,10 +189,10 @@ async function receive({ page, screen, tap, balance, paid, t }) {
 
 async function withdrawPart(app) {
   const { page, screen, tap } = app
-  await app.dusk('1')
+  await app.sky(0)
   await tap(texts.home.withdraw)
   await screen(texts.withdraw.title)
-  await app.dusk('0')
+  await app.sky(2)
   assert.equal(await page.getByRole('radio').first().isChecked(), true, 'all is the default')
   await page.getByLabel(texts.withdraw.part).check()
   await tap(texts.withdraw.next)
@@ -189,14 +203,17 @@ async function withdrawPart(app) {
   await page.getByLabel(texts.withdraw.amount).fill('30,50')
   await page.getByText(texts.usdc('44,50')).waitFor()
   await tap(texts.withdraw.nextWith('30,50'))
-  await screen(texts.withdraw.destination)
+  await screen(texts.withdraw.destination('30,50'))
   await tap(texts.withdraw.next)
   await app.alert(texts.problems.address.split('. ')[0])
   await page.getByRole('textbox').fill('0x12')
   await tap(texts.withdraw.next)
   await app.alert(texts.problems.address.split('. ')[0])
   await tap(texts.withdraw.made)
-  await tap(texts.withdraw.next)
+  // The button that sends the money comes up in the same place, and the second tap must miss it.
+  await page.getByRole('button', { name: texts.withdraw.next, exact: true }).dblclick()
+  await screen(texts.withdraw.review)
+  await page.waitForTimeout(300)
   await screen(texts.withdraw.review)
   // Going back keeps what was chosen.
   await tap(texts.dock.back)
@@ -243,7 +260,7 @@ async function withdrawRest(app, destination) {
   const { page, screen, tap, context } = app
   await tap(texts.home.withdraw)
   await tap(texts.withdraw.nextWith('44,50'))
-  await screen(texts.withdraw.destination)
+  await screen(texts.withdraw.destination('44,50'))
   // The same address again takes a second decision.
   await page.getByRole('textbox').fill(destination)
   await tap(texts.withdraw.next)
@@ -439,7 +456,10 @@ async function partSent() {
     await app.paid()
   )()
   await app.balance('150')
-  await app.withdrawAll('150')
+  await tap(texts.home.withdraw)
+  await app.review('150')
+  const destination = await fullAddress(page)
+  await tap(texts.withdraw.submit('150'))
   await page.getByText(texts.wait.part(2, 2)).waitFor()
   await screen(texts.wait.prepare)
   await context.setOffline(true)
@@ -453,6 +473,15 @@ async function partSent() {
   await context.setOffline(false)
   await tap(texts.home.check)
   await app.balance('75')
+  // What was sent went to this address, and the warning has to fit on this phone too.
+  await tap(texts.home.withdraw)
+  await tap(texts.withdraw.nextWith('75'))
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems.address.split('. ')[0])
+  await page.getByRole('textbox').fill(destination)
+  await tap(texts.withdraw.next)
+  await page.getByText(texts.withdraw.used.split('. ')[0]).waitFor()
+  await app.seen(texts.withdraw.used.split('. ')[0])
   await context.close()
 }
 
@@ -498,6 +527,19 @@ async function inEnglish() {
   await page.getByLabel(t.withdraw.part).check()
   await page.getByLabel(t.withdraw.amount).fill('30.50')
   await app.review('30.50')
+  // The language changes in the middle of the form, and nothing is lost.
+  await tap(t.dock.otherLanguage)
+  await screen(texts.withdraw.review, texts)
+  await page.getByRole('button', { name: texts.withdraw.submit('30,50') }).waitFor()
+  assert.equal(await page.locator(':focus').textContent(), texts.dock.otherLanguage)
+  await tap(texts.dock.otherLanguage)
+  await screen(t.withdraw.review)
+  await tap(t.dock.help)
+  await page.getByText(t.help.questions[1].question).click()
+  await page.getByText(t.help.questions[1].answer.split('. ')[0]).waitFor()
+  const site = page.getByRole('link', { name: t.help.site })
+  assert.equal(await site.getAttribute('target'), '_blank', 'the wallet stays open')
+  await tap(t.help.close)
   await tap(t.withdraw.submit('30.50'))
   await screen(t.done.title)
   await page.getByText(t.usdc('44.50')).waitFor()

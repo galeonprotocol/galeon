@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The withdrawal form in three steps. It checks what it can on the way, and the app decides.
+// The withdrawal form, one question per screen. Each screen repeats what is already decided, so
+// there is no step indicator. It checks what it can on the way, and the app decides.
 import { useEffect, useState } from 'preact/hooks'
 import type { App, AppState, Offer, Screen } from '../app/app.js'
 import { formatAddress, parseAddress, parseAmount, testAddress } from '../app/format.js'
 import type { Problem } from '../app/problem.js'
 import { useUi } from './context.js'
 import { Page, type Step } from './page.js'
-import { AddressRow, Alert, Amount, Button, Option, Row, Text } from './parts.js'
+import { AddressRow, Alert, Amount, Button, Message, Option, Row, Text } from './parts.js'
 
 export interface Draft {
   readonly amount: 'all' | string
@@ -70,7 +71,7 @@ function AmountStep(props: StepProps) {
       back={() => app.home()}
       actions={action}
     >
-      <div class="options" role="radiogroup" aria-label={t.step.amount}>
+      <div class="options" role="radiogroup" aria-label={t.amountName}>
         <Option
           {...{ group: 'amount', title: t.allName, label: t.all(money(most)), checked: all }}
           value={texts.usdc(money(most))}
@@ -113,9 +114,10 @@ function AmountStep(props: StepProps) {
   )
 }
 
-function DestinationStep({ app, draft, used, problem, change, go }: StepProps) {
-  const { texts } = useUi()
+function DestinationStep({ app, screen, draft, used, problem, change, go }: StepProps) {
+  const { texts, money } = useUi()
   const t = texts.withdraw
+  const title = t.destination(money(sends(screen, draft) ?? 0n))
   const [repeats, setRepeats] = useState(false)
   const type = (destination: string) => {
     setRepeats(false)
@@ -129,15 +131,16 @@ function DestinationStep({ app, draft, used, problem, change, go }: StepProps) {
   }
   const actions = repeats ? (
     <>
-      <Button onClick={() => type('')} text={t.change} />
       <Button quiet onClick={() => go('review')} text={t.repeat} />
+      {/* Last, where the button before it was, so that a second tap does no harm. */}
+      <Button onClick={() => type('')} text={t.change} />
     </>
   ) : (
     <Button onClick={next} text={t.next} />
   )
   return (
     <Page
-      {...{ look: 'task', topic: 'withdraw', step: 'destination', title: t.destination }}
+      {...{ look: 'task', topic: 'withdraw', step: 'destination', title }}
       back={() => go('amount')}
       actions={actions}
     >
@@ -149,7 +152,7 @@ function DestinationStep({ app, draft, used, problem, change, go }: StepProps) {
           autocomplete="off"
           autocapitalize="none"
           spellcheck={false}
-          aria-label={t.step.destination}
+          aria-label={t.destinationName}
           placeholder={t.placeholder}
           value={draft.destination}
           onInput={(e) => type(e.currentTarget.value.replace(/\s/g, ''))}
@@ -159,7 +162,7 @@ function DestinationStep({ app, draft, used, problem, change, go }: StepProps) {
         </button>
       </div>
       <Alert problem={problem} />
-      <div role="status">{repeats && <Text strong text={t.used} />}</div>
+      <Message role="status" text={repeats ? t.used : undefined} />
     </Page>
   )
 }

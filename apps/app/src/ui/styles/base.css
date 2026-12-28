@@ -4,6 +4,7 @@
   --ground: #f1f5f5;
   --surface: #fff;
   --soft: #dfe8e8;
+  --veil: rgb(29 92 94 / 10%);
   --ink: #0e1a26;
   --ink-2: #474f56;
   --rule: rgb(14 26 38 / 12%);
@@ -50,6 +51,7 @@ button {
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
+:is(summary, a):focus-visible,
 .option:has(:focus-visible) {
   outline: 3px solid var(--sea);
   outline-offset: 3px;
@@ -71,7 +73,7 @@ h2 {
   letter-spacing: -0.03em;
   word-spacing: 0.09em;
 }
-h1:focus {
+:is(h1, h2):focus {
   outline: 0;
 }
 p {
@@ -199,6 +201,7 @@ p .sentence {
   text-box: normal;
 }
 .problem {
+  scroll-margin: 16px;
   color: var(--ink);
   font-weight: 600;
 }
@@ -234,6 +237,35 @@ dialog[open] {
   display: grid;
   gap: 24px;
 }
+/* Answers that open one at a time, and the way to the site. */
+.questions {
+  border-top: 1px solid var(--rule);
+}
+.questions details {
+  border-bottom: 1px solid var(--rule);
+}
+.questions :is(summary, a) {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+}
+.questions summary::after {
+  content: '+';
+  font: 300 1.75rem/1 var(--letters);
+}
+.questions [open] summary::after {
+  content: '–';
+}
+.questions details p {
+  padding: 6px 0 22px;
+}
 dialog::backdrop {
   background: rgb(5 12 16 / 60%);
 }
@@ -252,5 +284,8 @@ html[lang='en'] .opening[lang='en'] {
   * {
     transition: none !important;
     animation: none !important;
+  }
+  .actions > button {
+    animation: settle 0.5s step-end !important;
   }
 }

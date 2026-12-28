@@ -9,6 +9,7 @@ import { pickLanguage } from './ui/texts/index.js'
 import '@fontsource/atkinson-hyperlegible-next/latin-400.css'
 import '@fontsource/atkinson-hyperlegible-next/latin-600.css'
 import './ui/styles/base.css'
+import './ui/styles/withdraw.css'
 import './ui/styles/screens.css'
 import './ui/styles/wide.css'
 

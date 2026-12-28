@@ -15,18 +15,26 @@ interface SheetProps {
   /** The main button closes the sheet. */
   readonly main: string
   readonly closed: () => void
-  readonly children: ComponentChildren
+  /** Above the main button. */
+  readonly more?: ComponentChildren
+  /** Below it. */
+  readonly children?: ComponentChildren
 }
 
-function Sheet({ title, body, main, closed, children }: SheetProps) {
+function Sheet({ title, body, main, closed, more, children }: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => dialog.current?.showModal(), [])
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    dialog.current?.showModal()
+    heading.current?.focus()
+  }, [])
   return (
     <dialog ref={dialog} aria-labelledby="sheet-title" onClose={closed}>
-      <h2 id="sheet-title">
+      <h2 ref={heading} id="sheet-title" tabIndex={-1}>
         <Phrases text={title} />
       </h2>
       <Text text={body} />
+      {more}
       {/* Closing it this way gives the focus back to the button that opened it. */}
       <Button onClick={() => dialog.current?.close()} text={main} />
       {children}
@@ -34,20 +42,30 @@ function Sheet({ title, body, main, closed, children }: SheetProps) {
   )
 }
 
-export type Topic = Exclude<keyof Texts['help'], 'title' | 'close'>
+export type Topic = Exclude<keyof Texts['help'], 'title' | 'close' | 'questions' | 'site'>
+const SITE = 'https://www.galeonprotocol.org'
 
+/** What this screen needs first, then short answers that open on demand. */
 function Help({ topic, closed }: { topic: Topic; closed: () => void }) {
-  const { texts, language, setLanguage } = useUi()
-  const { title, close } = texts.help
-  return (
-    <Sheet {...{ title, body: texts.help[topic], main: close, closed }}>
-      <Button
-        quiet
-        onClick={() => setLanguage(language === 'es' ? 'en' : 'es')}
-        text={texts.dock.otherLanguage}
-      />
-    </Sheet>
+  const { title, close, questions, site, ...topics } = useUi().texts.help
+  const more = (
+    <div class="questions">
+      {questions.map(({ question, answer }) => (
+        <details key={question} name="question">
+          <summary>
+            <Phrases text={question} />
+          </summary>
+          <Text text={answer} />
+        </details>
+      ))}
+      {/* In its own tab, because leaving this page deletes the wallet. */}
+      <a href={SITE} target="_blank" rel="noopener noreferrer">
+        <Phrases text={site} />
+        <Icon name="outside" />
+      </a>
+    </div>
   )
+  return <Sheet {...{ title, body: topics[topic], main: close, closed, more }} />
 }
 
 function Exit({ closed }: { closed: () => void }) {
@@ -83,12 +101,10 @@ function Dock({ topic, back, canExit }: DockProps) {
           <Icon name="help" />
           {texts.dock.help}
         </button>
-        {topic === 'start' && (
-          <button type="button" onClick={() => setLanguage(language === 'es' ? 'en' : 'es')}>
-            <Icon name="language" />
-            {texts.dock.otherLanguage}
-          </button>
-        )}
+        <button type="button" onClick={() => setLanguage(language === 'es' ? 'en' : 'es')}>
+          <Icon name="language" />
+          {texts.dock.otherLanguage}
+        </button>
         {canExit && (
           <button type="button" onClick={() => setOpen('exit')}>
             <Icon name="exit" />
@@ -102,21 +118,7 @@ function Dock({ topic, back, canExit }: DockProps) {
   )
 }
 
-const STEPS = ['amount', 'destination', 'review'] as const
-export type Step = (typeof STEPS)[number]
-
-function Steps({ current }: { current: Step }) {
-  const { texts } = useUi()
-  return (
-    <ol class="steps" aria-label={texts.withdraw.steps}>
-      {STEPS.map((step) => (
-        <li key={step} aria-current={step === current ? 'step' : undefined}>
-          {texts.withdraw.step[step]}
-        </li>
-      ))}
-    </ol>
-  )
-}
+export type Step = 'amount' | 'destination' | 'review'
 
 export interface PageProps {
   /** `wait` puts everything in the middle, and `task` leaves the engraving in the background. */
@@ -125,6 +127,7 @@ export interface PageProps {
   /** The title is only for screen readers, because the screen speaks for itself. */
   readonly quietTitle?: boolean
   readonly topic: Topic
+  /** How far into the day the sky is. */
   readonly step?: Step
   /** The share of the engraving that is solid ink. */
   readonly filled?: number
@@ -136,17 +139,20 @@ export interface PageProps {
 }
 
 export function Page({ look, title, topic, step, filled, ...rest }: PageProps) {
-  const { texts } = useUi()
+  const { texts, language } = useUi()
   const heading = useRef<HTMLHeadingElement>(null)
-  // A screen reader starts each screen at its title.
-  useEffect(() => heading.current?.focus(), [title])
+  const spoken = useRef(language)
+  // A screen reader starts each screen at its title. Changing the language isn't a new screen.
+  useEffect(() => {
+    if (spoken.current === language) heading.current?.focus({ preventScroll: true })
+    spoken.current = language
+  }, [title, language])
   return (
-    <div class={`page ${look}`}>
+    <div class={`page ${look}`} data-step={step}>
       <p class="notice">
         <Phrases text={texts.testNetwork} />
       </p>
       <div class="body">
-        {step && <Steps current={step} />}
         <main>
           <Engraving filled={filled} />
           <h1 ref={heading} tabIndex={-1} class={rest.quietTitle ? 'unseen' : undefined}>
