@@ -10,6 +10,7 @@
 - The root records and rules: 30 minutes for a replaced state root, every past keystore root, and only the current approved root.
 - The gas of one insert in each tree, saved in `snapshots/TreeGas.json`. A test fails if it changes.
 - The three verifiers, generated from the committed keys by a script that refuses any other result. They accept one real proof each and refuse it with any signal or point altered.
+- Proof contexts, running hashes and typed signatures. They match every value of the calls the app shares.
 
 ## Not done
 

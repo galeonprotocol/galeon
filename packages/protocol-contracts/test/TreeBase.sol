@@ -22,6 +22,18 @@ interface Vm {
         pure
         returns (uint256[] memory);
     function toString(uint256 value) external pure returns (string memory);
+    function parseJsonBytes32(string calldata json, string calldata key)
+        external
+        pure
+        returns (bytes32);
+    function addr(uint256 key) external pure returns (address);
+    function sign(uint256 key, bytes32 digest) external pure returns (uint8 v, bytes32 r, bytes32 s);
+    function eip712HashTypedData(string calldata json) external pure returns (bytes32);
+    function prank(address sender) external;
+    function startPrank(address sender) external;
+    function stopPrank() external;
+    function roll(uint256 number) external;
+    function getNonce(address account) external view returns (uint64);
     function warp(uint256 time) external;
     function chainId(uint256 id) external;
     function expectRevert(bytes calldata data) external;

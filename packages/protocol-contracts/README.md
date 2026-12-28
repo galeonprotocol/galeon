@@ -17,6 +17,7 @@ hashes, the trees and the root rules. No operation of the vault exists yet.
 | `scripts/abi-vectors.mjs`  | Makes the hashes in the ABI test with ethers, or checks them                           |
 | `generated/poseidon.json`  | Creation code of the two hash contracts. Never edit it by hand                         |
 | `scripts/poseidon.mjs`     | Generates that file, or checks it. `scripts/poseidon-constants.json` has its constants |
+| `src/Bindings.sol`         | Proof contexts, running hashes and the owner's typed signatures                        |
 | `src/Verifiers.sol`        | How to call the three verifiers                                                        |
 | `generated/verifiers.json` | Source and creation code of the three verifiers. Never edit it by hand                 |
 | `scripts/verifiers.mjs`    | Generates that file from the keys in `packages/circuits/keys`, or checks it            |
