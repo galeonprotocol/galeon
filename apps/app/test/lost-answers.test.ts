@@ -87,10 +87,29 @@ describe('a withdrawal whose answer was lost', () => {
     vault.wait(1800)
     // The vault takes it no longer, so now "nothing was sent" is true and the way home is open.
     await app.retry()
-    expect(app.state.screen).toMatchObject({ problem: 'offline', sent: 0n })
+    expect(app.state.screen).toMatchObject({ problem: 'expired', sent: 0n })
     await app.home()
     expect(app.state.screen).toEqual({ name: 'home' })
     expect(vault.payouts).toHaveLength(0)
+  })
+
+  it('is over in time also while the sender never answers, and sends nothing on its own', async () => {
+    const vault = new UnrulyVault()
+    const app = await atTheForm(vault, 30n, 30n)
+    let sends = 0
+    vault.luck = { ...CALM, fate: () => (sends++, 'lost') }
+    await app.withdraw(THIRTY)
+    expect(app.state.screen).toMatchObject({ problem: 'unknown' })
+    vault.wait(1800)
+    const before = sends
+    await app.retry()
+    expect(app.state.screen).toMatchObject({ problem: 'expired', sent: 0n })
+    expect(sends).toBe(before)
+    // Asking once more starts afresh, with a proof that the vault takes.
+    vault.luck = CALM
+    await app.retry()
+    expect(app.state.screen).toMatchObject({ name: 'done' })
+    expect(vault.payouts).toHaveLength(1)
   })
 
   it('stays open while the last block read is older than its deadline', async () => {
@@ -133,7 +152,7 @@ describe('a payment that settles some other way', () => {
       vault.wait(1800)
       throw new ConnectionError(true)
     }
-    await expect(run()).rejects.toEqual(new ConnectionError())
+    expect(await refusal(run())).toBe('expired')
   })
 })
 
@@ -183,13 +202,38 @@ describe('a read that is behind', () => {
     expect(app.state.wallet.balance).toBe(75n * USDC)
   })
 
+  it('does not hide a payment that was already on the screen', async () => {
+    const vault = new UnrulyVault()
+    const ana = await WalletSession.create(vault, prover, newPhrase())
+    await vault.fund(ana.owner, 45n * USDC)
+    const early = await vault.history()
+    await vault.fund(ana.owner, 20n * USDC)
+    expect((await ana.view()).balance).toBe(65n * USDC)
+    const real = vault.history.bind(vault)
+    vault.history = async () => early
+    expect((await ana.view()).balance).toBe(65n * USDC)
+    vault.history = real
+    expect((await ana.view()).balance).toBe(65n * USDC)
+  })
+
+  it('is believed again after one answer with a time that makes no sense', async () => {
+    const vault = new UnrulyVault()
+    const ana = await WalletSession.create(vault, prover, newPhrase())
+    const real = vault.history.bind(vault)
+    vault.history = async () => ({ ...(await real()), asOf: 9_000_000_000n })
+    expect((await ana.view()).balance).toBe(0n)
+    vault.history = real
+    await vault.fund(ana.owner, 20n * USDC)
+    expect((await ana.view()).balance).toBe(20n * USDC)
+  })
+
   it('does not say the money left when the payment is only missing', async () => {
     const vault = new UnrulyVault()
     const ana = await WalletSession.create(vault, prover, newPhrase())
     const early = await vault.history()
     await vault.fund(ana.owner, 30n * USDC)
     const [part] = await ana.plan('all')
-    vault.history = async () => early
+    vault.history = async () => ({ ...early, asOf: early.asOf - 3600n })
     await expect(ana.prove(part, SHOP)).rejects.toEqual(new ConnectionError())
   })
 })
