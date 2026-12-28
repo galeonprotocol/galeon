@@ -6,7 +6,7 @@ import { circuitFile, nodeProver as prover } from '../scripts/lib/prover.js'
 import { overConnection } from '../src/demo/connection.js'
 import { ApprovalService, Organisation } from '../src/demo/organisation.js'
 import { SimulatedVault } from '../src/vault/simulated-vault.js'
-import type { Vault } from '../src/vault/vault.js'
+import { ConnectionError, type Vault } from '../src/vault/vault.js'
 import { groth16Verifier } from '../src/vault/verifier.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
 
@@ -52,22 +52,26 @@ export type World = Awaited<ReturnType<typeof world>>
  */
 export function line(vault: SimulatedVault) {
   let online = true
-  let cut: 'before' | 'after' | undefined
+  let cut: 'before' | 'after' | 'answer' | undefined
   const far: Vault = {
     identity: vault.identity,
     history: () => vault.history(),
     register: (owner, sign) => vault.register(owner, sign),
     viewingKey: (owner) => vault.viewingKey(owner),
     async withdraw(call) {
-      if (cut) online = false
+      if (cut === 'before' || cut === 'after') online = false
       if (cut === 'before') throw new Error('never arrived')
-      return vault.withdraw(call)
+      const receipt = await vault.withdraw(call)
+      if (cut === 'answer') throw new ConnectionError()
+      return receipt
     },
   }
   return {
     vault: overConnection(far, () => online),
     cutBefore: () => void (cut = 'before'),
     cutAfter: () => void (cut = 'after'),
+    /** Loses only the answer: the connection is back before anyone looks. */
+    loseAnswer: () => void (cut = 'answer'),
     offline: () => void (online = false),
     restore: () => {
       online = true

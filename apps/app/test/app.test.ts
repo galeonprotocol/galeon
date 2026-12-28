@@ -371,6 +371,18 @@ describe('problems', () => {
     expect(vault.paidTo(SHOP)).toBe(TEST_PAYMENT)
   })
 
+  it('says the money went out when only the answer was lost', async () => {
+    const { app, wire, vault, received, screens } = await opened()
+    await received()
+    app.openWithdraw()
+    wire.loseAnswer()
+    await app.withdraw(ALL)
+    const done = { name: 'done', amount: TEST_PAYMENT, destination: SHOP }
+    expect(app.state).toMatchObject({ screen: done, wallet: { balance: 0n } })
+    expect(screens()).not.toContain('stopped')
+    expect(vault.paidTo(SHOP)).toBe(TEST_PAYMENT)
+  })
+
   it('stops with the money in place when a file is wrong, and goes home', async () => {
     let broken = true
     const watch = watched()
