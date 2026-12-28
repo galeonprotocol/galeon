@@ -112,9 +112,7 @@ export class Withdrawal {
         return
       } catch (err) {
         if (!neverSent(err)) this.#lost ??= this.#prepared
-        // With a send still open, more time would only put off knowing what became of it.
-        const over = this.#lost && err instanceof WalletError && err.reason === 'deadline'
-        if (!isStale(err) || over) throw err
+        if (!isStale(err)) throw err
         // The vault refused this proof and always will. An earlier send may still have landed.
         this.#prepared = undefined
         if (again) throw err

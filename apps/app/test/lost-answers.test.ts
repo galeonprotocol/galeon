@@ -203,9 +203,15 @@ describe('a read that is behind', () => {
     const app = await atTheForm(vault, 75n)
     await app.withdraw(THIRTY)
     expect(app.state.wallet.balance).toBe(45n * USDC)
-    vault.luck = { ...CALM, behind: () => 1 }
-    await app.home()
-    expect(app.state.wallet).toMatchObject({ balance: 45n * USDC, available: 45n * USDC })
+    // However far behind: first by a moment, then by an hour.
+    for (const seconds of [0, 3600]) {
+      vault.wait(seconds)
+      vault.luck = CALM
+      await app.home()
+      vault.luck = { ...CALM, behind: () => 1 }
+      await app.home()
+      expect(app.state.wallet).toMatchObject({ balance: 45n * USDC, available: 45n * USDC })
+    }
     // The rest can be withdrawn meanwhile: it is the change that is spent, not the old payment.
     vault.luck = { ...CALM, behind: () => 0 }
     app.openWithdraw()
@@ -251,6 +257,22 @@ describe('a read that is behind', () => {
     vault.history = real
     await vault.fund(ana.owner, 20n * USDC)
     expect((await ana.view()).balance).toBe(20n * USDC)
+  })
+
+  it('is not where the time comes from', async () => {
+    const vault = new UnrulyVault()
+    const ana = await WalletSession.create(vault, prover, newPhrase())
+    await vault.fund(ana.owner, 30n * USDC)
+    const [part] = await ana.plan('all')
+    const prepared = await ana.prove(part, SHOP)
+    const left = prepared.call.deadline - (await vault.history()).time
+    vault.wait(Number(left) - 100)
+    // A later read is not replaced by the times of an earlier one.
+    const real = vault.history.bind(vault)
+    vault.history = async () => ({ ...(await real()), asOf: prepared.call.deadline + 60n })
+    await ana.view()
+    vault.history = real
+    expect(await ana.outcome(prepared)).toBe('open')
   })
 
   it('does not say the money left when the payment is only missing', async () => {
