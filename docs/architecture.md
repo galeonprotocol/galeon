@@ -36,6 +36,21 @@ galeon/
 - **`apps/dashboard`** will be the tool organizations use to send payouts and
   look after the accounts they manage for recipients.
 
+### Rules for the MVP
+
+- **What we publish runs on a deployed contract.** The app put online talks only to
+  the vault on Base Sepolia. Simulated vaults exist only inside automated tests, so
+  nobody mistakes one for the product. The app on `main` still has its simulated
+  vault, and it isn't published until that is replaced.
+- **One vault at a time.** Each vault is its own crowd, so a second one leaves fewer
+  people to hide among. A new vault opens when the current one is full, when a new
+  version needs it, or when an organization has to keep its funds apart.
+- **One wallet and one phrase per person.** The keys of every vault come from the same
+  12 words, as [record 0001](decisions/0001-2027-architecture.md) decided. The app
+  handles vaults by itself and never asks people about them.
+- **No gas for people.** They never need ETH, and the app never mentions it.
+- **Spanish and English.** The app follows the device's language.
+
 ### Ready for collection and helper flows
 
 People who receive hundreds or thousands of small payments will get two flows

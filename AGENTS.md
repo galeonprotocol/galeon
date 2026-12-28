@@ -17,7 +17,7 @@ design.
 ## Repository map
 
 - `apps/site`: public site (galeonprotocol.org). No wallet code.
-- `apps/app`: recipient app in Spanish, against a simulated vault.
+- `apps/app`: recipient app. It has a simulated vault until the contract is connected, and isn't published before that.
 - `packages/wallet-core`: wallet logic for the 2027 vault (keys, notes, scan,
   restore on BLS12-381).
 - `packages/circuits`: the vault's circuits on BLS12-381, with throwaway test keys and their check.
@@ -32,7 +32,9 @@ design.
   litepaper.
 - `scripts`: CI checks and their tests.
 
-[docs/architecture.md](docs/architecture.md) lists the planned folders.
+[docs/architecture.md](docs/architecture.md) lists the planned folders and the
+rules for the MVP. Read those rules before changing an app or the wallet: for
+example, nothing published or shown as done may run on a simulated vault.
 
 ## Where things live
 
