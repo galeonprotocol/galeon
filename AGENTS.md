@@ -17,9 +17,11 @@ design.
 ## Repository map
 
 - `apps/site`: public site (galeonprotocol.org). No wallet code.
+- `apps/app`: recipient app. It has a simulated vault until the contract is connected, and isn't published before that.
 - `apps/relay`: service that sends people's calls to the test vault while a paymaster pays the gas.
 - `packages/wallet-core`: wallet logic for the 2027 vault (keys, notes, scan,
   restore on BLS12-381).
+- `packages/circuits`: the vault's circuits on BLS12-381, with throwaway test keys and their check.
 - `packages/prover`: Groth16 prover for the browser, in Rust, with snarkjs as fallback.
 - `packages/stealth`: ERC-5564 scheme 1 stealth address library, keys from a BIP-39 seed.
 - `packages/protocol-contracts`: clean-room contract workspace. Closed to agents.
@@ -31,7 +33,9 @@ design.
   litepaper.
 - `scripts`: CI checks and their tests.
 
-[docs/architecture.md](docs/architecture.md) lists the planned folders.
+[docs/architecture.md](docs/architecture.md) lists the planned folders and the
+rules for the MVP. Read those rules before changing an app or the wallet: for
+example, nothing published or shown as done may run on a simulated vault.
 
 ## Where things live
 
@@ -188,11 +192,13 @@ author starts the isolated session without these project settings.
 ```bash
 pnpm install --frozen-lockfile
 pnpm --filter @galeon/wallet-core test:coverage   # also @galeon/stealth
-pnpm --filter @galeon/wallet-core lint            # also @galeon/stealth, @galeon/site
+pnpm --filter @galeon/wallet-core lint            # also @galeon/stealth, @galeon/site, @galeon/circuits
 pnpm --filter @galeon/wallet-core typecheck       # also @galeon/stealth, @galeon/site
 pnpm --filter @galeon/site build
 pnpm --filter @galeon/relay test:coverage         # needs a local chain; its README lists the rest
 pnpm --filter @galeon/prover build:wasm           # needs Rust; its README lists the rest
+pnpm --filter @galeon/app test:coverage           # needs circuits; its README lists the rest
+pnpm --filter @galeon/circuits test:coverage      # needs wallet-core built; its README lists the rest
 pnpm exec prettier --check <changed files>
 node --test scripts/*.test.mjs
 ```

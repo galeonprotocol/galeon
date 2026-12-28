@@ -1,0 +1,37 @@
+{
+  "name": "@galeon/app",
+  "version": "0.0.1",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "scripts": {
+    "circuits": "node scripts/circuits.mjs",
+    "dev:demo": "vite",
+    "build:demo": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test:coverage": "vitest run --coverage --coverage.include='src/**/*.ts' --coverage.exclude='src/**/*.d.ts' --coverage.exclude='src/ui/**' --coverage.exclude=src/demo/demo.ts --coverage.reporter=text --coverage.reporter=json-summary",
+    "test:browser": "node test/browser/run.mjs",
+    "clean": "rm -rf dist public coverage"
+  },
+  "dependencies": {
+    "@galeon/prover": "workspace:*",
+    "@galeon/wallet-core": "workspace:*",
+    "@scure/bip39": "2.5.0",
+    "preact": "11.3.0",
+    "snarkjs": "0.8.0"
+  },
+  "devDependencies": {
+    "@galeon/eslint-config": "workspace:*",
+    "@types/node": "26.6.12",
+    "@vitest/coverage-v8": "5.1.2",
+    "playwright-core": "1.66.1",
+    "typescript": "6.0.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

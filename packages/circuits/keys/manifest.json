@@ -1,0 +1,98 @@
+{
+  "warning": "Throwaway test keys. Whoever made them could forge proofs. Test assets only.",
+  "run": 51222799641,
+  "circom": "2.2.3",
+  "snarkjs": "0.8.0",
+  "curve": "bls12381",
+  "phase1Power": 16,
+  "circuits": {
+    "deposit": {
+      "constraints": 2011,
+      "signals": [
+        "outputCommitment",
+        "tokenId",
+        "value",
+        "context"
+      ]
+    },
+    "transact_1x1": {
+      "constraints": 37159,
+      "signals": [
+        "nullifierHashes[0]",
+        "outputCommitments[0]",
+        "stateRoot",
+        "keystoreRoot",
+        "associationSetRoot",
+        "amountOut",
+        "tokenIdOut",
+        "context"
+      ]
+    },
+    "ragequit": {
+      "constraints": 13250,
+      "signals": [
+        "nullifierHash",
+        "commitment",
+        "keystoreRoot",
+        "ownerAddress",
+        "value",
+        "tokenId",
+        "label"
+      ]
+    }
+  },
+  "files": {
+    "phase1.ptau": {
+      "sha256": "a07b0d5738d0fcfe840e53a51fab931465aae90dd386cdc5725e9efd96c5c8e0",
+      "size": 113248166
+    },
+    "deposit.r1cs": {
+      "sha256": "7a713e453900fc34e1de8ee8e4c5dd63469825d49a887724efb5e1d97763056f",
+      "size": 283184
+    },
+    "deposit.wasm": {
+      "sha256": "8f8016a03a4e4803daf9383497622c6ab18484e07767dbb17ac6238c9f6da56a",
+      "size": 2137918
+    },
+    "deposit.zkey": {
+      "sha256": "6e5d3aed6a2a587a8de95b5833a327419c83ac389cee9b7cef3da69f77065e87",
+      "size": 1271462
+    },
+    "deposit.vk.json": {
+      "sha256": "5730944435fc432743bab33bf3e07a54643aeb4d261a3700ce0a7e20c8aed8e1",
+      "size": 5124
+    },
+    "transact_1x1.r1cs": {
+      "sha256": "f3a5fdd79453d46bb15301d01a2180f23870b99886d1197068893d25abc385d1",
+      "size": 5014816
+    },
+    "transact_1x1.wasm": {
+      "sha256": "2e7f5c15b4a8d1f82c491f478c7a214f2ff934b3a69aeac72ba9bd891b7c58a3",
+      "size": 3033821
+    },
+    "transact_1x1.zkey": {
+      "sha256": "5d879f44593512ffef3921550356fba5eb9964db26128b8e2c05f109d1b822d9",
+      "size": 25811550
+    },
+    "transact_1x1.vk.json": {
+      "sha256": "c04720a62a6f4aac97b24b5533f95fe99ae61b230ec6097a75cb072bbba7fdc3",
+      "size": 6212
+    },
+    "ragequit.r1cs": {
+      "sha256": "33a612b1bdd0af8079fce2adf753304eeace509d5c1604c66edea7b80de6cb72",
+      "size": 1782920
+    },
+    "ragequit.wasm": {
+      "sha256": "75d68d8f2731b636548feda6616e709ebfd52e6adeba82323cd62e0a72181f2b",
+      "size": 2868433
+    },
+    "ragequit.zkey": {
+      "sha256": "e2b2332190a88f16a89aa06321e6dbe6248d682a63c864375a606b31ff7d0d2f",
+      "size": 8513686
+    },
+    "ragequit.vk.json": {
+      "sha256": "1103f65f6b8d890fa5a88270390e233bd133e2eb53f0ee6182712f8b6f7501c3",
+      "size": 5937
+    }
+  }
+}

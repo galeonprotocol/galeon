@@ -43,10 +43,12 @@ This is the 2027 design. Its new contracts are not written yet, and nothing in i
 ```
 galeon/
 ├── apps/
+│   ├── app/                 # Recipient app in Spanish, against a simulated vault
 │   ├── relay/               # Sends people's calls to the test vault, with the gas sponsored
 │   └── site/                # Public site (galeonprotocol.org)
 ├── packages/
 │   ├── wallet-core/         # Wallet logic for the 2027 vault: keys, notes, scan and restore
+│   ├── circuits/            # Circuits on BLS12-381 and throwaway test keys
 │   ├── stealth/             # Stealth address cryptography (EIP-5564/6538), from the prototype
 │   ├── protocol-contracts/  # Independent workspace for the new contracts
 │   ├── eslint-config/       # Shared ESLint configuration
@@ -99,6 +101,7 @@ pnpm test         # Run tests
 | [Protocol contracts](./packages/protocol-contracts) | Independent implementation workspace        |
 | [Wallet core](./packages/wallet-core)               | Prototype for the 2027 design, not reviewed |
 | [Stealth](./packages/stealth)                       | ERC-5564 scheme 1, not audited              |
+| [App](./apps/app)                                   | Demo with a simulated vault, not reviewed   |
 | [Relay](./apps/relay)                               | Testnet only, not deployed, not audited     |
 | [Site](./apps/site)                                 | Public site                                 |
 | `packages/eslint-config`                            | Shared tooling                              |

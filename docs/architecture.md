@@ -10,13 +10,13 @@ deployed or audited.
 galeon/
 ├── apps/
 │   ├── site/                # Public site (exists)
-│   ├── app/                 # Recipient wallet (planned)
+│   ├── app/                 # Recipient wallet (exists, simulated vault)
 │   ├── relay/               # Sends calls with the gas sponsored (exists)
 │   └── dashboard/           # Organization dashboard (planned)
 ├── packages/
 │   ├── wallet-core/         # Wallet logic (exists)
 │   ├── stealth/             # Stealth addresses (exists)
-│   ├── circuits/            # Proof circuits (planned)
+│   ├── circuits/            # Proof circuits and test keys (exists)
 │   ├── prover/              # Rust/WebAssembly prover (exists)
 │   ├── protocol-contracts/  # Contracts, separate authorship (exists)
 │   ├── eslint-config/       # Shared lint rules (exists)
@@ -29,12 +29,13 @@ galeon/
 
 - **`apps/site`** is the Next.js marketing site at
   [galeonprotocol.org](https://www.galeonprotocol.org). It holds no wallet code.
-- **`apps/app`** will be the wallet that people receive and withdraw with. It is
+- **`apps/app`** is the wallet that people receive and withdraw with. It is
   a client-only static web app: keys, notes and proofs stay on the device, and
-  no Galeon server sees them. It has to run on low-end devices.
+  no Galeon server sees them. It has to run on low-end devices. For now it runs
+  against a simulated vault inside the page. Its screens, its logic and the vault
+  sit behind separate interfaces, so a contract or a new design replaces one part.
 - **`apps/dashboard`** will be the tool organizations use to send payouts and
   look after the accounts they manage for recipients.
-
 - **`apps/relay`** sends people's registrations and withdrawals to the first test
   vault on Base Sepolia, so nobody needs ETH. Each call goes as an ERC-4337 user
   operation from one relay account, and Pimlico's paymaster pays the gas. It
@@ -43,6 +44,21 @@ galeon/
   convenience and people can go around it. Its
   [README](../apps/relay/README.md) says what the relay, the bundler and the
   paymaster can each see.
+
+### Rules for the MVP
+
+- **What we publish runs on a deployed contract.** The app put online talks only to
+  the vault on Base Sepolia. Simulated vaults exist only inside automated tests, so
+  nobody mistakes one for the product. The app on `main` still has its simulated
+  vault, and it isn't published until that is replaced.
+- **One vault at a time.** Each vault is its own crowd, so a second one leaves fewer
+  people to hide among. A new vault opens when the current one is full, when a new
+  version needs it, or when an organization has to keep its funds apart.
+- **One wallet and one phrase per person.** The keys of every vault come from the same
+  12 words, as [record 0001](decisions/0001-2027-architecture.md) decided. The app
+  handles vaults by itself and never asks people about them.
+- **No gas for people.** They never need ETH, and the app never mentions it.
+- **Spanish and English.** The app follows the device's language.
 
 ### Ready for collection and helper flows
 
@@ -65,9 +81,10 @@ reworking it:
 - **`packages/stealth`** is the ERC-5564 scheme 1 stealth address library,
   with keys derived from the recovery phrase. It started in the 2025 prototype,
   keeps none of the prototype's paths, and has not been audited.
-- **`packages/circuits`** will hold the circuits the vault verifies, built on the
-  Privacy Pools v2 circuit logic and moved to the BLS12-381 curve, with their
-  build scripts and test keys.
+- **`packages/circuits`** builds the circuits the vault verifies, which use the
+  Privacy Pools v2 circuit logic moved to the BLS12-381 curve. It holds the
+  verification keys of the first test vault and the script that checks them. One
+  machine made those keys, so they are for test assets only.
 - **`packages/prover`** is the prover the wallet calls, written in Rust with
   arkworks and compiled to WebAssembly. Where a browser can't run it, snarkjs
   takes over behind the same interface.
