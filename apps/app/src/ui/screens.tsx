@@ -83,7 +83,7 @@ function Stopped({ app, screen: { problem, sent, amount } }: Props<'stopped'>) {
     >
       <Alert problem={problem} />
       {sent > 0n && <Text strong text={t.partSent(money(sent), money(amount))} />}
-      {sent > 0n && <Text text={unknown ? t.restUnknown : t.restKept} />}
+      {sent > 0n && problem !== 'spent' && <Text text={unknown ? t.restUnknown : t.restKept} />}
       {sent === 0n && !unknown && problem !== 'spent' && <Text text={t.nothingSent} />}
     </Page>
   )

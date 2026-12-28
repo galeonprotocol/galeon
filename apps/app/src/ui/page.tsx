@@ -6,24 +6,30 @@ import type { App } from '../app/app.js'
 import { useUi } from './context.js'
 import { Engraving } from './engraving.js'
 import { Icon } from './icons.js'
-import { Button } from './parts.js'
+import { Button, Text } from './parts.js'
 import { Phrases } from './phrases.js'
 import type { Texts } from './texts/index.js'
 
 interface SheetProps {
   readonly title: string
-  readonly close: () => void
+  readonly body: string
+  /** The main button closes the sheet. */
+  readonly main: string
+  readonly closed: () => void
   readonly children: ComponentChildren
 }
 
-function Sheet({ title, close, children }: SheetProps) {
+function Sheet({ title, body, main, closed, children }: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => dialog.current?.showModal(), [])
   return (
-    <dialog ref={dialog} aria-labelledby="sheet-title" onClose={close}>
+    <dialog ref={dialog} aria-labelledby="sheet-title" onClose={closed}>
       <h2 id="sheet-title">
         <Phrases text={title} />
       </h2>
+      <Text text={body} />
+      {/* Closing it this way gives the focus back to the button that opened it. */}
+      <Button onClick={() => dialog.current?.close()} text={main} />
       {children}
     </dialog>
   )
@@ -31,14 +37,11 @@ function Sheet({ title, close, children }: SheetProps) {
 
 export type Topic = Exclude<keyof Texts['help'], 'title' | 'close'>
 
-function Help({ topic, close }: { topic: Topic; close: () => void }) {
+function Help({ topic, closed }: { topic: Topic; closed: () => void }) {
   const { texts, language, setLanguage } = useUi()
+  const { title, close } = texts.help
   return (
-    <Sheet title={texts.help.title} close={close}>
-      <p>
-        <Phrases text={texts.help[topic]} />
-      </p>
-      <Button onClick={close} text={texts.help.close} />
+    <Sheet {...{ title, body: texts.help[topic], main: close, closed }}>
       <Button
         quiet
         onClick={() => setLanguage(language === 'es' ? 'en' : 'es')}
@@ -48,14 +51,11 @@ function Help({ topic, close }: { topic: Topic; close: () => void }) {
   )
 }
 
-function Exit({ close }: { close: () => void }) {
+function Exit({ closed }: { closed: () => void }) {
   const { texts, leave } = useUi()
+  const { title, body, stay } = texts.exit
   return (
-    <Sheet title={texts.exit.title} close={close}>
-      <p>
-        <Phrases text={texts.exit.body} />
-      </p>
-      <Button onClick={close} text={texts.exit.stay} />
+    <Sheet {...{ title, body, main: stay, closed }}>
       <Button quiet onClick={leave} text={texts.exit.leave} />
     </Sheet>
   )
@@ -70,7 +70,7 @@ interface DockProps {
 function Dock({ topic, back, canExit }: DockProps) {
   const { texts, language, setLanguage } = useUi()
   const [open, setOpen] = useState<'help' | 'exit'>()
-  const close = () => setOpen(undefined)
+  const closed = () => setOpen(undefined)
   return (
     <>
       <nav class="dock" aria-label={texts.dock.label}>
@@ -97,8 +97,8 @@ function Dock({ topic, back, canExit }: DockProps) {
           </button>
         )}
       </nav>
-      {open === 'help' && <Help topic={topic} close={close} />}
-      {open === 'exit' && <Exit close={close} />}
+      {open === 'help' && <Help topic={topic} closed={closed} />}
+      {open === 'exit' && <Exit closed={closed} />}
     </>
   )
 }

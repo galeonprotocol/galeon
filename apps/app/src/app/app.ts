@@ -226,6 +226,8 @@ export class App {
       return this.#show({ name: 'stopped', problem: problemOf(err), sent: run.sent, amount })
     }
     this.#withdrawal = undefined
+    // A read from before this moment may still count the money that just left.
+    this.#outdate()
     this.#show({ name: 'done', amount, destination })
     // The money is out. If this fails, going home reads the balance again.
     await this.#refresh(this.#session).catch(() => {})

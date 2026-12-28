@@ -25,13 +25,15 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  overflow: auto;
 }
 main {
   display: flex;
-  flex: 1;
+  flex: 1 0 0;
   flex-direction: column;
   gap: 20px;
-  min-height: 0;
+  /* With less room than this, on its side or with very large text, the buttons scroll too. */
+  min-height: 11rem;
   padding: 28px 20px 16px;
   overflow: auto;
   text-align: center;
@@ -122,7 +124,7 @@ main > div:not([class]) {
   height: 100%;
 }
 .result .amount {
-  justify-content: center;
+  justify-content: safe center;
   margin: 8px 0;
 }
 .result .panel {
@@ -162,14 +164,15 @@ main > div:not([class]) {
 }
 .home header {
   display: flex;
+  flex-wrap: wrap;
   gap: 14px;
   align-items: center;
   justify-content: center;
 }
 .home .amount {
-  justify-content: center;
+  justify-content: safe center;
   margin: 6px 0 16px;
-  font-size: min(5.25rem, 96px);
+  font-size: min(5.25rem, 96px, var(--fits));
 }
 .home .covered {
   align-items: center;

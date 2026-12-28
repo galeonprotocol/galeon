@@ -5,7 +5,7 @@ import type { App, AppState, Screen } from '../app/app.js'
 import { useUi } from './context.js'
 import { Icon } from './icons.js'
 import { Page } from './page.js'
-import { Alert, Button, Text } from './parts.js'
+import { Alert, Amount, Button, Text } from './parts.js'
 import { Phrases } from './phrases.js'
 import { plain } from './texts/index.js'
 
@@ -38,20 +38,20 @@ function Cover({ shown, setShown }: CoverProps) {
 }
 
 function Balance({ value, shown }: { value: bigint; shown: boolean }) {
-  const { texts, money } = useUi()
+  const { texts } = useUi()
+  if (shown) return <Amount value={value} />
   return (
-    <p class={shown ? 'amount' : 'amount covered'}>
-      {shown ? money(value) : <span role="img" aria-label={texts.home.covered} class="dots" />}{' '}
-      <small>USDC</small>
+    <p class="amount covered">
+      <span role="img" aria-label={texts.home.covered} class="dots" /> <small>USDC</small>
     </p>
   )
 }
 
 const Moving = ({ text }: { text: string }) => (
-  <div role="status">
+  <>
     <Text strong text={text} />
     <progress aria-label={plain(text)} />
-  </div>
+  </>
 )
 
 function News({ state: { wallet, paying } }: { state: AppState }) {
@@ -61,16 +61,16 @@ function News({ state: { wallet, paying } }: { state: AppState }) {
   if (paying) return <Moving text={reviewing ? t.partReady : t.coming} />
   if (wallet.balance === 0n) {
     return (
-      <div role="status">
+      <>
         <h2>
           <Phrases text={t.empty} />
         </h2>
         <Text text={t.emptyHint} />
-      </div>
+      </>
     )
   }
   return (
-    <div class="news" role="status">
+    <div class="news">
       <Icon name="arrived" />
       <Text strong text={reviewing ? t.partReady : t.ready} />
     </div>
@@ -118,12 +118,12 @@ export function Home({ app, state, screen }: HomeProps) {
       {...{ app, look: 'home', topic: 'home', title: t.title, beside: cover }}
       actions={<Actions {...{ app, state, screen }} />}
     >
-      {updating ? (
-        <Moving text={t.updating} />
-      ) : (
-        <Balance value={balance} shown={shown || balance === 0n} />
-      )}
-      {!updating && !problem && <News state={state} />}
+      {!updating && <Balance value={balance} shown={shown || balance === 0n} />}
+      {/* It stays when the news change, so that a screen reader says them. */}
+      <div role="status">
+        {updating && <Moving text={t.updating} />}
+        {!updating && !problem && <News state={state} />}
+      </div>
       {!updating && state.wallet.setAside > 0 && <Text text={t.setAside} />}
       {screen.problem && <Text text={t.outdated} />}
       {state.paymentProblem && <Text text={t.paymentLost} />}

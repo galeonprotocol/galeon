@@ -43,6 +43,7 @@
   }
   main {
     grid-row: 3;
+    min-height: 0;
     gap: 30px;
     padding: 0 !important;
     overflow: visible;

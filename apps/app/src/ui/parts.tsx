@@ -37,9 +37,10 @@ export function Alert({ problem }: { problem: Problem | undefined }) {
 
 export function Amount({ value }: { value: bigint }) {
   const { money } = useUi()
+  const written = money(value)
   return (
-    <p class="amount">
-      {money(value)} <small>USDC</small>
+    <p class="amount" style={{ '--digits': written.length }}>
+      {written} <small>USDC</small>
     </p>
   )
 }

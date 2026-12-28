@@ -47,13 +47,19 @@ const sends = (offer: Offer, draft: Draft) =>
   draft.amount === 'all' ? mostOf(offer, draft) : parseAmount(draft.amount)
 
 /** Why an amount can't go on to the next step. */
-function refusal({ screen, state, draft }: Props): Problem | undefined {
+function refusal({ screen, state: { wallet }, draft }: Props): Problem | undefined {
   const amount = sends(screen, draft)
-  if (draft.amount !== 'all' && !amount) return 'amount'
-  if (mostOf(screen, draft) === 0n) return 'only small'
-  if (!amount || amount <= mostOf(screen, draft)) return undefined
-  if (amount > state.wallet.balance) return 'balance'
-  return amount > screen.all + screen.small ? 'waiting' : 'needs small'
+  if (amount === undefined || (draft.amount !== 'all' && amount === 0n)) return 'amount'
+  if (amount > wallet.balance) return 'balance'
+  // More can be approved while the form is open, so the wallet of this moment counts. The app
+  // decides about money that is still in review.
+  const { small } = wallet
+  const rest = wallet.available - small
+  if (small > 0n && !draft.small) {
+    if (rest === 0n) return 'only small'
+    if (amount > rest && amount <= wallet.available) return 'needs small'
+  }
+  return amount === 0n ? 'waiting' : undefined
 }
 
 function AmountStep(props: StepProps) {

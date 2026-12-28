@@ -148,7 +148,9 @@ p .sentence {
   gap: 12px;
   height: 0.74em;
   color: var(--ink);
-  font: 400 min(4rem, 76px) / 0.74 var(--title-font);
+  /* A long amount gets smaller, so that it fits on one line. */
+  --fits: calc((100vw - 120px) / (var(--digits, 1) * 0.6));
+  font: 400 min(4rem, 76px, var(--fits)) / 0.74 var(--title-font);
   letter-spacing: -0.045em;
   white-space: nowrap;
 }
