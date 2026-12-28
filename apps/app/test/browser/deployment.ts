@@ -10,7 +10,7 @@ export const testDeployment: Deployment = {
     ...{ chain: 31337, vault: address('11'), token: address('22'), keystore: address('11') },
     ...{ version: 1, configId: '0x' + 'c0'.repeat(32), startBlock: 1, readTag: 'latest' },
     ...{ rpcUrl: '/test/rpc', logRange: 2000 },
-    ...{ approvalsUrl: '/test/approvals.json', senderUrl: '/test/send' },
+    ...{ approvalsUrl: '/test/approvals.json', senderUrl: '/test/relay' },
   },
   binding: jsonBinding,
 }

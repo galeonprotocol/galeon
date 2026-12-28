@@ -9,7 +9,7 @@ import { walletEvents } from '../src/chain/events.js'
 import { type Deployment, deployed } from '../src/chain/deployment.js'
 import { parseNetwork } from '../src/chain/network.js'
 import { CallRefused, type RawLog, Rpc, httpTransport } from '../src/chain/rpc.js'
-import { NotSent, httpSender } from '../src/chain/sender.js'
+import { CallReverted, NotSent, relaySender } from '../src/chain/sender.js'
 import { ConnectionError } from '../src/vault/vault.js'
 import { jsonBinding } from './double/chain.js'
 import { VAULT, refusal } from './setup.js'
@@ -158,20 +158,114 @@ describe('the node', () => {
   })
 })
 
-describe('a sender', () => {
-  it('returns the transaction or admits it does not know', async () => {
-    const tx = '0x' + 'AB'.repeat(32)
-    const send = (f: typeof fetch) =>
-      httpSender('/', new Set(['busy']), f).send({ to: 5n, data: '0x01' })
-    const good = reply({ tx })
-    expect(await send(good)).toBe('ab'.repeat(32))
-    const [, { body }] = vi.mocked(good).mock.calls[0] as unknown as [string, { body: string }]
-    expect(JSON.parse(body)).toEqual({ to: '0x' + '5'.padStart(40, '0'), data: '0x01' })
-    for (const f of [broken, reply({ tx: '0x12' }), reply({}), reply(null)]) {
-      await expect(send(f)).rejects.toMatchObject({ unanswered: true })
+// test/relay runs the same sender against the relay's own code.
+describe('the relay, as the app hears it', () => {
+  const tx = '0x' + 'AB'.repeat(32)
+  const id = '0x' + 'cd'.repeat(32)
+  const done = { status: 'done', id, transaction: tx }
+  const pending = { status: 'pending', id }
+  const error = (code: unknown) => ({ error: code })
+  const quick = { answer: 1000, pause: 1, longest: 2, total: 500 }
+
+  /** Gives these answers in turn, and the last one from then on. `null` is a lost one. */
+  function relay(...answers: unknown[]) {
+    const asked: [string, unknown][] = []
+    const fetcher = (async (url: string, init: RequestInit) => {
+      asked.push([url, JSON.parse(init.body as string)])
+      const body = answers.length > 1 ? answers.shift() : answers[0]
+      if (body === null) throw new TypeError('offline')
+      return { json: async () => body } as Response
+    }) as unknown as typeof fetch
+    const send = (url = 'https://r.example', patience = quick) =>
+      relaySender(url, patience, fetcher).send({ to: 5n, data: '0x01' })
+    return { asked, send }
+  }
+  const call = { to: '0x' + '5'.padStart(40, '0'), data: '0x01' }
+
+  it('sends the call and follows it until it is in a block', async () => {
+    for (const url of ['https://r.example', 'https://r.example/']) {
+      const { asked, send } = relay(pending, error('unavailable'), pending, done)
+      expect(await send(url)).toBe('ab'.repeat(32))
+      const status = ['https://r.example/status', { id }]
+      expect(asked).toEqual([['https://r.example/', call], status, status, status])
     }
-    await expect(send(reply({ error: 'odd' }, false))).rejects.toMatchObject({ unanswered: true })
-    await expect(send(reply({ error: 'busy' }, false))).rejects.toEqual(new NotSent('busy'))
+  })
+
+  it('sends the same call again when that is safe', async () => {
+    const passing = ['in_progress', 'busy', 'sponsor_refused', 'unavailable', 'internal'].map(error)
+    const lost = [null, { status: 'done', id }, error({ code: '502' }), {}]
+    for (const first of [...passing, ...lost, { status: 'expired', id }]) {
+      const { asked, send } = relay(first, done)
+      expect(await send()).toBe('ab'.repeat(32))
+      expect(asked).toEqual([asked[0], asked[0]])
+    }
+    // It was sent, and the relay forgot it or gave it up.
+    for (const later of [error('not_found'), { status: 'expired', id }]) {
+      const { asked, send } = relay(pending, later, done)
+      await send()
+      expect(asked.map(([url]) => new URL(url).pathname)).toEqual(['/', '/status', '/'])
+    }
+  })
+
+  it('says that nothing was sent only for the four codes, and only at first', async () => {
+    for (const code of ['bad_request', 'too_large', 'call_not_allowed', 'origin_not_allowed']) {
+      await expect(relay(error(code)).send()).rejects.toEqual(new NotSent(code))
+      for (const before of [null, error('busy'), pending]) {
+        const sent = relay(before, error(code)).send()
+        await expect(sent).rejects.toMatchObject({ unanswered: true })
+      }
+    }
+  })
+
+  it('admits it does not know after any other answer', async () => {
+    const final = ['already_sent', 'too_many_reverts', 'daily_limit', 'too_much_gas', 'odd']
+    for (const code of [...final, 'not_found', 'method_not_allowed']) {
+      const { asked, send } = relay(error(code))
+      await expect(send()).rejects.toMatchObject({ unanswered: true })
+      expect(asked).toHaveLength(1)
+    }
+  })
+
+  it('stops asking a relay that never answers, or never finishes', async () => {
+    const silent = relay(null)
+    await expect(silent.send()).rejects.toMatchObject({ unanswered: true })
+    expect(silent.asked).toHaveLength(3)
+    const patchy = relay(null, null, error('busy'), null, null, done)
+    expect(await patchy.send()).toBe('ab'.repeat(32))
+    const slow = relay(pending)
+    const sent = slow.send(undefined, { ...quick, total: 30 })
+    await expect(sent).rejects.toMatchObject({ unanswered: true })
+  })
+
+  it('waits no longer than it should for a request that hangs', async () => {
+    const hanging = ((_: string, { signal }: RequestInit) =>
+      new Promise((_, reject) => {
+        signal?.addEventListener('abort', () => reject(new Error('late')))
+      })) as unknown as typeof fetch
+    // One limit for each request, and one for all of them.
+    for (const limits of [{ answer: 20 }, { answer: 60_000, total: 60 }]) {
+      const sender = relaySender('/relay', { ...quick, ...limits }, hanging)
+      const start = performance.now()
+      const sent = sender.send({ to: 5n, data: '0x01' })
+      await expect(sent).rejects.toMatchObject({ unanswered: true })
+      expect(performance.now() - start).toBeLessThan(400)
+    }
+  })
+
+  it('asks less and less often', async () => {
+    const timer = vi.spyOn(globalThis, 'setTimeout')
+    await relay(pending, pending, pending, pending, done).send(undefined, {
+      ...{ ...quick, pause: 2, longest: 8 },
+    })
+    const pauses = timer.mock.calls.map(([, ms]) => ms)
+    timer.mockRestore()
+    expect(pauses).toEqual([2, 4, 8, 8])
+  })
+
+  it('passes on a revert, with its transaction if it has one', async () => {
+    const reverted = relay({ status: 'reverted', id, transaction: tx })
+    await expect(reverted.send()).rejects.toEqual(new CallReverted('ab'.repeat(32)))
+    await expect(relay(error('would_revert')).send()).rejects.toEqual(new CallReverted())
   })
 })
 

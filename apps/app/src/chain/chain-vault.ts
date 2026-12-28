@@ -25,7 +25,7 @@ import type { OwnerRecord, Summary, TreeSummary, VaultBinding } from './binding.
 import { type PlacedLog, approvalEvents, walletEvents } from './events.js'
 import type { Network } from './network.js'
 import { type Call, CallRefused, type Rpc } from './rpc.js'
-import { NotSent, type Sender } from './sender.js'
+import { CallReverted, NotSent, type Sender } from './sender.js'
 
 export interface ChainVaultOptions {
   readonly network: Pick<Network, 'identity' | 'keystore' | 'startBlock' | 'readTag'>
@@ -147,17 +147,26 @@ export class ChainVault implements PayingVault {
   async #send(data: string): Promise<Receipt> {
     const call = { to: this.identity.vault, data }
     await this.#try(call)
-    const tx = await this.#options.sender.send(call).catch((err: unknown) => {
+    const tx = await this.#options.sender.send(call).catch(async (err: unknown) => {
       if (err instanceof NotSent) throw err
+      if (err instanceof CallReverted) {
+        // The node has to reach that block before it can say why.
+        if (err.tx !== undefined) await this.#receipt(err.tx)
+        throw new RevertedError(await this.#refusal(call))
+      }
       throw new ConnectionError(true, err instanceof ConnectionError ? err.tx : undefined)
     })
-    const receipt = await this.#until(() => this.#options.rpc.receipt(tx))
+    const receipt = await this.#receipt(tx)
     if (!receipt) throw new ConnectionError(true, tx)
     if (!receipt.ok) throw new RevertedError(await this.#refusal(call))
     // Reads may come from a node that is behind, or stop at an older block on purpose.
     const { readTag } = this.#options.network
     await this.#until(async () => (await this.#options.rpc.block(readTag)).number >= receipt.height)
     return { tx, height: receipt.height }
+  }
+
+  #receipt(tx: string) {
+    return this.#until(() => this.#options.rpc.receipt(tx))
   }
 
   /** Why the vault refuses a call that failed, if it still does. */

@@ -188,6 +188,9 @@ jobs:
           path: packages/prover/wasm
       - run: pnpm --filter @galeon/wallet-core build
       - run: pnpm --filter @galeon/prover build
+      # The app's tests run the relay's own server once it is in the repository.
+      - if: ${{ hashFiles('apps/relay/test/local-chain/pnpm-lock.yaml') != '' }}
+        run: pnpm --dir apps/relay/test/local-chain install --frozen-lockfile --ignore-scripts
       - run: pnpm --filter @galeon/app --fail-if-no-match test:coverage
       - run: pnpm --filter @galeon/app --fail-if-no-match test:browser
       - run: node scripts/coverage.mjs apps/app >> "$GITHUB_STEP_SUMMARY"

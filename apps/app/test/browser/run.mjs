@@ -491,7 +491,7 @@ async function lostAnswer() {
   const { page, screen, tap, context } = app
   await receive(app)
   // The call reaches the vault, and then neither its answer nor anything else comes back.
-  await page.route('**/test/send', async (route) => {
+  await page.route('**/test/relay/', async (route) => {
     await route.fetch(direct(route))
     await context.setOffline(true)
     await route.abort()

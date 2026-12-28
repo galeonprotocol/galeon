@@ -15,6 +15,7 @@
 - Every wait shows progress. The ink that fills the engraving follows the usual time, not the proof.
 - arkworks on an isolated page, with a run through the real screens in Chrome.
 - A deployed vault over RPC: events, summary, key registration, withdrawal and a sender interface. Tested against a double with real proofs and signatures.
+- Calls go through the relay of `apps/relay`. Tested against the relay's own server on a local chain, with repeated calls, lost answers, reverts and expired calls. CI skips those tests until `apps/relay` is on the same branch.
 - A script for the organisation's side of a test network.
 - A CI job with the published test keys of `packages/circuits`, the ones the vault verifies with.
 
@@ -25,7 +26,7 @@
 - Restore.
 - The app doesn't say so when the approvals list is missing. The money shows as waiting.
 - A withdrawal of several payments goes to one address, so those transfers can be linked.
-- The service that sends people's calls and pays their fees. The codes that promise a call wasn't sent are still to be agreed with it.
+- Nothing has run against a deployed relay, or against the real one from a browser.
 - Addresses are checked for length only, not for their checksum.
 - The app can't tell whether an address belongs to another wallet of the same person. It only knows its own and the ones used since the page opened.
 - The language and the covered balance aren't remembered, because nothing is stored.

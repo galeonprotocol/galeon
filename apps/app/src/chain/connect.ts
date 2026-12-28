@@ -6,7 +6,7 @@ import { httpApprovals } from './approvals.js'
 import { ChainVault } from './chain-vault.js'
 import { type Deployment, deployed } from './deployment.js'
 import { Rpc, httpTransport } from './rpc.js'
-import { httpSender } from './sender.js'
+import { relaySender } from './sender.js'
 
 export function connect(
   deployment: Deployment | undefined,
@@ -20,7 +20,7 @@ export function connect(
       network,
       binding,
       rpc: new Rpc(httpTransport(network.rpcUrl), network.logRange),
-      sender: httpSender(network.senderUrl),
+      sender: relaySender(network.senderUrl),
       approvals: httpApprovals(network.approvalsUrl),
     }),
     prover,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A node, a sender and an approvals list for the browser test, over HTTP. Each address has its own
-// vault, so that the scenarios can run side by side. The vault double checks real proofs.
+// A node, a stand-in for the relay and an approvals list for the browser test, over HTTP. Each
+// address has its own vault, so that the scenarios can run side by side. The vault double checks
+// real proofs.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin, PreviewServer } from 'vite'
 import { nodeProver } from '../../scripts/lib/prover.js'
@@ -25,7 +26,20 @@ async function open() {
   const connected = chain.connect()
   const approvals = await ApprovalService.start(connected, chain.approve, [PAYER])
   const organisation = new Organisation(connected, nodeProver, approvals, PAYER)
-  return { chain, approvals, organisation }
+  const sent = new Map<string, Promise<object>>()
+  /** Like the relay, it gives a repeated call its first answer. */
+  const send = (to: string, data: string) => {
+    const known = sent.get(data) ?? relayed(to, data)
+    sent.set(data, known)
+    return known
+  }
+  const relayed = async (to: string, data: string) => {
+    const transaction = '0x' + (await chain.send({ to: BigInt(to), data }))
+    const receipt = await chain.transport('eth_getTransactionReceipt', [transaction])
+    const worked = (receipt as { status: string }).status === '0x1'
+    return { status: worked ? 'done' : 'reverted', id: transaction, transaction }
+  }
+  return { chain, approvals, organisation, send }
 }
 const networks = new Map<string, ReturnType<typeof open>>()
 const networkAt = (host: string) => {
@@ -42,13 +56,12 @@ export async function pay(host: string, address: string, value: bigint) {
 }
 
 async function answer(req: IncomingMessage) {
-  const { chain } = await networkAt(req.headers.host ?? '')
+  const { chain, send } = await networkAt(req.headers.host ?? '')
   if (req.url === '/approvals.json') return { leaves: chain.leaves.map(String) }
   let text = ''
   for await (const chunk of req) text += chunk
   const body = JSON.parse(text)
-  if (req.url === '/send')
-    return { tx: '0x' + (await chain.send({ to: BigInt(body.to), data: body.data })) }
+  if (req.url === '/relay/') return send(body.to, body.data)
   try {
     return { result: await chain.transport(body.method, body.params) }
   } catch (err) {
