@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The screens. They draw the app's state and pass on what the person does.
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { App, AppState, Screen } from '../app/app.js'
+import { parseAddress } from '../app/format.js'
 import { type Ui, UiContext, useUi } from './context.js'
 import { Home } from './home.js'
 import { Page } from './page.js'
@@ -124,6 +125,12 @@ export function Root({ app, state, leave, ...first }: RootProps) {
   useEffect(() => {
     if (screen.name === 'home') setDraft(newDraft())
   }, [screen.name])
+  const used = useRef(new Set<bigint>())
+  useEffect(() => {
+    const sent = screen.name === 'stopped' && (screen.sent > 0n || screen.problem === 'unknown')
+    const destination = parseAddress(draft.destination)
+    if ((sent || screen.name === 'done') && destination) used.current.add(destination)
+  }, [screen])
   useEffect(() => {
     document.documentElement.lang = language
   }, [language])
@@ -132,7 +139,9 @@ export function Root({ app, state, leave, ...first }: RootProps) {
     <UiContext.Provider value={ui}>
       {screen.name === 'start' && <Start {...{ app, state, screen }} />}
       {screen.name === 'home' && <Home {...{ app, state, screen }} />}
-      {screen.name === 'withdraw' && <Withdraw {...{ app, state, screen, draft, setDraft }} />}
+      {screen.name === 'withdraw' && (
+        <Withdraw {...{ app, state, screen, draft, setDraft, used: used.current }} />
+      )}
       {screen.name === 'wait' && <Wait {...{ app, state, screen }} />}
       {screen.name === 'stopped' && <Stopped {...{ app, state, screen }} />}
       {screen.name === 'done' && <Done {...{ app, state, screen }} />}

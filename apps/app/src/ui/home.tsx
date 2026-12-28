@@ -112,13 +112,13 @@ export function Home({ app, state, screen }: HomeProps) {
   const updating = state.outdated && !screen.problem
   const { balance } = state.wallet
   const [shown, setShown] = useState(false)
-  const cover = !updating && balance > 0n && <Cover {...{ shown, setShown }} />
   return (
     <Page
-      {...{ app, look: 'home', topic: 'home', title: t.title, beside: cover }}
+      {...{ app, look: 'home', topic: 'home', title: t.title, quietTitle: true }}
       actions={<Actions {...{ app, state, screen }} />}
     >
       {!updating && <Balance value={balance} shown={shown || balance === 0n} />}
+      {!updating && balance > 0n && <Cover {...{ shown, setShown }} />}
       {/* It stays when the news change, so that a screen reader says them. */}
       <div role="status">
         {updating && <Moving text={t.updating} />}

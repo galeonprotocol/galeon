@@ -338,6 +338,15 @@ describe('problems', () => {
     expect(vault.paidTo(SHOP)).toBe(TEST_PAYMENT)
   })
 
+  it('does not withdraw to the address people pay', async () => {
+    const { app, watch, received } = await opened()
+    await received()
+    app.openWithdraw()
+    await app.withdraw({ amount: 'all', destination: app.address! })
+    expect(app.state.screen).toMatchObject({ name: 'withdraw', problem: 'own address' })
+    expect(watch.seen.proofs).toBe(0)
+  })
+
   it('stays on the first screen without a connection', async () => {
     const { app, wire } = await opened()
     wire.offline()

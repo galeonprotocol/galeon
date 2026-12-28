@@ -191,6 +191,8 @@ export class App {
     const destination = parseAddress(form.destination)
     if (!amount) return refuse('amount')
     if (!destination) return refuse('address')
+    // It would tie the withdrawal to the address that people pay.
+    if (destination === session.owner) return refuse('own address')
     this.#show({ name: 'wait', task: { step: 'prepare', part: 1, parts: 1 } })
     try {
       const run = await Withdrawal.plan(session, amount, destination, form.small)

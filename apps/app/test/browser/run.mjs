@@ -73,7 +73,11 @@ async function open(prepare = async () => {}, address = base, options = {}) {
     assert.equal(await page.getByText(t.simulated).isVisible(), true, title)
     // The page clips what sticks out, so each part is measured.
     const wide = await page.evaluate(() =>
-      [...globalThis.document.querySelectorAll('.body, main, main *, .actions, .dock')]
+      [
+        ...globalThis.document.querySelectorAll(
+          '.body, main, main :not(.unseen, .unseen *), .actions, .dock'
+        ),
+      ]
         .filter((e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1)
         .map((e) => e.className || e.tagName)
     )
@@ -81,7 +85,9 @@ async function open(prepare = async () => {}, address = base, options = {}) {
     // Text is trimmed to its letters, so texts that touch are already on top of each other.
     const crowded = await page.evaluate(() => {
       const texts = [
-        ...globalThis.document.querySelectorAll('main :is(h1, h2, p, .panel, .options)'),
+        ...globalThis.document.querySelectorAll(
+          'main :is(h1, h2, p, .panel, .options):not(.unseen)'
+        ),
       ]
       const boxes = texts.map((e) => [e, e.getBoundingClientRect()]).filter(([, b]) => b.height)
       return boxes
@@ -105,6 +111,7 @@ async function open(prepare = async () => {}, address = base, options = {}) {
   const review = async (amount) => {
     await tap(t.withdraw.nextWith(amount))
     await screen(t.withdraw.destination)
+    if (!(await page.getByRole('textbox').inputValue())) await tap(t.withdraw.made)
     await tap(t.withdraw.next)
     await screen(t.withdraw.review)
   }
@@ -147,11 +154,12 @@ async function withdrawPart(app) {
   await page.getByText(texts.usdc('44,50')).waitFor()
   await tap(texts.withdraw.nextWith('30,50'))
   await screen(texts.withdraw.destination)
-  await page.getByLabel(texts.withdraw.other).check()
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems.address.split('. ')[0])
   await page.getByRole('textbox').fill('0x12')
   await tap(texts.withdraw.next)
   await app.alert(texts.problems.address.split('. ')[0])
-  await page.getByLabel(texts.withdraw.fresh).check()
+  await tap(texts.withdraw.made)
   await tap(texts.withdraw.next)
   await screen(texts.withdraw.review)
   // Going back keeps what was chosen.
@@ -184,7 +192,22 @@ async function fullAddress(page) {
 async function withdrawRest(app, destination) {
   const { page, screen, tap, context } = app
   await tap(texts.home.withdraw)
-  await app.review('44,50')
+  await tap(texts.withdraw.nextWith('44,50'))
+  await screen(texts.withdraw.destination)
+  // The same address again takes a second decision.
+  await page.getByRole('textbox').fill(destination)
+  await tap(texts.withdraw.next)
+  await page.getByText(texts.withdraw.used.split('. ')[0]).waitFor()
+  await tap(texts.withdraw.repeat)
+  await screen(texts.withdraw.review)
+  await tap(texts.dock.back)
+  await page.getByRole('textbox').fill(destination)
+  await tap(texts.withdraw.next)
+  await tap(texts.withdraw.change)
+  assert.equal(await page.getByRole('textbox').inputValue(), '')
+  await tap(texts.withdraw.made)
+  await tap(texts.withdraw.next)
+  await screen(texts.withdraw.review)
   assert.notEqual(await fullAddress(page), destination)
   await tap(texts.withdraw.submit('44,50'))
   await screen(texts.wait.prepare)

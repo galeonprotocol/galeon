@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The withdrawal form in three steps. It checks what it can on the way, and the app decides.
 import { useEffect, useState } from 'preact/hooks'
-import type { App, AppState, Offer, Screen, WithdrawForm } from '../app/app.js'
+import type { App, AppState, Offer, Screen } from '../app/app.js'
 import { formatAddress, parseAddress, parseAmount, testAddress } from '../app/format.js'
 import type { Problem } from '../app/problem.js'
 import { useUi } from './context.js'
@@ -11,16 +11,9 @@ import { AddressRow, Alert, Amount, Button, Option, Row, Text } from './parts.js
 export interface Draft {
   readonly amount: 'all' | string
   readonly small: boolean
-  /** An address made up for the test. Nobody holds its key. */
-  readonly fresh: string
-  /** The person's own address, if they want to use one. */
-  readonly other?: string
+  readonly destination: string
 }
-export const newDraft = (): Draft => ({
-  amount: 'all',
-  small: false,
-  fresh: formatAddress(testAddress()),
-})
+export const newDraft = (): Draft => ({ amount: 'all', small: false, destination: '' })
 
 type WithdrawScreen = Extract<Screen, { name: 'withdraw' }>
 interface Props {
@@ -29,6 +22,8 @@ interface Props {
   readonly screen: WithdrawScreen
   readonly draft: Draft
   readonly setDraft: (draft: Draft) => void
+  /** Where this wallet already sent money. */
+  readonly used: ReadonlySet<bigint>
 }
 interface StepProps extends Props {
   readonly problem: Problem | undefined
@@ -36,11 +31,6 @@ interface StepProps extends Props {
   readonly go: (step: Step, problem?: Problem) => void
 }
 
-const formOf = ({ amount, small, fresh, other }: Draft): WithdrawForm => ({
-  amount,
-  small,
-  destination: other ?? fresh,
-})
 const mostOf = ({ all, small }: Offer, draft: Draft) => (draft.small ? all + small : all)
 /** What the draft sends, or `undefined` while the amount can't be read. */
 const sends = (offer: Offer, draft: Draft) =>
@@ -123,47 +113,53 @@ function AmountStep(props: StepProps) {
   )
 }
 
-function DestinationStep({ app, draft, problem, change, go }: StepProps) {
+function DestinationStep({ app, draft, used, problem, change, go }: StepProps) {
   const { texts } = useUi()
   const t = texts.withdraw
-  const own = draft.other !== undefined
-  const next = () => {
-    const good = parseAddress(draft.other ?? draft.fresh) !== undefined
-    go(good ? 'review' : 'destination', good ? undefined : 'address')
+  const [repeats, setRepeats] = useState(false)
+  const type = (destination: string) => {
+    setRepeats(false)
+    change({ destination })
   }
+  const next = () => {
+    const destination = parseAddress(draft.destination)
+    if (!destination) return go('destination', 'address')
+    if (destination === parseAddress(app.address ?? '')) return go('destination', 'own address')
+    return used.has(destination) ? setRepeats(true) : go('review')
+  }
+  const actions = repeats ? (
+    <>
+      <Button onClick={() => type('')} text={t.change} />
+      <Button quiet onClick={() => go('review')} text={t.repeat} />
+    </>
+  ) : (
+    <Button onClick={next} text={t.next} />
+  )
   return (
     <Page
       {...{ app, look: 'task', topic: 'withdraw', step: 'destination', title: t.destination }}
       back={() => go('amount')}
-      actions={<Button onClick={next} text={t.next} />}
+      actions={actions}
     >
       <Text text={t.destinationHint} />
-      <div class="options" role="radiogroup" aria-label={t.step.destination}>
-        <Option
-          {...{ group: 'destination', title: t.fresh, checked: !own }}
-          hint={t.freshHint}
-          choose={() => change({ other: undefined })}
+      <div class="field">
+        <textarea
+          name="typed-address"
+          rows={2}
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck={false}
+          aria-label={t.step.destination}
+          placeholder={t.placeholder}
+          value={draft.destination}
+          onInput={(e) => type(e.currentTarget.value.replace(/\s/g, ''))}
         />
-        <Option
-          {...{ group: 'destination', title: t.other, hint: t.otherHint, checked: own }}
-          choose={() => change({ other: '' })}
-        />
+        <button type="button" class="link" onClick={() => type(formatAddress(testAddress()))}>
+          {t.made}
+        </button>
       </div>
-      {own && (
-        <label class="field">
-          <input
-            name="typed-address"
-            autocomplete="off"
-            autocapitalize="none"
-            spellcheck={false}
-            aria-label={t.step.destination}
-            placeholder={t.placeholder}
-            value={draft.other}
-            onInput={(e) => change({ other: e.currentTarget.value })}
-          />
-        </label>
-      )}
       <Alert problem={problem} />
+      <div role="status">{repeats && <Text strong text={t.used} />}</div>
     </Page>
   )
 }
@@ -172,8 +168,7 @@ function ReviewStep({ app, state, screen, draft, problem, go }: StepProps) {
   const { texts, money } = useUi()
   const t = texts.withdraw
   const amount = sends(screen, draft) ?? 0n
-  const form = formOf(draft)
-  const action = <Button onClick={() => void app.withdraw(form)} text={t.submit(money(amount))} />
+  const action = <Button onClick={() => void app.withdraw(draft)} text={t.submit(money(amount))} />
   return (
     <Page
       {...{ app, look: 'task', topic: 'withdraw', step: 'review', title: t.review }}
@@ -182,7 +177,7 @@ function ReviewStep({ app, state, screen, draft, problem, go }: StepProps) {
     >
       <Amount value={amount} />
       <div class="panel">
-        <AddressRow name={t.to} address={parseAddress(form.destination) ?? 0n} />
+        <AddressRow name={t.to} address={parseAddress(draft.destination) ?? 0n} />
         <Row name={t.left} value={texts.usdc(money(state.wallet.balance - amount))} />
       </div>
       <Text text={t.final} />
@@ -202,7 +197,7 @@ const ABOUT_THE_AMOUNT: readonly Problem[] = [
 /** Where the person can fix what the app refused. */
 function stepOf(problem: Problem | undefined): Step {
   if (!problem || ABOUT_THE_AMOUNT.includes(problem)) return 'amount'
-  return problem === 'address' ? 'destination' : 'review'
+  return problem === 'address' || problem === 'own address' ? 'destination' : 'review'
 }
 
 export function Withdraw(props: Props) {

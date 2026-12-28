@@ -124,8 +124,8 @@ export interface PageProps {
   /** `wait` puts everything in the middle, and `task` leaves the engraving in the background. */
   readonly look: 'start' | 'home' | 'task' | 'wait' | 'result'
   readonly title: string
-  /** Something small next to the title. */
-  readonly beside?: ComponentChildren
+  /** The title is only for screen readers, because the screen speaks for itself. */
+  readonly quietTitle?: boolean
   readonly topic: Topic
   readonly step?: Step
   /** The share of the engraving that is solid ink. */
@@ -151,12 +151,9 @@ export function Page({ app, look, title, topic, step, filled, ...rest }: PagePro
         {step && <Steps current={step} />}
         <main>
           <Engraving filled={filled} />
-          <header>
-            <h1 ref={heading} tabIndex={-1}>
-              <Phrases text={title} />
-            </h1>
-            {rest.beside}
-          </header>
+          <h1 ref={heading} tabIndex={-1} class={rest.quietTitle ? 'unseen' : undefined}>
+            <Phrases text={title} />
+          </h1>
           {rest.children}
         </main>
         {rest.actions && <div class="actions">{rest.actions}</div>}

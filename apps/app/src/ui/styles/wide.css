@@ -121,7 +121,6 @@
   .result .amount {
     justify-content: start;
   }
-  .home header,
   .home .amount {
     justify-content: start;
   }
@@ -130,6 +129,10 @@
   }
   .amount small {
     font-size: 1.75rem;
+  }
+  .cover {
+    justify-self: start;
+    align-self: start;
   }
   .news {
     justify-content: start;

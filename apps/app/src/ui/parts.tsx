@@ -54,11 +54,7 @@ export function AddressRow({ name, address }: { name: string; address: bigint })
     <div class="row address">
       <span>{name}</span>
       {all ? (
-        <strong class="full">
-          {full.match(/.{1,6}/g)?.map((part, i) => (
-            <span key={i}>{part}</span>
-          ))}
-        </strong>
+        <strong class="full">{full}</strong>
       ) : (
         <strong>{`${full.slice(0, 6)}…${full.slice(-4)}`}</strong>
       )}

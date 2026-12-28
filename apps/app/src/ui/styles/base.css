@@ -35,7 +35,8 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 button,
-input {
+input,
+textarea {
   border: 0;
   background: none;
   color: inherit;
@@ -48,6 +49,7 @@ button {
 }
 button:focus-visible,
 input:focus-visible,
+textarea:focus-visible,
 .option:has(:focus-visible) {
   outline: 3px solid var(--sea);
   outline-offset: 3px;
@@ -186,11 +188,9 @@ p .sentence {
   font-family: var(--letters);
 }
 .full {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
   width: 100%;
-  line-height: 1.35;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .code {
   overflow-wrap: anywhere;

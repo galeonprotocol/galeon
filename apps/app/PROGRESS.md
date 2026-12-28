@@ -9,7 +9,7 @@
 - Received payments under 1 USDC stay out of withdrawals until the person adds them.
 - The circuit files download in the background once the wallet is created.
 - The approved design in `src/ui`, for phones and computers, in Spanish and English. It follows the language of the device and can be switched by hand.
-- The balance starts covered. A withdrawal goes through amount, address and review.
+- The balance starts covered. A withdrawal goes through amount, address and review. It refuses the wallet's own address, and asks again before it repeats one used since the page opened.
 - Every wait shows progress. The ink that fills the engraving follows the usual time, not the proof.
 - arkworks on an isolated page, with a run through the real screens in Chrome.
 - A deployed vault over RPC: events, summary, key registration, withdrawal and a sender interface. Tested against a double with real proofs and signatures.
@@ -25,6 +25,7 @@
 - A withdrawal of several payments goes to one address, so those transfers can be linked.
 - The service that sends people's calls and pays their fees. The codes that promise a call wasn't sent are still to be agreed with it.
 - Addresses are checked for length only, not for their checksum.
+- The app can't tell whether an address belongs to another wallet of the same person. It only knows its own and the ones used since the page opened.
 - The language and the covered balance aren't remembered, because nothing is stored.
 - Several accounts for one person, a dark mode and the screen with the recovery phrase.
 - The progress doesn't say how far a proof is, because the prover doesn't report it. A proof can't be cancelled either.
