@@ -1,7 +1,7 @@
 # Protocol contracts
 
-The first test vault, written independently. Test assets only. So far there are the interface, the
-hashes, the trees and the root rules. No operation of the vault exists yet.
+The first test vault, written independently. Test assets only. It has no owner and no upgrade,
+and no key can move funds.
 
 | Path                       | What it is                                                                             |
 | -------------------------- | -------------------------------------------------------------------------------------- |
@@ -17,6 +17,7 @@ hashes, the trees and the root rules. No operation of the vault exists yet.
 | `scripts/abi-vectors.mjs`  | Makes the hashes in the ABI test with ethers, or checks them                           |
 | `generated/poseidon.json`  | Creation code of the two hash contracts. Never edit it by hand                         |
 | `scripts/poseidon.mjs`     | Generates that file, or checks it. `scripts/poseidon-constants.json` has its constants |
+| `src/GaleonVault.sol`      | The vault: fixed settings, operations and reads                                        |
 | `src/Bindings.sol`         | Proof contexts, running hashes and the owner's typed signatures                        |
 | `src/Verifiers.sol`        | How to call the three verifiers                                                        |
 | `generated/verifiers.json` | Source and creation code of the three verifiers. Never edit it by hand                 |
@@ -41,8 +42,10 @@ shows the line. A JSON ABI doesn't list the members of an enum, so `abi:check` c
 test covers them: it pins the last member of each enum, which catches an added one, and its samples
 catch a change in their order.
 
-The tests read only files of this folder and what Foundry has just built in `out/`. The test harness can
-put a tree at any size. It isn't the vault, and it refuses to deploy outside Foundry's local chain.
+The tests read only files of this folder and what Foundry has just built in `out/`. `test/VaultBase.sol`
+fixes one chain, time, set of accounts and vault address for all vault tests, because real proofs are
+made for them. Two harnesses can set the size of a tree, a counter or a record, to reach limits that
+would take too many calls. They skip no check, and refuse to deploy outside Foundry's local chain.
 
 If the gas changes on purpose, run this and then Prettier on `snapshots/`:
 

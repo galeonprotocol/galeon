@@ -27,6 +27,7 @@ interface Vm {
         pure
         returns (bytes32);
     function addr(uint256 key) external pure returns (address);
+    function deriveKey(string calldata mnemonic, uint32 index) external pure returns (uint256);
     function sign(uint256 key, bytes32 digest) external pure returns (uint8 v, bytes32 r, bytes32 s);
     function eip712HashTypedData(string calldata json) external pure returns (bytes32);
     function prank(address sender) external;

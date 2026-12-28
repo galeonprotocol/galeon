@@ -50,7 +50,7 @@ abstract contract VaultTrees {
     /// @dev Adds the state leaf of a note: the hash of the tag, the commitment and the block time.
     function _addNote(uint256 commitment) internal returns (uint256 index) {
         requireField(commitment);
-        if (stateTree.isFull(STATE_DEPTH)) revert V.StateTreeFull();
+        _requireNoteRoom();
         uint256 leaf = HASH_3.poseidon([NOTE_LEAF_TAG, commitment, block.timestamp]);
         return _insert(V.Tree.State, stateTree, STATE_DEPTH, leaf);
     }
@@ -99,8 +99,12 @@ abstract contract VaultTrees {
     }
 
     // ---------------------------------------------------------------------------------------------
-    // Checks for operations. Each one looks at the field size before anything else.
+    // Checks for operations. Each one that takes a number looks at the field size first.
     // ---------------------------------------------------------------------------------------------
+
+    function _requireNoteRoom() internal view {
+        if (stateTree.isFull(STATE_DEPTH)) revert V.StateTreeFull();
+    }
 
     /// @dev Accepts the current state root, or one replaced less than 30 minutes ago.
     function _requireStateRoot(uint256 root) internal view {
