@@ -26,6 +26,7 @@ import { concatBytes, fromHex, randomBytes, toHex, uint } from '../src/bytes.js'
 import { envelopeHeader } from '../src/envelope-header.js'
 import { suite } from '../src/envelope-suite.js'
 import { type Asp, CONFIG, PHRASE, makeAsp } from './fixture.js'
+import { encrypt, plaintext } from './crafted.js'
 import { rejection } from './helpers.js'
 
 let w: WalletKeys
@@ -217,6 +218,43 @@ describe('envelope', () => {
   it('uses a fresh one-use key and nonce for every envelope', async () => {
     const again = await to()
     expect(again.slice(4, 132)).not.toBe(wire.slice(4, 132))
+  })
+})
+
+describe('an envelope that lies', () => {
+  const cm = () => plan.commitment
+
+  it('does not pass as the approval record of another deposit', async () => {
+    const good = aspPayload(plan)
+    const next = planDeposit(w, 1_000_000n, 1n).commitment
+    const cases: [Note, bigint][] = [
+      [{ ...good, secret: good.secret + 1n }, cm()], // not the secret behind the label
+      [{ ...good, parent: good.parent + 1n }, cm()], // not the note behind the origin
+      [{ ...good, value: good.value + 1n }, cm()],
+      [good, next], // true, and about another deposit
+    ]
+    for (const [payload, commitment] of cases) {
+      const sealed = await encrypt(asp.pub, plaintext(payload), commitment, 'asp')
+      const target = { role: 'asp', slot: 0, commitment } as const
+      expect(await rejection(() => open(CONFIG, sealed, asp, target))).toBe('ASP opening')
+    }
+    const sealed = await encrypt(asp.pub, plaintext(good), cm(), 'asp')
+    const opened = await open(CONFIG, sealed, asp, at(0, 'asp'))
+    expect(opened.label).toBe(plan.note.label)
+  })
+
+  it('is refused when it is opened, whatever its sender checked', async () => {
+    const n = plan.note
+    const cases: [Note, string][] = [
+      [{ ...n, token: n.token + 1n }, 'lineage'],
+      [{ ...n, id: '00'.repeat(32) }, 'lineage'],
+      [{ ...n, value: n.value + 1n }, 'note opening'],
+      [{ ...n, parent: 1n }, 'deposit opening'],
+    ]
+    for (const [note, reason] of cases) {
+      const sealed = await encrypt(w.registration.pub, plaintext(note), cm())
+      expect(await rejection(() => open(CONFIG, sealed, w, at()))).toBe(reason)
+    }
   })
 })
 

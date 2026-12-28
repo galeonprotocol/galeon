@@ -107,7 +107,13 @@ Vite builds the app into static files, because it has no server and no pages to 
 - Withdrawing everything is the default. The circuit spends one payment at a time, so several payments take several proofs, sent one after the other to the same address.
 - An amount uses the smallest payment that covers it.
 - Before each send, the app looks in the vault for an earlier one. If the answer is lost, it looks again and sends the same proof, so nothing is paid twice.
-- If it can't look, the only button is "Revisar ahora", because a new withdrawal could pay a second time.
+- A withdrawal whose answer was lost stays open until the vault shows it, or shows a block past its deadline of 30 minutes. Until then the only button is "Revisar ahora". It can send again, but only the same payment, which the vault takes once.
+- The app says that nothing was sent only when the sender, or what it reads from the vault, shows that. A transaction that failed doesn't count, because the call could still land in another one.
+- The change names the destination, so a withdrawal to one address is never taken for one to another.
+- "Todo" sends the amount on the form. If the balance changes meanwhile, the app shows the new amount and asks again.
+- After a withdrawal, and whenever the person goes home, the old balance is hidden until it is read again. A node that is behind doesn't bring back money the app already saw leave.
+- Every wait ends: two minutes for a read and three for a call that was sent. `src/vault/limits.ts` sets both.
+- A payment sealed to this person that the wallet can't use is mentioned and stays out of the balance. An envelope that opens for nobody is not mentioned, because it could be for anyone.
 - If the vault changed while the proof was being made, the app proves again once, with the same note. After a second time it stops and asks.
 - On a network, a call is tried before it is sent, so a refusal costs nothing. Once sent, a withdrawal without a receipt counts as unknown, because it can still land.
 - What the app reads must match the vault's summary at the same block: notes, envelopes, spent notes and registered owners. The summary comes from the same endpoint, so this finds gaps and mistakes. It doesn't replace an endpoint you trust.
@@ -121,4 +127,4 @@ pnpm --filter @galeon/app test:coverage
 pnpm --filter @galeon/app test:browser
 ```
 
-Every proof in both is real. The tests of `src/chain` put the simulated vault behind JSON-RPC, with an encoding of their own. `test:browser` builds the app and goes through its screens in Chrome, with a dropped connection and with an altered key file. The coverage report leaves out `src/ui` and `src/demo/demo.ts`, which only that test runs.
+Every proof in both is real. The tests of `src/chain` put the simulated vault behind JSON-RPC, with an encoding of their own. The network double in `test/unruly-vault.ts` drops, delays and reorders answers from a seed, and checks that what left the vault is what the person was told. `PAID_ONCE=101-200` before the first command tries other seeds. `test:browser` builds the app and goes through its screens in Chrome, with a dropped connection and with an altered key file. The coverage report leaves out `src/ui` and `src/demo/demo.ts`, which only that test runs.

@@ -73,6 +73,8 @@ describe('a public exit', () => {
     expect(await rejection(() => validateHistory(CONFIG, again))).toBe('duplicate attribution')
     const progress = new MemoryProgressStore()
     await verifyHistory(CONFIG, chain.log, { finalState: vault(), progress })
+    const same = await verifyHistory(CONFIG, chain.log, { finalState: vault(), progress })
+    expect(same.resumedFrom).toBe(chain.log.length)
     const resumed = () => verifyHistory(CONFIG, again, { finalState: vault(), progress })
     expect(await rejection(resumed)).toBe('duplicate attribution')
   })

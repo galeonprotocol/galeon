@@ -289,6 +289,26 @@ describe('sending', () => {
     expect(vault.paidTo(SHOP)).toBe(75n * USDC)
   })
 
+  it('does not guess when nobody can say why a call failed', async () => {
+    const tx = 'ef'.repeat(32)
+    let sent = false
+    const { vault, run } = await ready(
+      async () => {
+        sent = true
+        return tx
+      },
+      (real) => {
+        const node = failed(tx)(real)
+        return async (method, params) => {
+          if (sent && method === 'eth_call') throw new ConnectionError()
+          return node(method, params)
+        }
+      }
+    )
+    expect(await fails(run())).toEqual({ unanswered: true })
+    expect(vault.paidTo(SHOP)).toBe(0n)
+  })
+
   it('believes only a sender who says that nothing was sent', async () => {
     const { vault, run } = await ready(async (real) => {
       await real()
@@ -363,7 +383,10 @@ it('binds everything to one vault', async () => {
   await pay(ana.owner, USDC)
   const [part] = await ana.plan('all')
   const { call } = await ana.prove(part, SHOP)
-  const twin: VaultIdentity = { ...VAULT, configId: 'c1'.repeat(32) }
-  Object.defineProperty(vault, 'identity', { value: twin })
-  expect(await refusal(chain.connect().withdraw(call))).toBe('public signals')
+  const others = [{ configId: 'c1'.repeat(32) }, { chain: VAULT.chain + 1n }, { vault: 5n }]
+  for (const change of others) {
+    const twin: VaultIdentity = { ...VAULT, ...change }
+    Object.defineProperty(vault, 'identity', { value: twin, configurable: true })
+    expect(await refusal(chain.connect().withdraw(call))).toBe('public signals')
+  }
 })

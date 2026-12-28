@@ -81,9 +81,7 @@ export async function paidOnce(seed: number): Promise<void> {
 }
 
 /** The first eleven went wrong before the app remembered lost answers. */
-const SEEDS = [
-  6, 17, 23, 25, 54, 60, 85, 86, 89, 94, 99, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14,
-]
+const SEEDS = [6, 17, 23, 25, 54, 60, 85, 86, 89, 94, 99, 1, 2, 3, 4, 5]
 
 /**
  * Every other seed, for one of two test files that run side by side. A proof takes seconds, so

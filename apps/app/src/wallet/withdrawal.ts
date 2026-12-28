@@ -82,13 +82,12 @@ export class Withdrawal {
   }
 
   /**
-   * Proves and sends. A stale proof is made again once, by itself, and always with the same note:
+   * Proves and sends. Proving reads the vault first, and stops if this note was spent. A stale proof is made again once, by itself, and always with the same note:
    * the vault takes a note once, however many proofs spend it.
    */
   async #attempt(part: Part, report: (step: Progress['step']) => void): Promise<void> {
     for (let again = false; ; again = true) {
       if (!this.#prepared) {
-        if (this.#lost && (await this.#wallet.find(this.#lost))) return
         report(again ? 'prepare again' : 'prepare')
         this.#prepared = await this.#wallet.prove(part, this.#destination)
       }

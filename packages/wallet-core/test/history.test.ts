@@ -38,6 +38,27 @@ describe('history', () => {
     expect(await reason(swapped)).toBe('noncanonical event')
   })
 
+  it('takes two events of one block only in their order', async () => {
+    const [first, second] = log
+    const place = (index: number) => ({ ...second, height: first.height, tx: first.tx, index })
+    const rest = log.slice(2)
+    const at = (index: number) => [{ ...first, index: 4 }, place(index), ...rest] as WalletEvent[]
+    expect(() => validateHistory(CONFIG, at(5))).not.toThrow()
+    expect(await reason(at(3))).toBe('noncanonical event')
+    expect(await reason(at(4))).toBe('noncanonical event')
+  })
+
+  it('holds a deposit to the value and commitment of its proof', async () => {
+    const value = edit('deposit', (e) => ({ value: (field(e, 'value') as bigint) + 1n }))
+    expect(await reason(value)).toBe('public signals')
+    const other = edit('deposit', (e) => ({
+      outputs: (field(e, 'outputs') as object[]).map((o) => ({ ...o, cm: 5n })),
+    }))
+    // Nothing after it, because the roots of later proofs would show it too.
+    const end = other.findIndex((e) => e.kind === 'deposit') + 1
+    expect(await reason(other.slice(0, end))).toBe('public signals')
+  })
+
   it('rejects a duplicate transaction', async () => {
     const copy = edit('receipt', () => ({ tx: log[0].tx, index: log[0].index }))
     expect(await reason(copy)).toBe('duplicate transaction')

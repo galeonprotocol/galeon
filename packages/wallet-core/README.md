@@ -56,7 +56,7 @@ The ids are read before the size, because another suite may have another size. `
 
 ## Restore
 
-`restore` reads the same height range from two event sources. It rejects a range that differs in length (`incomplete range`), a range that does not end at the trusted checkpoint (`snapshot mismatch`), sources that disagree on any envelope (`envelope mismatch`) and a history that does not replay. It then finds every owner index of the phrase and its latest rotation, and scans for its notes. Envelope contents never make the history check fail.
+`restore` reads the same height range from two event sources. It accepts odd but harmless events that a vault might take, such as an empty deposit, because one of them would otherwise stop every wallet. It rejects a range that differs in length (`incomplete range`), a range that does not end at the trusted checkpoint (`snapshot mismatch`), sources that disagree on any envelope (`envelope mismatch`) and a history that does not replay. It then finds every owner index of the phrase and its latest rotation, and scans for its notes. Envelope contents never make the history check fail.
 
 Options:
 
@@ -65,6 +65,10 @@ Options:
 - `opener`: how envelopes are opened. The default opens them in this thread with libsodium's X25519 compiled to WebAssembly, or pure JS (`@noble/curves`) where WebAssembly does not load. `workerOpener` splits the work across workers; a browser worker is `@galeon/wallet-core/open-worker`. Before each scan the wallet seals a test message to the viewing key in the envelope layout, splits it with the same header parser a scan uses, and opens it through the chosen opener, with a copy whose bound header has another KEM id that must not open. A `workerOpener` also sends this test to every worker in its pool. A backend that fails this stops the restore with `opener` instead of showing an empty wallet.
 
 Deposits and receipts the two sources report differently are compared field by field. A deposit of the wallet that differs, or whose source receipt differs, is set aside with reason `sources disagree`.
+
+Registered keys are compared too, and one the sources report differently is in the `disputed` set that `reconcile` returns. Whoever pays an owner reads the viewing key from the vault.
+
+The same keys can be registered twice. `recover` steps back from the expected rotation until the derived keys match the latest record.
 
 Trees are built once per log, leaves first and each level after, and reused by `transactInputs` and `ragequitInputs` until history is appended.
 
@@ -77,7 +81,10 @@ One envelope never stops a scan.
 - A deposit is the wallet's own only if its `funder`, the account that paid for it and authorised that commitment, is the owner address or one of the `accounts` passed to `scan` or `restore`. Who submitted the transaction doesn't matter, because a relayer can. A phrase alone cannot reveal other accounts, so without them such deposits count as received.
 - A note received from someone else starts a new history. Verified then means only that its origin deposit exists. If it claims a source it is unverified, with reason `source`.
 - Unverified notes, received notes and change from either can be spent but must never support a proof of source. `requireSourceProvable` enforces this.
-- Only failures caused by an envelope count as "not ours" or "set aside". Any other error, such as an unusable viewing key or missing Web Crypto, is thrown.
+- Only failures caused by an envelope count as "not ours" or "set aside". Any other error, such as an unusable viewing key, missing Web Crypto or an X25519 engine that breaks halfway, is thrown.
+- A note that appears twice counts once, because both have the same nullifier. The second is set aside with reason `repeated note`.
+- `mine` says whether a set-aside envelope opened with this wallet's key. If it didn't, nobody can say who it was for.
+- A public exit (`exit`) marks its note as spent.
 - Envelopes the wallet can't use (wrong length, version or KEM id, a value at or above the modulus, a note that does not open its commitment, another token) are set aside with their event position, output slot and a reason code. They never count in the balance. Reasons are fixed codes and never include envelope contents.
 - `seal` checks only the commitment opening for `transfer` envelopes, so change keeps its input's history fields. `deposit` and `asp` envelopes are checked in full.
 

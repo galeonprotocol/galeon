@@ -5,6 +5,7 @@ import { App } from '../src/app/app.js'
 import { formatAddress } from '../src/app/format.js'
 import { ConnectionError } from '../src/vault/vault.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
+import { Withdrawal } from '../src/wallet/withdrawal.js'
 import { SHOP, USDC, prover, refusal } from './setup.js'
 import { CALM, type Fate, UnrulyVault } from './unruly-vault.js'
 
@@ -63,7 +64,6 @@ describe('a withdrawal whose answer was lost', () => {
     }
     const ana = await WalletSession.create(vault, counting, newPhrase())
     await vault.fund(ana.owner, 30n * USDC)
-    const { Withdrawal } = await import('../src/wallet/withdrawal.js')
     const run = await Withdrawal.plan(ana, 'all', SHOP)
     once(vault, 'silent', 1)
     await expect(run.run(() => {})).rejects.toMatchObject({ unanswered: true })
@@ -103,6 +103,37 @@ describe('a withdrawal whose answer was lost', () => {
     vault.wait(1800)
     await app.retry()
     expect(app.state.screen).toMatchObject({ problem: 'unknown' })
+  })
+})
+
+describe('a payment that settles some other way', () => {
+  async function ready() {
+    const vault = new UnrulyVault()
+    const ana = await WalletSession.create(vault, prover, newPhrase())
+    await vault.fund(ana.owner, 30n * USDC)
+    const run = await Withdrawal.plan(ana, 'all', SHOP)
+    return { vault, ana, run: () => run.run(() => {}) }
+  }
+
+  it('is over when its money went to another address', async () => {
+    const { vault, ana, run } = await ready()
+    const [part] = await ana.plan('all')
+    const other = await ana.prove(part, SHOP + 1n)
+    vault.luck = { ...CALM, fate: () => 'lost' }
+    await expect(run()).rejects.toMatchObject({ unanswered: true })
+    vault.luck = CALM
+    await ana.send(other)
+    expect(await refusal(run())).toBe('spent')
+    expect(vault.payouts).toEqual([{ destination: SHOP + 1n, amount: 30n * USDC }])
+  })
+
+  it('is over when its time passed before anyone answered', async () => {
+    const { vault, run } = await ready()
+    vault.withdraw = async () => {
+      vault.wait(1800)
+      throw new ConnectionError(true)
+    }
+    await expect(run()).rejects.toEqual(new ConnectionError())
   })
 })
 

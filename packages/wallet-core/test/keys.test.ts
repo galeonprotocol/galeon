@@ -8,6 +8,8 @@ import {
   nullifier,
   ownerPath,
   phraseLanguage,
+  planDeposit,
+  planOutputs,
   vaultConfig,
 } from '../src/index.js'
 import { CONFIG, PHRASE } from './fixture.js'
@@ -107,6 +109,24 @@ describe('keys', () => {
     expect(await rejection(() => phraseLanguage('ábaco '.repeat(12).trim()))).toBe('phrase')
     const keys = await deriveKeys(english, CONFIG, { language: 'english' })
     expect(keys.owner).not.toBe(base.owner)
+  })
+
+  it('derives nothing from a phrase with a wrong word', async () => {
+    // Twelve real words whose last one doesn't match the rest: a typing mistake.
+    const typo = 'ábaco '.repeat(12).trim()
+    for (const language of [undefined, 'spanish'] as const) {
+      expect(await rejection(() => deriveKeys(typo, CONFIG, { language }))).toBe('phrase')
+    }
+  })
+
+  it('uses another secret for every deposit and every output', async () => {
+    const w = await deriveKeys(PHRASE, CONFIG)
+    const [one, two] = [planDeposit(w, 5n, 0n), planDeposit(w, 5n, 1n)]
+    const secrets = [one, two].flatMap((p) => [p.note.secret, p.depositSecret])
+    expect(new Set(secrets).size).toBe(4)
+    const payouts = [w.owner, w.owner, 7n].map((owner) => ({ owner, value: 1n }))
+    const outputs = [one, two].flatMap((p) => planOutputs(w, p.note, payouts))
+    expect(new Set(outputs.map((n) => n.secret)).size).toBe(6)
   })
 
   it('binds note secrets to the chain and vault', async () => {

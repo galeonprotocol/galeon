@@ -13,7 +13,8 @@ async function keyHistory(): Promise<KeyEvent[]> {
   return chain.log as KeyEvent[]
 }
 
-describe('limits', () => {
+// Every rotation stretches the phrase again, which is slow on purpose.
+describe('limits', { timeout: 30_000 }, () => {
   it('keeps the script limits', () => {
     expect(BOUNDS).toEqual({ owner: 3, program: 15, rotation: 15 })
   })

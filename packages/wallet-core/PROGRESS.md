@@ -11,8 +11,11 @@
 - A prover for the `Prover` interface, in `packages/prover`.
 - The contexts of deposits and withdrawals, the running hashes of spent notes and deliveries, and the owner's registration signature, checked against values from Foundry's `cast`.
 
+- Public exits (`ExitEvent`) mark a note as spent. Empty deposits, repeated notes and oversized or replaced key records no longer stop a scan.
+- Restore of keys that were registered more than once.
+- A decryption engine that breaks during a scan is an error, not an empty wallet.
+
 ## Next
 
 - Hybrid X25519 + ML-KEM envelopes and seed-key self-notes, on the reserved KEM ids.
-- The public return event.
 - Inputs for `transact_1x5`.

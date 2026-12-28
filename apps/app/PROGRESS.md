@@ -4,6 +4,8 @@
 
 - Create a wallet, receive a payment and withdraw all or part of it, against a simulated vault that verifies every proof.
 - Withdrawals survive a lost answer, no connection, a payment that waits for approval and a stale proof.
+- Generated withdrawals over a vault that drops, delays and reorders answers. In those runs, what left the vault matches what the app said.
+- Public exits by anyone are read, through the `exit` log in `src/chain/binding.ts`.
 - Plain screens in Spanish, apart from the logic. Every wait shows a moving bar, and creating and withdrawing also count the seconds.
 - arkworks on an isolated page, with a run through the real screens in Chrome.
 - A deployed vault over RPC: events, summary, key registration, withdrawal and a sender interface. Tested against a double with real proofs and signatures.
@@ -14,7 +16,7 @@
 
 - The final design and flow. `src/ui` is a stand-in.
 - No contract yet. `src/chain/abi.ts` is empty until its ABI is exported, so nothing has run against a deployed vault.
-- The public return. The app doesn't know its event, so on a vault where anyone has made one, every wallet would stop reading.
+- Making a public exit from the app. It only reads those of others.
 - Restore.
 - The app doesn't say so when the approvals list is missing. The money shows as waiting.
 - A withdrawal of several payments goes to one address, so those transfers can be linked.

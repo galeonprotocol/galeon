@@ -15,6 +15,7 @@ const files = {
   'sums.wasm': sums.wasm,
   'sums.zkey': sums.zkey,
   'changed.zkey': changed(steps.zkey, steps.zkey.length - 40),
+  'changed.wasm': changed(steps.wasm, steps.wasm.length - 1),
 }
 let web: Awaited<ReturnType<typeof serve>>
 let artifacts: Artifacts
@@ -41,6 +42,7 @@ type Answer = (message: ProveMessage) => Promise<ProveReply | undefined>
 /** A worker on this thread that runs the real session. `intercept` can act before it. */
 function local(intercept?: Answer) {
   const used: EngineName[] = []
+  const stopped: ProvingWorker[] = []
   const workers: ProvingWorker[] = []
   const createWorker = () => {
     const session = new ProvingSession(async ({ engine }) => engines[engine])
@@ -48,7 +50,10 @@ function local(intercept?: Answer) {
     const worker: ProvingWorker = {
       onmessage: null,
       onerror: null,
-      terminate: () => void (live = false),
+      terminate: () => {
+        live = false
+        stopped.push(worker)
+      },
       postMessage: (message) => {
         used.push(message.engine)
         void (async () => {
@@ -64,7 +69,7 @@ function local(intercept?: Answer) {
     workers.push(worker)
     return worker
   }
-  return { createWorker, used, workers }
+  return { createWorker, used, workers, stopped }
 }
 const arkworksUrl = 'https://wallet.example/prover.js'
 const isolated = () => vi.stubGlobal('crossOriginIsolated', true)
@@ -108,6 +113,13 @@ describe('createProver', () => {
     await expect(prover.prove('transact_1x1', steps.input)).rejects.toThrow('artifact download')
     const empty = createProver({ artifacts: {}, ...local() })
     await expect(empty.prove('deposit', steps.input)).rejects.toThrow('circuit unavailable')
+  })
+
+  it('refuses a changed witness generator, which could leak what it is given', async () => {
+    const wasm = { ...pin('steps.wasm'), url: pin('changed.wasm').url }
+    const deposit = { wasm, zkey: pin('steps.zkey') }
+    const prover = createProver({ artifacts: { deposit }, ...local() })
+    await expect(prover.prove('deposit', steps.input)).rejects.toThrow('artifact hash')
   })
 
   it('changes circuit, frees the last key and proves wallet requests with lists', async () => {
@@ -166,6 +178,8 @@ describe('when arkworks breaks', () => {
     await expect(prover.prove('deposit', steps.input)).resolves.toHaveProperty('proof')
     expect(setup.used).toEqual(['arkworks', 'snarkjs', 'snarkjs'])
     expect(setup.workers).toHaveLength(2)
+    // A phone has no room for the broken one, which may still hold the witness.
+    expect(setup.stopped).toEqual([setup.workers[0]])
     expect(prover.engine).toBe('snarkjs')
   })
 
@@ -236,6 +250,7 @@ describe('close', () => {
     const waiting = expect(prover.prove('deposit', steps.input)).rejects.toThrow('closed')
     await vi.waitFor(() => expect(setup.used).toHaveLength(1))
     prover.close()
+    expect(setup.stopped).toEqual(setup.workers)
     await waiting
     await expect(prover.prove('deposit', steps.input)).rejects.toThrow('closed')
   })

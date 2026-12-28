@@ -43,6 +43,26 @@ describe('receiving', () => {
   })
 })
 
+describe('a history that does not add up', () => {
+  it('is not shown as a balance, and nothing is planned or proved with it', async () => {
+    const { vault, wallet, pay } = await world()
+    const ana = await wallet()
+    await pay(ana.owner, 75n * USDC)
+    const [part] = await ana.plan('all')
+    const { log, ...rest } = await vault.history()
+    // Everything is there but the approval, or the summary is for other notes.
+    const short = { ...rest, log: log.slice(0, -1) }
+    const other = { log, ...rest, state: { ...rest.state, state: { size: 1, root: 1n } } }
+    for (const bent of [short, other]) {
+      const spy = vi.spyOn(vault, 'history').mockResolvedValue(bent)
+      for (const run of [() => ana.view(), () => ana.plan('all'), () => ana.prove(part, SHOP)]) {
+        expect(await refusal(run())).toBe('final state')
+      }
+      spy.mockRestore()
+    }
+  })
+})
+
 describe('proving', () => {
   it('spends the note it was asked to, or none', async () => {
     const { vault, wallet, pay } = await world()
