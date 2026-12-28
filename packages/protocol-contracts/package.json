@@ -8,6 +8,8 @@
     "abi:export": "node scripts/export-abi.mjs && prettier --write abi/GaleonVault.json",
     "abi:check": "node scripts/export-abi.mjs --check",
     "poseidon:generate": "node scripts/poseidon.mjs",
-    "poseidon:check": "node scripts/poseidon.mjs --check"
+    "poseidon:check": "node scripts/poseidon.mjs --check",
+    "verifiers:generate": "node scripts/verifiers.mjs && prettier --write generated/verifiers.json",
+    "verifiers:check": "node scripts/verifiers.mjs --check && node scripts/proofs.mjs --check"
   }
 }

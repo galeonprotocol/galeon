@@ -9,6 +9,7 @@
 - The state tree and the keystore tree. Their roots match the wallet's library from 1 to 33 leaves and at the last place, and one leaf more is refused.
 - The root records and rules: 30 minutes for a replaced state root, every past keystore root, and only the current approved root.
 - The gas of one insert in each tree, saved in `snapshots/TreeGas.json`. A test fails if it changes.
+- The three verifiers, generated from the committed keys by a script that refuses any other result. They accept one real proof each and refuse it with any signal or point altered.
 
 ## Not done
 
@@ -18,5 +19,5 @@
 
 ## Next
 
-- The verifiers and the five operations, tested with real proofs.
+- The five operations, tested with real proofs.
 - Foundry in CI, pinned by SHA-256, with the first contract that has logic.

@@ -3,21 +3,25 @@
 The first test vault, written independently. Test assets only. So far there are the interface, the
 hashes, the trees and the root rules. No operation of the vault exists yet.
 
-| Path                      | What it is                                                                             |
-| ------------------------- | -------------------------------------------------------------------------------------- |
-| `src/IGaleonVault.sol`    | Every call, read, event and error of the vault                                         |
-| `src/Poseidon.sol`        | How to call the hash contracts, and the field size check they need                     |
-| `src/LeanTree.sol`        | The tree that both the notes and the owners use                                        |
-| `src/VaultTrees.sol`      | The vault's trees, root records and root rules. Internal functions only                |
-| `test/`                   | Tests, and in `test/vectors/` the values of the wallet library to match                |
-| `abi/GaleonVault.json`    | The interface as a JSON ABI, for the app and the relay. Never edit it by hand          |
-| `abi/entries.txt`         | The reviewed list: one readable line per entry of the ABI. Edited by hand only         |
-| `test/VaultAbi.t.sol`     | Pins the hash of the compiler's ABI, and the bytes of a sample of each entry           |
-| `scripts/export-abi.mjs`  | Writes the JSON ABI, or checks it against the interface and the reviewed list          |
-| `scripts/abi-vectors.mjs` | Makes the hashes in the ABI test with ethers, or checks them                           |
-| `generated/poseidon.json` | Creation code of the two hash contracts. Never edit it by hand                         |
-| `scripts/poseidon.mjs`    | Generates that file, or checks it. `scripts/poseidon-constants.json` has its constants |
-| `snapshots/TreeGas.json`  | Gas of one insert in each tree. `forge test` fails if it changes                       |
+| Path                       | What it is                                                                             |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| `src/IGaleonVault.sol`     | Every call, read, event and error of the vault                                         |
+| `src/Poseidon.sol`         | How to call the hash contracts, and the field size check they need                     |
+| `src/LeanTree.sol`         | The tree that both the notes and the owners use                                        |
+| `src/VaultTrees.sol`       | The vault's trees, root records and root rules. Internal functions only                |
+| `test/`                    | Tests, and in `test/vectors/` the values of the wallet library to match                |
+| `abi/GaleonVault.json`     | The interface as a JSON ABI, for the app and the relay. Never edit it by hand          |
+| `abi/entries.txt`          | The reviewed list: one readable line per entry of the ABI. Edited by hand only         |
+| `test/VaultAbi.t.sol`      | Pins the hash of the compiler's ABI, and the bytes of a sample of each entry           |
+| `scripts/export-abi.mjs`   | Writes the JSON ABI, or checks it against the interface and the reviewed list          |
+| `scripts/abi-vectors.mjs`  | Makes the hashes in the ABI test with ethers, or checks them                           |
+| `generated/poseidon.json`  | Creation code of the two hash contracts. Never edit it by hand                         |
+| `scripts/poseidon.mjs`     | Generates that file, or checks it. `scripts/poseidon-constants.json` has its constants |
+| `src/Verifiers.sol`        | How to call the three verifiers                                                        |
+| `generated/verifiers.json` | Source and creation code of the three verifiers. Never edit it by hand                 |
+| `scripts/verifiers.mjs`    | Generates that file from the keys in `packages/circuits/keys`, or checks it            |
+| `scripts/proofs.mjs`       | Writes the real proofs as call data for the tests, or checks them                      |
+| `snapshots/TreeGas.json`   | Gas of one insert in each tree. `forge test` fails if it changes                       |
 
 It needs Foundry 1.11.0, which gets Solidity 0.8.39 by itself. From this folder:
 
@@ -27,6 +31,7 @@ pnpm abi:export # after any change to the interface
 pnpm abi:check
 node scripts/abi-vectors.mjs --check ../../node_modules/.pnpm/ethers@6.13.5/node_modules/ethers
 pnpm poseidon:check # downloads the pinned generator and compares the result
+pnpm verifiers:check # makes the verifiers again from the keys, and the call data of the real proofs
 ```
 
 `forge test` and `abi:check` both fail if an entry is added or removed, or if a name, type, order,
@@ -76,6 +81,8 @@ with those names.
   signature, everything signed counts, the deadline too, whoever sends it.
 - The hash contracts reduce their inputs, so `x` and `x + r` give the same hash. `VaultTrees` refuses
   such values itself. Any other code that calls the hashes must call `requireField` first.
+- A verifier answers false for a wrong proof, and uses all the gas it gets if a point isn't valid. Whoever
+  sends a call should simulate it first.
 
 ## Start with an isolated checkout
 
