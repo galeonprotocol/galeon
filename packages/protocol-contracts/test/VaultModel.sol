@@ -76,6 +76,17 @@ abstract contract VaultModel is RealCalls {
     function follow(Id id) internal {
         Vm.Log[] memory found = vm.getRecordedLogs();
         expectCall(id);
+        finish(found);
+    }
+
+    /// @dev After an accepted approvals update with any root.
+    function followApprovals(uint256 root, uint256 size) internal {
+        Vm.Log[] memory found = vm.getRecordedLogs();
+        expectApprovals(root, size);
+        finish(found);
+    }
+
+    function finish(Vm.Log[] memory found) private {
         sameLogs(found, vm.getRecordedLogs());
         for (uint256 i; i < found.length; i++) {
             history.push(found[i]);
@@ -169,7 +180,7 @@ abstract contract VaultModel is RealCalls {
         expectMoney(VAULT, c.terms.feeRecipient, c.terms.fee);
     }
 
-    function expectApprovals(uint256 root, uint256 size) internal {
+    function expectApprovals(uint256 root, uint256 size) private {
         approvedCount = size;
         expectRoot(V.Tree.Approved, root, size);
     }
