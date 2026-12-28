@@ -12,6 +12,8 @@ export type Problem =
   | 'amount changed'
   /** "All" leaves small payments out, and nothing else is approved. */
   | 'only small'
+  /** The amount can't be covered without the small payments. */
+  | 'needs small'
   /** More than the wallet holds. */
   | 'balance'
   /** Enough money, but part of it isn't approved yet. */
@@ -42,6 +44,7 @@ const REASONS: Readonly<Record<string, Problem>> = {
   destination: 'address',
   'waiting for approval': 'waiting',
   'only small payments': 'only small',
+  'needs small payments': 'needs small',
   spent: 'spent',
   expired: 'expired',
   'old root': 'changed',

@@ -133,16 +133,6 @@ function AmountFields({ offer, limit, form, change }: AmountProps) {
         <input type="radio" name="how" checked={all} onChange={() => change({ amount: 'all' })} />
         {texts.withdraw.all(formatAmount(sends))}
       </label>
-      {all && offer.small > 0n && (
-        <label class="extra">
-          <input
-            type="checkbox"
-            checked={form.small === true}
-            onChange={(e) => change({ small: e.currentTarget.checked })}
-          />
-          {texts.withdraw.small(formatAmount(offer.small), formatAmount(limit))}
-        </label>
-      )}
       <label>
         <input type="radio" name="how" checked={!all} onChange={() => change({ amount: '' })} />
         {texts.withdraw.part}
@@ -157,6 +147,16 @@ function AmountFields({ offer, limit, form, change }: AmountProps) {
             value={form.amount}
             onInput={(e) => change({ amount: e.currentTarget.value })}
           />
+        </label>
+      )}
+      {offer.small > 0n && (
+        <label>
+          <input
+            type="checkbox"
+            checked={form.small === true}
+            onChange={(e) => change({ small: e.currentTarget.checked })}
+          />
+          {texts.withdraw.small(formatAmount(offer.small), formatAmount(limit))}
         </label>
       )}
     </fieldset>

@@ -37,13 +37,13 @@ describe('receiving', () => {
     // The limit itself isn't small.
     for (const value of [2n * USDC, USDC, USDC - 1n]) await pay(ana.owner, value)
     expect(await ana.view()).toMatchObject({ available: 4n * USDC - 1n, small: USDC - 1n })
-    const take = async (value: bigint, amount: bigint) => {
-      const parts = await ana.plan(amount)
+    const take = async (value: bigint, amount: bigint, withSmall = false) => {
+      const parts = await ana.plan(amount, withSmall)
       expect(parts).toHaveLength(1)
       await ana.send(await ana.prove(parts[0], SHOP))
       expect(vault.paidTo(SHOP)).toBe(value)
     }
-    await take(USDC / 2n, USDC / 2n) // from the small one, the smallest that covers it
+    await take(USDC / 2n, USDC / 2n, true) // from the small one, the smallest that covers it
     await take(2n * USDC, (3n * USDC) / 2n) // from the 2 USDC
     const half = USDC / 2n
     expect(await ana.view()).toMatchObject({ available: 2n * USDC - 1n, small: half - 1n })

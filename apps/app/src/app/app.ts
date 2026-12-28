@@ -45,7 +45,7 @@ export interface AppState {
 
 export interface WithdrawForm {
   readonly amount: 'all' | string
-  /** Adds the small payments to "all". */
+  /** Lets the withdrawal use the small payments too. */
   readonly small?: boolean
   readonly destination: string
 }
@@ -69,7 +69,7 @@ const EMPTY: WalletView = { balance: 0n, available: 0n, small: 0n, payments: [],
 const offerOf = ({ available, small }: WalletView): Offer => ({ all: available - small, small })
 
 export class App {
-  /** Received payments below this stay out of "all" until the person adds them. */
+  /** Received payments below this stay out of withdrawals until the person adds them. */
   readonly smallPayment: bigint
   readonly #services: Services
   readonly #changed: (state: AppState) => void
@@ -185,8 +185,7 @@ export class App {
     const { screen } = this.#state
     if (!session || screen.name !== 'withdraw') return
     const { all, small } = screen
-    const everything = form.small ? 'all and small' : 'all'
-    const amount = form.amount === 'all' ? everything : parseAmount(form.amount)
+    const amount = form.amount === 'all' ? 'all' : parseAmount(form.amount)
     const refuse = (problem: Problem, offer: Offer = { all, small }) =>
       this.#show({ name: 'withdraw', problem, ...offer })
     const destination = parseAddress(form.destination)
@@ -194,15 +193,19 @@ export class App {
     if (!destination) return refuse('address')
     this.#show({ name: 'wait', task: { step: 'prepare', part: 1, parts: 1 } })
     try {
-      const run = await Withdrawal.plan(session, amount, destination)
+      const run = await Withdrawal.plan(session, amount, destination, form.small)
       // "All" is the amount the person saw. If it is another one now, they decide again.
-      if (amount === everything && run.amount !== (form.small ? all + small : all)) {
+      if (amount === 'all' && run.amount !== (form.small ? all + small : all)) {
         await this.#refresh(session)
         return refuse('amount changed', offerOf(this.#state.wallet))
       }
       this.#withdrawal = { run, destination }
     } catch (err) {
-      return refuse(problemOf(err))
+      const problem = problemOf(err)
+      if (problem !== 'only small' && problem !== 'needs small') return refuse(problem)
+      // The form offers to add them, so it has to know about all of them.
+      const failed = await this.#refresh(session).then(() => undefined, problemOf)
+      return failed ? refuse(failed) : refuse(problem, offerOf(this.#state.wallet))
     }
     await this.#run()
   }

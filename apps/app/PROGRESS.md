@@ -6,7 +6,7 @@
 - Withdrawals survive a lost answer, no connection, a payment that waits for approval and a stale proof.
 - Generated withdrawals over a vault that drops, delays and reorders answers. In those runs, what left the vault matches what the app said.
 - Public exits by anyone are read, through the `exit` log in `src/chain/binding.ts`.
-- "Todo" leaves received payments under 1 USDC out until the person adds them.
+- Received payments under 1 USDC stay out of withdrawals until the person adds them.
 - The circuit files download in the background once the wallet is created.
 - Plain screens in Spanish, apart from the logic. Every wait shows a moving bar, and creating and withdrawing also count the seconds.
 - arkworks on an isolated page, with a run through the real screens in Chrome.

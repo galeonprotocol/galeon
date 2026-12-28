@@ -41,9 +41,10 @@ export class Withdrawal {
   static async plan(
     wallet: WalletSession,
     amount: Amount,
-    destination: bigint
+    destination: bigint,
+    withSmall = false
   ): Promise<Withdrawal> {
-    return new Withdrawal(wallet, await wallet.plan(amount), destination)
+    return new Withdrawal(wallet, await wallet.plan(amount, withSmall), destination)
   }
 
   get amount(): bigint {

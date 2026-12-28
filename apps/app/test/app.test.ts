@@ -154,6 +154,34 @@ describe('the balance on the screen', () => {
     expect(vault.paidTo(SHOP)).toBe(TEST_PAYMENT + 2n * small)
   })
 
+  it('asks before it covers an amount with small payments', async () => {
+    const { app, vault, pay, received } = await opened()
+    await received()
+    app.openWithdraw()
+    // It arrives while the form is open, so the form learns about it too.
+    const small = 400_000n
+    await pay(BigInt(app.address!), small)
+    const form = { ...ALL, amount: '75,40' }
+    await app.withdraw(form)
+    const offer = { all: TEST_PAYMENT, small }
+    expect(app.state.screen).toEqual({ name: 'withdraw', problem: 'needs small', ...offer })
+    expect(vault.paidTo(SHOP)).toBe(0n)
+    await app.withdraw({ ...form, small: true })
+    expect(app.state.screen).toMatchObject({ name: 'done', amount: TEST_PAYMENT + small })
+    expect(vault.paidTo(SHOP)).toBe(TEST_PAYMENT + small)
+  })
+
+  it('does not touch a small payment for an amount the rest covers', async () => {
+    const { app, pay, received } = await opened()
+    await received()
+    await pay(BigInt(app.address!), 400_000n)
+    await app.home()
+    app.openWithdraw()
+    await app.withdraw({ ...ALL, amount: '0,40' })
+    expect(app.state.screen.name).toBe('done')
+    expect(app.state.wallet).toMatchObject({ available: TEST_PAYMENT, small: 400_000n })
+  })
+
   it('takes the limit for small payments as a setting', async () => {
     const all = await world()
     const services = { vault: line(all.vault).vault, prover: watched().prover }

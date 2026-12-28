@@ -60,7 +60,7 @@ export interface WalletView {
   readonly balance: bigint
   /** What can be withdrawn now. */
   readonly available: bigint
-  /** The part of `available` in small payments, which "all" leaves out. */
+  /** The part of `available` in small payments, which stay out unless the person adds them. */
   readonly small: bigint
   readonly payments: readonly Payment[]
   /** Payments sealed to this person that the wallet can't use. They aren't in the balance. */
@@ -139,8 +139,8 @@ export class WalletSession {
   }
 
   /** The withdrawals it takes to pay out `amount`. Each one spends a single note. */
-  async plan(amount: Amount): Promise<readonly Part[]> {
-    return choose((await this.#load()).held, amount)
+  async plan(amount: Amount, withSmall = false): Promise<readonly Part[]> {
+    return choose((await this.#load()).held, amount, withSmall)
   }
 
   /**

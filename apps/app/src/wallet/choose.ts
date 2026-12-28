@@ -14,25 +14,33 @@ type Choice = Pick<Held, 'nullifier' | 'approved' | 'small'> & {
   readonly note: { readonly value: bigint }
 }
 
-/** `all` leaves small payments out. */
-export type Amount = bigint | 'all' | 'all and small'
+export type Amount = bigint | 'all'
 
 const total = (held: readonly Choice[]): bigint => held.reduce((sum, h) => sum + h.note.value, 0n)
 
-/** The smallest note that covers `amount`, or else the fewest, largest first. */
-export function choose(held: readonly Choice[], amount: Amount): readonly Part[] {
-  const ready = held
+/**
+ * The smallest note that covers `amount`, or else the fewest, largest first. Small payments stay
+ * out unless `withSmall`, which the person has to ask for.
+ */
+export function choose(
+  held: readonly Choice[],
+  amount: Amount,
+  withSmall = false
+): readonly Part[] {
+  const approved = held
     .filter((h) => h.approved)
     .sort((a, b) => (a.note.value > b.note.value ? -1 : a.note.value < b.note.value ? 1 : 0))
-  if (typeof amount === 'string') {
-    if (!ready.length) throw new WalletError(held.length ? 'waiting for approval' : 'balance')
-    const chosen = ready.filter((h) => !h.small || amount === 'all and small')
-    if (!chosen.length) throw new WalletError('only small payments')
-    return chosen.map((h) => ({ nullifier: h.nullifier, amount: h.note.value }))
+  const ready = approved.filter((h) => withSmall || !h.small)
+  if (amount === 'all') {
+    if (!approved.length) throw new WalletError(held.length ? 'waiting for approval' : 'balance')
+    if (!ready.length) throw new WalletError('only small payments')
+    return ready.map((h) => ({ nullifier: h.nullifier, amount: h.note.value }))
   }
   if (amount <= 0n) throw new WalletError('amount')
   if (amount > total(held)) throw new WalletError('balance')
-  if (amount > total(ready)) throw new WalletError('waiting for approval')
+  if (amount > total(approved)) throw new WalletError('waiting for approval')
+  if (!ready.length) throw new WalletError('only small payments')
+  if (amount > total(ready)) throw new WalletError('needs small payments')
   const single = ready.findLast((h) => h.note.value >= amount)
   if (single) return [{ nullifier: single.nullifier, amount }]
   const parts: Part[] = []
