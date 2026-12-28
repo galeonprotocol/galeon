@@ -23,6 +23,8 @@ and no key can move funds.
 | `generated/verifiers.json` | Source and creation code of the three verifiers. Never edit it by hand                 |
 | `scripts/verifiers.mjs`    | Generates that file from the keys in `packages/circuits/keys`, or checks it            |
 | `scripts/proofs.mjs`       | Writes the real proofs as call data for the tests, or checks them                      |
+| `test/RealCalls.sol`       | The calls with real proofs, and the same calls with one value changed                  |
+| `test/VaultModel.sol`      | What the vault should hold after each call, and the comparison with it                 |
 | `snapshots/VaultGas.json`  | Gas of whole transactions. `forge test` fails if it changes                            |
 | `snapshots/TreeGas.json`   | Gas of one insert in each tree. `forge test` fails if it changes                       |
 | `snapshots/CallSize.json`  | Bytes of each call. `forge test` fails if it changes                                   |
@@ -49,6 +51,16 @@ The tests read only files of this folder and what Foundry has just built in `out
 fixes one chain, time, set of accounts and vault address for all vault tests, because real proofs are
 made for them. Two harnesses can set the size of a tree, a counter or a record, to reach limits that
 would take too many calls. They skip no check, and refuse to deploy outside Foundry's local chain.
+
+`test/vectors/vault-proofs.json` has those real proofs, written by `scripts/proofs.mjs`. `verifiers:check`
+compares only `proofs.json`. If a proof or one of its values in `vault-proofs.json` changes, the vault
+refuses it and the tests fail.
+
+To see how often the random sequences reach each operation, with a larger sample than usual:
+
+```sh
+forge test --match-test testSequencesReachEveryOperation --gas-limit 20000000000 -vv
+```
 
 If the gas changes on purpose, run this and then Prettier on `snapshots/`:
 

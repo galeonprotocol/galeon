@@ -2,32 +2,66 @@
 // Provenance: P-029
 pragma solidity 0.8.39;
 
-import {Bindings} from "../src/Bindings.sol";
 import {GaleonVault} from "../src/GaleonVault.sol";
 import {IGaleonVault as V} from "../src/IGaleonVault.sol";
-import {VaultBase, VaultHarness} from "./VaultBase.sol";
+import {RealCalls} from "./RealCalls.sol";
+import {VaultHarness} from "./VaultBase.sol";
 
 /// @notice Compares the gas of whole transactions with `snapshots/VaultGas.json`. Each call is its own
-/// transaction, so the gas includes the 21,000 of a transaction and its data.
+/// transaction, so the gas includes the 21,000 of a transaction and its data. Every proof is real. The
+/// harness is at the vault's address and only sets sizes, roots and totals. Its extra functions add
+/// under 100 gas to a call. The USDC is the test one:
+/// the real one is a proxy and costs more for each transfer.
 /// forge-config: default.isolate = true
-contract VaultGasTest is VaultBase {
-    function measure(GaleonVault target, string memory name) internal {
-        Bindings.Registration memory m = Bindings.Registration({
-            keystore: address(target),
-            owner: OWNER_A,
-            nullifyingKeyHash: 1111,
-            authDigest: 2222,
-            viewingKey: bytes32(uint256(3333)),
-            nonce: 0,
-            deadline: START + 1 hours
-        });
-        bytes memory signature = signDigest(A, Bindings.registerDigest(vaultId(address(target)), m));
-        target.register(OWNER_A, 1111, 2222, bytes32(uint256(3333)), 0, m.deadline, signature);
-        vm.snapshotGasLastFrame("VaultGas", name);
+contract VaultGasTest is RealCalls {
+    uint256 constant TYPICAL = 0x155555; // a place in the state tree that needs 11 hashes
+
+    VaultHarness harness;
+
+    function newVault() internal override returns (GaleonVault) {
+        harness = new VaultHarness(settings);
+        return harness;
+    }
+
+    function setUp() public override {
+        super.setUp();
+        usdc.mint(FUNDER, 20_000e6);
+        vm.prank(FUNDER);
+        usdc.approve(VAULT, type(uint256).max);
+    }
+
+    function call(Id id) internal {
+        bytes memory data = dataOf(id);
+        vm.prank(senderOf(id));
+        (bool accepted,) = VAULT.call(data);
+        require(accepted, "refused");
+    }
+
+    function measure(Id id, string memory name) internal {
+        call(id);
+        uint256 used = vm.snapshotGasLastFrame("VaultGas", name);
+        require(used < GAS_LIMIT, "over the relay's limit");
+    }
+
+    /// @dev The main line before `id`, then a tree of typical size.
+    function typical(Id id) internal {
+        for (uint256 i; i < uint256(id); i++) {
+            vm.warp(timeOf(Id(i)));
+            call(Id(i));
+        }
+        vm.warp(timeOf(id));
+        harness.setSize(V.Tree.State, TYPICAL);
     }
 
     function testRegisterFirst() external {
-        measure(vault, "register 1 first");
+        measure(Id.R1, "register 1 first");
+    }
+
+    /// @dev The last place needs a hash on each of the 18 levels.
+    function testRegisterLast() external {
+        harness.setRoot(V.Tree.Keystore, 12);
+        harness.setSize(V.Tree.Keystore, 2 ** 18 - 1);
+        measure(Id.R1, "register 2 last place, 18 hashes");
     }
 
     /// @dev The first one writes every slot for the first time, which is the worst case. Later ones
@@ -44,39 +78,86 @@ contract VaultGasTest is VaultBase {
         vm.snapshotGasLastFrame("VaultGas", "publishApprovals 3 nothing approved");
     }
 
+    function testDepositFirst() external {
+        measure(Id.D1, "deposit 1 first, with a fee");
+    }
+
+    function testDepositTypical() external {
+        typical(Id.D2);
+        measure(Id.D2, "deposit 2 typical, 11 hashes");
+    }
+
+    /// @dev Every counter, hash and balance is written for the first time, and a hash on each level.
+    function testDepositWorst() external {
+        harness.setRoot(V.Tree.State, 5);
+        harness.setSize(V.Tree.State, 2 ** 22 - 1);
+        measure(Id.D1, "deposit 3 worst, last place, with a fee");
+    }
+
+    function testWithdrawTypical() external {
+        typical(Id.W1);
+        measure(Id.W1, "withdraw 1 typical, 11 hashes, with a fee");
+    }
+
+    function testPrivatePayment() external {
+        typical(Id.W2);
+        measure(Id.W2, "withdraw 2 private payment, 11 hashes");
+    }
+
+    /// @dev Both recipients are new, the roots of the proof are old, and the note takes the last place.
+    function testWithdrawWorst() external {
+        V.ProofRoots memory roots = withdrawCall(Id.W1).roots;
+        harness.setRoot(V.Tree.State, roots.state);
+        harness.setRoot(V.Tree.State, 5);
+        harness.setRoot(V.Tree.Keystore, roots.keystore);
+        harness.setRoot(V.Tree.Keystore, 6);
+        harness.setSize(V.Tree.State, 2 ** 22 - 1);
+        call(Id.AP1);
+        owe();
+        measure(Id.W1, "withdraw 3 worst, last place, with a fee");
+    }
+
+    function testReturnOwn() external {
+        typical(Id.P1);
+        measure(Id.P1, "publicReturn 1 typical, sent by the owner");
+    }
+
+    function testReturnSigned() external {
+        typical(Id.P2);
+        measure(Id.P2, "publicReturn 2 typical, signed, with a fee");
+    }
+
+    function testReturnWorst() external {
+        V.PublicReturnTerms memory terms = returnCall(Id.P2).terms;
+        harness.setIssued(terms.commitment);
+        harness.setRoot(V.Tree.Keystore, terms.keystoreRoot);
+        harness.setRoot(V.Tree.Keystore, 6);
+        owe();
+        measure(Id.P2, "publicReturn 3 worst, signed, with a fee");
+    }
+
+    /// @dev More than any call pays out, so that no slot goes back to zero and gets a refund.
+    function owe() internal {
+        usdc.mint(VAULT, 1000e6);
+        harness.setTotalOwed(1000e6);
+    }
+
     /// @dev Every length in a call is fixed, so each operation has one size. Only a public return has
     /// two, because its signature can be empty. The relay's example limit is 8,192 bytes.
     function testCallSizes() external {
-        V.DepositTerms memory deposit_;
-        V.ProofRoots memory roots;
-        V.WithdrawTerms memory withdraw_;
-        V.PublicReturnTerms memory return_;
-        bytes memory envelope = new bytes(314);
-        bytes memory proof = new bytes(512);
-        bytes memory signature = new bytes(65);
-        bytes[] memory envelopes = new bytes[](1);
-        envelopes[0] = envelope;
-        size("register", abi.encodeCall(vault.register, (OWNER_A, 1, 2, 0, 0, 1, signature)));
-        size("deposit", abi.encodeCall(vault.deposit, (deposit_, envelope, envelope, proof)));
-        size("publishApprovals", abi.encodeCall(vault.publishApprovals, (1, 1)));
-        size("withdraw", abi.encodeCall(vault.withdraw, (1, 2, roots, withdraw_, envelopes, proof)));
-        size("publicReturn", abi.encodeCall(vault.publicReturn, (1, return_, "", proof)));
-        size(
-            "publicReturn signed",
-            abi.encodeCall(vault.publicReturn, (1, return_, signature, proof))
-        );
+        size("register", Id.R1);
+        size("deposit", Id.D1);
+        size("publishApprovals", Id.AP1);
+        size("withdraw", Id.W1);
+        size("publicReturn", Id.P1);
+        size("publicReturn signed", Id.P2);
+        eq(dataOf(Id.D4).length, dataOf(Id.D1).length, "every deposit");
+        eq(dataOf(Id.W2).length, dataOf(Id.W1).length, "every withdrawal");
     }
 
-    function size(string memory name, bytes memory data) internal {
-        vm.snapshotValue("CallSize", name, data.length);
-        require(data.length <= 8192, "over the relay's limit");
-    }
-
-    /// @dev The last place needs a hash on each of the 18 levels.
-    function testRegisterLast() external {
-        VaultHarness full = newHarness();
-        full.setRoot(V.Tree.Keystore, 12);
-        full.setSize(V.Tree.Keystore, 2 ** 18 - 1);
-        measure(full, "register 2 last place, 18 hashes");
+    function size(string memory name, Id id) internal {
+        uint256 length = dataOf(id).length;
+        vm.snapshotValue("CallSize", name, length);
+        require(length <= 8192, "over the relay's limit");
     }
 }
