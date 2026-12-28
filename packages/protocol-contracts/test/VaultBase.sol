@@ -111,7 +111,7 @@ abstract contract VaultBase is TreeBase {
         settings.approvalsPublisher = PUBLISHER;
         settings.approvalsEncryptionKey = APPROVALS_KEY;
         vm.prank(DEPLOYER);
-        vault = new GaleonVault(settings);
+        vault = newVault();
         require(address(usdc) == USDC && address(vault) == VAULT, "addresses");
         hash2 = settings.hash2;
         hash3 = settings.hash3;
@@ -125,6 +125,11 @@ abstract contract VaultBase is TreeBase {
     function deployCode(bytes memory code) internal returns (address) {
         vm.prank(DEPLOYER);
         return deploy(code);
+    }
+
+    /// @dev A test of limits puts the harness here instead. It gets the same address, so real proofs fit.
+    function newVault() internal virtual returns (GaleonVault) {
+        return new GaleonVault(settings);
     }
 
     /// @dev A vault whose records tests can set. It has another address, so real proofs don't fit it.
