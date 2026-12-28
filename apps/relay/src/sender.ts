@@ -45,7 +45,7 @@ export interface Sender {
   quote(data: Hex, channel: Hex, sequence: bigint): Promise<Quote>
   /** Undefined until the call is in a block. */
   outcome(id: Hex): Promise<Outcome | undefined>
-  /** The same from the chain itself, for a call that should have landed soon after `since`. */
+  /** The same, proven by the chain itself, for a call that should have landed soon after `since`. */
   recover(id: Hex, since: number): Promise<Outcome | undefined>
   /** Fails if the sender can't work with this chain. */
   check(): Promise<void>

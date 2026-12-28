@@ -101,17 +101,28 @@ function ether(value: unknown): bigint {
   return wei
 }
 
+/** Kinds are lower case, so two spellings of one can't pass for two. */
+function spentArguments(value: unknown): Record<string, string[]> {
+  if (typeof value !== 'object' || value === null) throw new Error('not kinds')
+  const kinds = Object.entries(value)
+  const valid = ([kind, paths]: [string, unknown]) =>
+    /^[a-z]+$/.test(kind) &&
+    Array.isArray(paths) &&
+    paths.length > 0 &&
+    paths.every((path) => typeof path === 'string')
+  if (kinds.length === 0 || !kinds.every(valid)) throw new Error('not kinds')
+  return Object.fromEntries(kinds)
+}
+
 function functionRules(value: string, dayWei: bigint): FunctionRule[] {
   const list: unknown = JSON.parse(value)
   if (!Array.isArray(list) || list.length === 0) throw new Error('not a list')
   const rules = list.map((item: Record<string, unknown>) => {
     const { name, once, callsPerMinute, ethPerDay, ...rest } = item
     if (typeof name !== 'string' || Object.keys(rest).length > 0) throw new Error('unexpected')
-    if (!Array.isArray(once) || once.length === 0 || once.some((path) => typeof path !== 'string'))
-      throw new Error('no paths')
     return {
       name,
-      once: once as string[],
+      once: spentArguments(once),
       callsPerMinute: wholeNumber(callsPerMinute, 1, 10_000),
       dayWei: ether(ethPerDay),
     }

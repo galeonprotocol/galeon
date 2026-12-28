@@ -4,9 +4,12 @@
 import {
   type Hex,
   createPublicClient,
+  encodeAbiParameters,
   encodeFunctionData,
   http,
+  keccak256,
   numberToHex,
+  parseAbiParameters,
   parseEther,
   parseSignature,
 } from 'viem'
@@ -39,7 +42,12 @@ function configFor(overrides: Partial<Config> = {}): Config {
     vault: chain.target,
     abi: chain.abi,
     functions: [
-      { name: 'permit', once: ['deadline'], callsPerMinute: 100, dayWei: parseEther('1') },
+      {
+        name: 'permit',
+        once: { thing: ['deadline'] },
+        callsPerMinute: 100,
+        dayWei: parseEther('1'),
+      },
     ],
     origins: [ORIGIN],
     privateKey: generatePrivateKey(),
@@ -110,7 +118,7 @@ function person() {
       functionName: 'allowance',
       args: [account.address, spender],
     })
-  return { address: account.address, permit, allowance }
+  return { address: account.address, deadline, permit, allowance }
 }
 
 const operationsOf = async (address: Hex) => {
@@ -171,6 +179,82 @@ describe('with a paymaster', () => {
     expect(await operationsOf(relay)).toHaveLength(1)
   }, 60_000)
 
+  it('pays for one of two functions that spend the same value', async () => {
+    const functions = [
+      {
+        name: 'permit',
+        once: { thing: ['deadline'] },
+        callsPerMinute: 9,
+        dayWei: parseEther('0.5'),
+      },
+      // It would never revert, so only the shared value can stop it.
+      { name: 'approve', once: { thing: ['value'] }, callsPerMinute: 9, dayWei: parseEther('0.5') },
+    ]
+    const config = configFor({ functions })
+    const relay = privateKeyToAccount(config.privateKey).address
+    const alice = person()
+    const first = { to: chain.target, data: await alice.permit(5n) }
+    const second = {
+      to: chain.target,
+      data: encodeFunctionData({
+        abi: chain.abi,
+        functionName: 'approve',
+        args: [spender, alice.deadline],
+      }),
+    }
+    const handler = createRelayHandler(config)
+    expect(await post(handler, first)).toMatchObject({ http: 200, status: 'done' })
+    expect(await post(handler, second)).toMatchObject({ http: 409, error: 'already_sent' })
+    // The EntryPoint's count says so too, to a relay that never saw the first one.
+    const fresh = createRelayHandler(config)
+    expect(await post(fresh, second)).toMatchObject({ http: 409, error: 'already_sent' })
+    expect(await operationsOf(relay)).toHaveLength(1)
+  }, 60_000)
+
+  it('pays again for a call that reverted in its block, and not after it works', async () => {
+    const functions = [
+      { name: 'transfer', once: { thing: ['value'] }, callsPerMinute: 9, dayWei: parseEther('1') },
+    ]
+    const config = configFor({ functions })
+    const relay = privateKeyToAccount(config.privateKey).address
+    const handler = createRelayHandler(config)
+    const rpc = (method: string, ...params: unknown[]) =>
+      client.request({ method: method as never, params: params as never })
+    const setBalance = (value: bigint) => {
+      const slot = keccak256(
+        encodeAbiParameters(parseAbiParameters('address, uint256'), [relay, 1n])
+      )
+      return rpc('anvil_setStorageAt', chain.target, slot, numberToHex(value, { size: 32 }))
+    }
+    const transfer = (value: bigint) => ({
+      to: chain.target,
+      data: encodeFunctionData({
+        abi: chain.abi,
+        functionName: 'transfer',
+        args: [spender, value],
+      }),
+    })
+    await setBalance(100n)
+
+    // The bundle waits for its block while the balance goes away.
+    await rpc('evm_setIntervalMining', 0)
+    const sending = post(handler, transfer(100n))
+    const pool = async () => ((await rpc('txpool_status')) as { pending: Hex }).pending
+    await expect.poll(pool, { timeout: 15_000 }).not.toBe('0x0')
+    await setBalance(0n)
+    await rpc('evm_setIntervalMining', 1)
+    const failed = await sending
+    expect(failed).toMatchObject({ http: 200, status: 'reverted' })
+    expect(await post(handler, transfer(100n))).toMatchObject({ error: 'would_revert' })
+
+    await setBalance(200n)
+    const done = await post(handler, transfer(100n))
+    expect(done).toMatchObject({ http: 200, status: 'done' })
+    expect(done.id).not.toBe(failed.id)
+    expect(await post(handler, transfer(100n))).toEqual(done)
+    expect((await operationsOf(relay)).map((o) => o.success)).toEqual([false, true])
+  }, 60_000)
+
   it('sends calls of different people side by side', async () => {
     const handler = createRelayHandler(configFor())
     const people = Array.from({ length: 5 }, person)
@@ -191,7 +275,9 @@ describe('with a paymaster', () => {
     const alice = person()
     const altered = await alice.permit(5n, 6n)
     const good = await alice.permit(5n)
-    const functions = [{ name: 'permit', once: ['deadline'], callsPerMinute: 9, dayWei: 10n ** 9n }]
+    const functions = [
+      { name: 'permit', once: { thing: ['deadline'] }, callsPerMinute: 9, dayWei: 10n ** 9n },
+    ]
     for (const [overrides, data, error] of [
       [{}, altered, 'would_revert'],
       [{ maxGas: 150_000n }, good, 'too_much_gas'],

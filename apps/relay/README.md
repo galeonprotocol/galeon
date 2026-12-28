@@ -22,45 +22,79 @@ Both endpoints take JSON by `POST` from one of the configured origins.
 `to` is the vault and `data` the encoded call. `id` is the hash to look up, and `transaction` is
 there once the call is in a block. The hash goes in the body because hosts keep URLs in their logs.
 
-| `status`   | Meaning                                                                                       |
-| ---------- | --------------------------------------------------------------------------------------------- |
-| `done`     | It is in a block and worked.                                                                  |
-| `reverted` | It is in a block and failed. Read the vault: someone may have sent the same withdrawal first. |
-| `pending`  | It was sent, or may have been. Look it up again. The first answer has HTTP 202.               |
-| `expired`  | It didn't reach a block in 15 minutes. The same call can be sent again.                       |
+| `status`   | Meaning                                                                                                                                |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `done`     | It is in a block and worked.                                                                                                           |
+| `reverted` | It is in a block and failed. Read the vault first: someone may have sent the same withdrawal. If not, the same call can be sent again. |
+| `pending`  | It was sent, or may have been. Look it up again. The first answer has HTTP 202.                                                        |
+| `expired`  | It never reached a block, because the bundler refused it or 15 minutes passed. The same call can be sent again.                        |
 
 Anything else is `{ "error": "<code>" }`:
 
-| Code                                                          | HTTP               | What the app can do                                              |
-| ------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------- |
-| `bad_request`, `not_found`, `method_not_allowed`, `too_large` | 400, 404, 405, 413 | Fix the request. For `/status`, the relay doesn't know the hash. |
-| `origin_not_allowed`, `call_not_allowed`                      | 403                | Check the configuration: origin, vault and function.             |
-| `would_revert`                                                | 422                | Read the vault again. The proof may be stale or already used.    |
-| `too_much_gas`                                                | 422                | Nothing. The limit is too low for this call.                     |
-| `already_sent`                                                | 409                | Read the vault: this was already paid for with another call.     |
-| `in_progress`                                                 | 409                | Wait. Another call for the same thing is on its way.             |
-| `busy`, `daily_limit`                                         | 429                | Try again in a minute, or the next day (UTC).                    |
-| `sponsor_refused`, `unavailable`, `internal`                  | 502, 503, 500      | Try again. It is safe to repeat the same call.                   |
+| Code                                                          | HTTP               | What the app can do                                                                                                                                      |
+| ------------------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bad_request`, `not_found`, `method_not_allowed`, `too_large` | 400, 404, 405, 413 | Fix the request. For `/status`, the relay doesn't know the hash.                                                                                         |
+| `origin_not_allowed`, `call_not_allowed`                      | 403                | Check the configuration: origin, vault and function.                                                                                                     |
+| `would_revert`                                                | 422                | Read the vault. If the note is unspent, make a new proof for the same note.                                                                              |
+| `too_much_gas`                                                | 422                | Nothing. The limit is too low for this call.                                                                                                             |
+| `already_sent`                                                | 409                | Read the vault. This was paid for with another call, or the relay lost its record of one. If the note is still unspent, send the withdrawal another way. |
+| `in_progress`                                                 | 409                | Wait. Another call for the same thing is on its way.                                                                                                     |
+| `too_many_reverts`                                            | 409                | Stop. Three calls for the same thing reverted, so the relay won't pay for another.                                                                       |
+| `busy`, `daily_limit`                                         | 429                | Try again in a minute, or the next day (UTC).                                                                                                            |
+| `sponsor_refused`, `unavailable`, `internal`                  | 502, 503, 500      | Try again. It is safe to repeat the same call.                                                                                                           |
+
+### Codes that mean nothing was sent
+
+A new payment is one that spends a different note. A new proof for the same note isn't one, and it is always
+safe, because the vault and the relay accept each note once. The app may start a new payment only after one
+of these answers from `/`:
+
+- `bad_request`
+- `too_large`
+- `call_not_allowed`
+- `origin_not_allowed`
+
+The relay gives them before it simulates or sends anything, so the request that got one sent nothing. They say nothing about an earlier request for the same call whose answer was lost. In that
+case, read the vault.
+
+For the other codes, follow the table above. After no answer at all, or an error without a code from the
+host, repeat the same call. It is never paid for again if it went through.
+Some codes look final and still aren't on the list:
+
+- `would_revert` can mean that this payment already happened, sent by the relay before it lost its store or
+  by someone else.
+- `busy` is given before the relay looks for an earlier copy, which may be on its way.
+- `sponsor_refused`, `daily_limit` and `too_much_gas` can follow a copy that a restarted relay forgot.
 
 ## How a call is paid for once
 
-Each listed function names the arguments that a valid call can use only once, such as its nullifiers.
-The relay hashes the vault, the function and those arguments into the nonce key of the user operation.
-The EntryPoint accepts one operation for each key and number, so copies, and different proofs that spend
-the same note, share one place in the chain. This holds even if the store is lost or two instances race.
-For calls that share only some of their arguments, the store keeps them apart. It also gives a repeated
-call its first transaction.
+Each listed function names the arguments that a valid call can use only once, by kind, such as
+`{ "nullifier": ["inputs.0"] }`. The relay hashes the vault, the kinds and the values into the nonce key of
+the user operation, and the EntryPoint accepts one operation for each key and number. So copies, different
+proofs that spend the same note, and different functions that spend it share one place in the chain. This
+holds even if the store is lost or two instances race, as long as the calls spend exactly the same values.
+Calls that share only some of them are kept apart by the store alone. The store also gives a repeated call
+its first transaction.
 
-A call can pass the simulation and still revert, when the chain changes in between. That gas is spent.
-Then a new call for the same thing is allowed, up to three reverts. The exact same call isn't, so a
-registration that can be encoded in only one way must then go around the relay.
+A call can pass the simulation and still revert, when the chain changes in between. That gas is spent. The
+relay pays for another one, the same or new, only once the EntryPoint's own event shows that the first
+failed, because a call that reverts undoes everything it did. The bundler's word isn't enough: until the
+chain confirms it, the answer is `in_progress`. After three reverts it stops.
 
 When choosing the arguments:
 
-- Name every one that a call spends. If one is missing, calls that share it can all be sponsored, and all
-  but one revert.
+- Use the same kind in every function that spends the same thing, such as `nullifier` in all that spend a
+  note, and give those functions the same list where you can.
+- Use another kind for anything a person can choose, such as a registration key. Otherwise someone could
+  register with the nullifier of another person's pending withdrawal and block it.
+- Name every one that a call spends. If one is missing, calls that share it can all be
+  sponsored, and all but one revert.
 - Never name one that can hold the same filler in every call. The first call would block all the others.
-- Don't list two functions that spend the same thing, because each function counts on its own.
+- Values are compared as whole numbers. The vault must refuse a nullifier written in a second way, such as
+  the same one plus the field's modulus.
+
+An operation counts as expired after 15 minutes, because Pimlico's sponsorship
+[lasts 10](https://docs.pimlico.io/guides/how-to/paymasters/extending-sponsorship-duration). Don't extend it.
 
 ## What stops someone from draining the sponsor
 
@@ -117,7 +151,7 @@ A maintainer creates these. [.env.example](.env.example) lists every variable.
 5. **Hosting.** Either one Node process with `RELAY_STORE=memory`, or a serverless function with
    `RELAY_STORE=redis` and an [Upstash](https://upstash.com/docs/redis/features/restapi) database. In
    memory a restart resets the day's total, so keep one process, or use Redis there too. The database must
-   not evict keys.
+   not evict keys. A note whose record is lost after a revert can't be sent through the relay again.
 6. **RPC URL** for Base Sepolia, from a node that searches events over 100 blocks. The relay checks that when
    it starts. Also the app's exact origins.
 

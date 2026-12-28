@@ -10,6 +10,8 @@ import { Relay } from './relay'
 import { createSponsoredSender } from './sponsored-sender'
 import { MemoryStore, RedisStore, type Store } from './store'
 
+const RESTART_MS = 5_000
+
 function createFilter(config: Config) {
   try {
     return createCallFilter(config.vault, config.abi, config.functions, config.maxDataBytes)
@@ -67,9 +69,9 @@ export function createRelayHandler(config: Config, log?: (line: string) => void)
     ...config,
     ...(log && { log }),
     relay: () => {
-      // A failed start is tried again by the next request.
       started ??= start().catch((error: unknown) => {
-        started = undefined
+        // Tried again after a pause, because requests aren't counted until the relay has started.
+        setTimeout(() => (started = undefined), RESTART_MS).unref()
         throw error
       })
       return started

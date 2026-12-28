@@ -2,10 +2,10 @@
 import { parseEther } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { RelayError } from '../src/errors'
-import { EXPIRES_MS } from '../src/relay'
+import { EXPIRES_MS, type Result } from '../src/relay'
 import { Rejected } from '../src/sender'
 import { MemoryStore } from '../src/store'
-import { filter, join, setup, ticket, useTwo } from './helpers'
+import { filter, join, returnTicket, setup, ticket, useTwo } from './helpers'
 
 const settle = (promises: Promise<unknown>[]) =>
   Promise.all(promises.map((p) => p.catch((e: RelayError) => e.code)))
@@ -49,6 +49,33 @@ describe('sending', () => {
 })
 
 describe('paying once', () => {
+  it('answers a copy with the first transaction when that made the copy revert', async () => {
+    let simulations = 0
+    let first: Promise<Result> | undefined
+    const { relay } = setup({
+      simulate: async () => {
+        simulations += 1
+        if (simulations > 1) return
+        // While the copy is being simulated, the first one lands.
+        first = relay.send(ticket(1n))
+        await first
+        throw new RelayError('would_revert')
+      },
+    })
+    const copy = await relay.send(ticket(1n))
+    expect(copy).toEqual(await first)
+    expect(copy.status).toBe('done')
+  })
+
+  it('refuses when the store lost only the details of an earlier call', async () => {
+    const { relay, sender, store } = setup()
+    sender.expires = false
+    const { id } = await relay.send(ticket(1n))
+    await store.delete(`id:${id}`)
+    for (const data of [ticket(1n), returnTicket(1n)])
+      await expect(relay.send(data)).rejects.toMatchObject({ code: 'already_sent' })
+  })
+
   it('answers a repeated call with the first transaction', async () => {
     const { relay, sender } = setup()
     const first = await relay.send(ticket(1n))
@@ -155,6 +182,33 @@ describe('paying once', () => {
     await expect(relay.send(useTwo(3n, 1n))).rejects.toMatchObject({ code: 'already_sent' })
   })
 
+  it('pays one of the calls that arrive together and share any ticket', async () => {
+    const { relay, sender } = setup()
+    // Their nonces differ, so only the lock keeps them apart.
+    const quote = sender.quote.bind(sender)
+    sender.quote = async (...args) => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      return quote(...args)
+    }
+    const calls = [useTwo(1n, 2n), useTwo(1n, 3n), useTwo(4n, 1n), ticket(1n), returnTicket(1n)]
+    await settle(calls.map((data) => relay.send(data)))
+    expect(sender.broadcasts).toHaveLength(1)
+  })
+
+  it('does not take the reverts of other calls for a forgotten one', async () => {
+    const { relay, sender, store } = setup()
+    sender.success = false
+    await relay.send(useTwo(1n, 2n))
+    await relay.send(useTwo(1n, 3n))
+    const keys = filter(useTwo(1n, 2n)).onceKeys.map((key) => `once:${key}`)
+    const before = await Promise.all(keys.map((key) => store.get(key)))
+    sender.success = true
+    await relay.send(useTwo(1n, 2n))
+    // The store goes back to what it held before the last call.
+    for (const [i, key] of keys.entries()) await store.set(key, before[i]!, 60)
+    await expect(relay.send(useTwo(2n, 1n))).rejects.toMatchObject({ code: 'already_sent' })
+  })
+
   it('does not let a call that would revert hold back one that works', async () => {
     let release = () => {}
     const stuck = new Promise<void>((resolve) => (release = resolve))
@@ -183,6 +237,44 @@ describe('paying once', () => {
   })
 })
 
+describe('two functions that spend the same ticket', () => {
+  it('pays for the first and refuses the second', async () => {
+    for (const [first, second] of [
+      [ticket(1n), returnTicket(1n)],
+      [returnTicket(1n), ticket(1n)],
+      [useTwo(1n, 2n), returnTicket(2n)],
+    ] as const) {
+      const { relay, sender } = setup()
+      sender.mines = false
+      expect(await relay.send(first)).toMatchObject({ status: 'pending' })
+      await expect(relay.send(second)).rejects.toMatchObject({ code: 'in_progress' })
+      sender.mine()
+      await expect(relay.send(second)).rejects.toMatchObject({ code: 'already_sent' })
+      expect(sender.broadcasts).toHaveLength(1)
+      expect(await relay.send(returnTicket(9n))).toMatchObject({ status: 'pending' })
+    }
+  })
+
+  it('does not let a name use up the ticket with the same number', async () => {
+    const { relay } = setup()
+    expect(await relay.send(join(5))).toMatchObject({ status: 'done' })
+    expect(await relay.send(ticket(5n))).toMatchObject({ status: 'done' })
+  })
+
+  it('pays for one when both arrive at once', async () => {
+    const { relay, sender } = setup()
+    await settle([relay.send(ticket(1n)), relay.send(returnTicket(1n))])
+    expect(sender.broadcasts).toHaveLength(1)
+  })
+
+  it('refuses the second even if the store forgets the first', async () => {
+    const { relay, sender, now } = setup()
+    await relay.send(ticket(1n))
+    const later = setup({ sender, store: new MemoryStore(now) })
+    await expect(later.relay.send(returnTicket(1n))).rejects.toMatchObject({ code: 'already_sent' })
+  })
+})
+
 describe('after the chain replaces its last blocks', () => {
   it('does not keep saying that a recent call is done', async () => {
     const { relay, sender, clock } = setup()
@@ -195,26 +287,45 @@ describe('after the chain replaces its last blocks', () => {
 })
 
 describe('after a call reverts in its block', () => {
-  it('does not pay for the same call again, and allows a new one', async () => {
+  it('pays again for the same call or a new one, each in the next place of the count', async () => {
     const { relay, sender } = setup()
     sender.success = false
     const failed = await relay.send(ticket(1n, 1n))
-    expect(await relay.send(ticket(1n, 1n))).toEqual(failed)
-    expect(sender.broadcasts).toHaveLength(1)
-
+    expect(await relay.status(failed.id)).toEqual(failed)
+    expect(await relay.send(ticket(1n, 1n))).toMatchObject({ status: 'reverted' })
     sender.success = true
-    expect(await relay.send(ticket(1n, 2n))).toMatchObject({ status: 'done' })
-    expect(sender.broadcasts.map((b) => b.sequence)).toEqual([0n, 1n])
-    await expect(relay.send(ticket(1n, 1n))).rejects.toMatchObject({ code: 'already_sent' })
+    const done = await relay.send(ticket(1n, 1n))
+    expect(done).toMatchObject({ status: 'done' })
+    expect(sender.broadcasts.map((b) => b.sequence)).toEqual([0n, 1n, 2n])
+    expect(await relay.send(ticket(1n, 1n))).toEqual(done)
+    await expect(relay.send(ticket(1n, 2n))).rejects.toMatchObject({ code: 'already_sent' })
   })
 
   it('stops after three, whatever the calls', async () => {
     const { relay, sender } = setup()
     sender.success = false
-    for (const amount of [1n, 2n, 3n]) await relay.send(ticket(1n, amount))
-    for (const amount of [1n, 4n, 5n])
-      await expect(relay.send(ticket(1n, amount))).rejects.toMatchObject({ code: 'already_sent' })
+    for (const amount of [1n, 1n, 2n]) await relay.send(ticket(1n, amount))
+    for (const amount of [1n, 2n, 3n])
+      await expect(relay.send(ticket(1n, amount))).rejects.toMatchObject({
+        code: 'too_many_reverts',
+      })
     expect(sender.broadcasts).toHaveLength(3)
+  })
+
+  it('does not pay again on the word of the bundler alone', async () => {
+    const { relay, sender } = setup()
+    sender.success = false
+    await relay.send(ticket(1n))
+    const recover = sender.recover.bind(sender)
+    sender.recover = async () => undefined
+    for (const data of [ticket(1n), ticket(1n, 2n), returnTicket(1n)])
+      await expect(relay.send(data)).rejects.toMatchObject({ code: 'in_progress' })
+    sender.recover = async (id) => ({ ...(await recover(id))!, success: true })
+    await expect(relay.send(ticket(1n, 2n))).rejects.toMatchObject({ code: 'already_sent' })
+    expect(sender.broadcasts).toHaveLength(1)
+    sender.recover = recover
+    sender.success = true
+    expect(await relay.send(ticket(1n))).toMatchObject({ status: 'done' })
   })
 
   it('counts the reverts of each ticket on its own', async () => {
@@ -222,7 +333,7 @@ describe('after a call reverts in its block', () => {
     sender.success = false
     for (const other of [2n, 3n, 4n]) await relay.send(useTwo(1n, other))
     sender.success = true
-    await expect(relay.send(useTwo(1n, 5n))).rejects.toMatchObject({ code: 'already_sent' })
+    await expect(relay.send(useTwo(1n, 5n))).rejects.toMatchObject({ code: 'too_many_reverts' })
     expect(await relay.send(useTwo(4n, 9n))).toMatchObject({ status: 'done' })
   })
 
@@ -283,7 +394,11 @@ describe('a broadcast without a clear answer', () => {
     sender.failBroadcast = new Rejected()
     sender.arrives = false
     await expect(relay.send(ticket(1n, 2n))).rejects.toMatchObject({ code: 'sponsor_refused' })
-    expect(await relay.send(ticket(1n, 1n))).toEqual(failed)
+    expect(await relay.status(failed.id)).toEqual(failed)
+    sender.failBroadcast = undefined
+    sender.success = true
+    expect(await relay.send(ticket(1n, 2n))).toMatchObject({ status: 'done' })
+    expect(sender.broadcasts.map((b) => b.sequence)).toEqual([0n, 1n])
   })
 
   it('sends nothing when the record cannot be saved', async () => {
@@ -364,6 +479,29 @@ describe('limits', () => {
     // 0.1 is spent, so one more call fits and a second one doesn't.
     expect((await relay.send(ticket(2n))).status).toBe('pending')
     await expect(relay.send(ticket(3n))).rejects.toMatchObject({ code: 'daily_limit' })
+  })
+
+  it('gives it back when the sponsorship is refused or the total is used up', async () => {
+    const { relay, sender, store, clock } = setup()
+    const day = Math.floor(clock.now / 86_400_000)
+    const held = async (name = '') => Number(await store.get(`day:${name}${day}`))
+    const quote = sender.quote.bind(sender)
+    sender.quote = async (...args) => ({
+      ...(await quote(...args)),
+      sign: async () => {
+        throw new RelayError('sponsor_refused', 'paymaster')
+      },
+    })
+    await expect(relay.send(ticket(1n))).rejects.toMatchObject({ code: 'sponsor_refused' })
+    expect([await held(), await held('useTicket:')]).toEqual([0, 0])
+
+    sender.quote = quote
+    sender.maxCost = sender.cost = parseEther('0.6')
+    await relay.send(ticket(1n))
+    // It fits in this function's share and not in the total.
+    await expect(relay.send(returnTicket(2n))).rejects.toMatchObject({ code: 'daily_limit' })
+    expect(await held('returnTicket:')).toBe(0)
+    expect(await held()).toBe(600_000_000)
   })
 
   it('gives it back when a call expires', async () => {

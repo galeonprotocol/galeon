@@ -90,6 +90,45 @@ describe('the handler', () => {
     expect(sender.signed).toBe(0)
   })
 
+  // The README promises this for these codes, and apps start a new payment because of them.
+  it.each(['bad_request', 'too_large', 'call_not_allowed', 'origin_not_allowed'])(
+    'answers %s before anything can be sent',
+    async (code) => {
+      let reached = false
+      const { relay, limits, store, sender } = setup()
+      const handler = createHandler({
+        relay: async () => relay,
+        origins: [ORIGIN],
+        vault: TARGET,
+        maxDataBytes: 1_000,
+      })
+      limits.request = async () => void (reached = true)
+      store.get = async () => ((reached = true), null)
+      const headers = { origin: 'https://evil.example', 'content-type': 'application/json' }
+      const requests: Record<string, Request[]> = {
+        bad_request: [
+          request('{'),
+          request({ data: call.data }),
+          request({ ...call, data: '0x1' }),
+        ],
+        too_large: [
+          request({ ...call, data: `0x${'00'.repeat(2_000)}` }),
+          request({ ...call, data: `0x${'00'.repeat(1_001)}` }),
+        ],
+        call_not_allowed: [
+          request({ ...call, to: `0x${'ee'.repeat(20)}` }),
+          request({ ...call, data: '0xdeadbeef' }),
+          request({ ...call, data: `${call.data}00` }),
+        ],
+        origin_not_allowed: [request(call, { headers })],
+      }
+      for (const r of requests[code]!)
+        expect(await (await handler(r)).json()).toEqual({ error: code })
+      expect(reached).toBe(false)
+      expect(sender.signed).toBe(0)
+    }
+  )
+
   it('refuses other paths, methods, types and hashes', async () => {
     const { handler } = handlerFor()
     const code = async (r: Request) => (await (await handler(r)).json()).error

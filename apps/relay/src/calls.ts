@@ -10,6 +10,7 @@ import {
   decodeFunctionData,
   encodeFunctionData,
   keccak256,
+  numberToHex,
   stringToBytes,
   toFunctionSelector,
 } from 'viem'
@@ -17,8 +18,12 @@ import { RelayError } from './errors'
 
 export interface FunctionRule {
   readonly name: string
-  /** Paths to the arguments that a valid call can use only once, such as its nullifiers. */
-  readonly once: readonly string[]
+  /**
+   * Paths to the arguments that a valid call can use only once, by kind, such as
+   * `{ nullifier: ['inputs.0'] }`. Functions that name the same kind share its values, so what one
+   * function spent can't be spent through another.
+   */
+  readonly once: Readonly<Record<string, readonly string[]>>
   readonly callsPerMinute: number
   /** Most that calls to this function may cost in a day, in wei. */
   readonly dayWei: bigint
@@ -72,6 +77,13 @@ function readerFor(inputs: Components, path: string): (args: readonly unknown[])
     keys.reduce<unknown>((value, key) => (value as Record<string, unknown>)?.[key], args)
 }
 
+/** The same text for the same value, whether one function takes it as a number and another as bytes. */
+function spendable(value: unknown): string {
+  if (typeof value !== 'bigint' && typeof value !== 'number' && typeof value !== 'string')
+    throw new Error('not in the call')
+  return numberToHex(BigInt.asUintN(256, BigInt(value)), { size: 32 })
+}
+
 /** Fails at start if a rule doesn't match the ABI. */
 export function createCallFilter(
   vault: Address,
@@ -88,7 +100,13 @@ export function createCallFilter(
       if (!item || matches.length > 1) throw new Error('function is not in the ABI exactly once')
       return [
         toFunctionSelector(item),
-        { rule, item, read: rule.once.map((path) => readerFor(item.inputs, path)) },
+        {
+          rule,
+          item,
+          read: Object.entries(rule.once).flatMap(([kind, paths]) =>
+            paths.map((path) => ({ kind, follow: readerFor(item.inputs, path) }))
+          ),
+        },
       ]
     })
   )
@@ -98,23 +116,19 @@ export function createCallFilter(
     const allowed = bySelector.get(data.slice(0, 10).toLowerCase() as Hex)
     if (!allowed) throw new RelayError('call_not_allowed')
     const { rule, item, read } = allowed
-    let values: unknown[]
+    let values: string[]
     try {
       const { args = [] } = decodeFunctionData({ abi: [item], data })
       // One call has one encoding here, so spare bytes can't make a copy look like a new call.
       const again = encodeFunctionData({ abi: [item], args })
       if (again !== data.toLowerCase()) throw new Error('not canonical')
-      values = read.map((follow) => follow(args))
+      values = read.map(({ kind, follow }) => `${kind}:${spendable(follow(args))}`)
     } catch {
       throw new RelayError('call_not_allowed')
     }
-    if (values.some((v) => !['bigint', 'number', 'string'].includes(typeof v)))
-      throw new RelayError('call_not_allowed')
     const lower = data.toLowerCase() as Hex
     // The vault is part of each key, so a new vault starts with a clean count.
-    const keys = values.map((value) =>
-      keccak256(stringToBytes(`${vault}:${rule.name}:${String(value)}`.toLowerCase()))
-    )
+    const keys = values.map((value) => keccak256(stringToBytes(`${vault}:${value}`.toLowerCase())))
     const onceKeys = [...new Set(keys)].sort()
     return {
       data: lower,

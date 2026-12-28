@@ -10,6 +10,7 @@ export const ERROR_STATUS = {
   method_not_allowed: 405,
   already_sent: 409,
   in_progress: 409,
+  too_many_reverts: 409,
   too_large: 413,
   would_revert: 422,
   too_much_gas: 422,

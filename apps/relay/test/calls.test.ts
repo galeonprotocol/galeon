@@ -2,11 +2,11 @@
 import { type Hex, encodeFunctionData, parseAbi } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { type FunctionRule, createCallFilter } from '../src/calls'
-import { EXAMPLE_ABI, RULES, TARGET, filter, join, ticket, useTwo } from './helpers'
+import { EXAMPLE_ABI, RULES, TARGET, filter, join, returnTicket, ticket, useTwo } from './helpers'
 
 const rule = (name: string, ...once: string[]): FunctionRule => ({
   name,
-  once,
+  once: { thing: once },
   callsPerMinute: 1,
   dayWei: 1n,
 })
@@ -45,6 +45,16 @@ describe('the allow list', () => {
     expect(ab.onceKeys).toEqual(ba.onceKeys)
     expect(aa.onceKeys).toHaveLength(1)
     expect(ab.onceKeys).toContain(aa.onceKeys[0])
+  })
+
+  it('gives two functions that spend the same value the same key, whatever its type', () => {
+    expect(filter(returnTicket(7n)).onceKeys).toEqual(filter(ticket(7n)).onceKeys)
+    expect(filter(returnTicket(7n)).channel).toBe(filter(ticket(7n)).channel)
+    expect(filter(returnTicket(8n)).channel).not.toBe(filter(ticket(7n)).channel)
+  })
+
+  it('keeps kinds apart, so a name can not use up a ticket', () => {
+    expect(filter(join(7)).onceKeys).not.toEqual(filter(ticket(7n)).onceKeys)
   })
 
   it('starts a clean count for another target', () => {

@@ -28,12 +28,17 @@ export interface RelayOptions {
   readonly now?: () => number
 }
 
+/** A call that reached a block and had no effect. */
+interface Revert {
+  readonly id: Hex
+  readonly channel: Hex
+}
+
 /** What was last sent for one spendable thing. */
 interface SpendRecord {
   readonly id: Hex
   readonly digest: Hex
-  /** Digests of the calls for this thing that reached a block and reverted. */
-  readonly reverted: readonly Hex[]
+  readonly reverted: readonly Revert[]
 }
 
 /** What is needed to follow one call, whichever instance sent it. */
@@ -51,7 +56,7 @@ interface CallRecord {
 
 interface Attempt {
   /** For each thing that the call spends. */
-  readonly reverted: readonly (readonly Hex[])[]
+  readonly reverted: readonly (readonly Revert[])[]
   readonly sequence: bigint
 }
 
@@ -61,7 +66,7 @@ const LOCK_TTL = 180
 const SEND_WITHIN_MS = 90_000
 /** Pimlico's sponsorship lasts 10 minutes, so an operation can't land after this. */
 export const EXPIRES_MS = 15 * 60_000
-/** A call can revert after a good simulation, so another one for the same thing gets a chance. */
+/** A call can revert after a good simulation, so the next one for the same thing gets a chance. */
 export const MAX_REVERTS = 3
 
 export class Relay {
@@ -85,7 +90,14 @@ export class Relay {
     // Both come before the lock, so a call that can't work never holds back one that can.
     const known = await this.#earlier(call)
     if ('status' in known) return known
-    await simulate(call.data)
+    try {
+      await simulate(call.data)
+    } catch (error) {
+      // A copy of this call may have landed meanwhile, and then this one reverts because of it.
+      const landed = await this.#earlier(call)
+      if ('status' in landed) return landed
+      throw error
+    }
 
     const unlock = await this.#lock(call.onceKeys)
     let id: Hex
@@ -174,24 +186,42 @@ export class Relay {
       sender.sequence(call.channel),
       ...call.onceKeys.map((key) => store.get(`once:${key}`)),
     ])
-    const reverted: Hex[][] = []
+    const reverted: Revert[][] = []
     for (const text of saved) {
       const record = text === null ? undefined : (JSON.parse(text) as SpendRecord)
       const own = [...(record?.reverted ?? [])]
       reverted.push(own)
-      const result = record && (await this.#follow(record.id))
-      if (!result || result.status === 'expired') continue
-      if (record.digest === call.digest) return result
-      if (result.status === 'done') throw new RelayError('already_sent')
-      if (result.status === 'pending') throw new RelayError('in_progress')
-      own.push(record.digest)
+      if (!record) continue
+      const result = await this.#follow(record.id)
+      if (result?.status === 'expired') continue
+      if (result?.status === 'reverted') {
+        own.push(await this.#provenRevert(record.id))
+        continue
+      }
+      if (result && record.digest === call.digest) return result
+      throw new RelayError(result?.status === 'pending' ? 'in_progress' : 'already_sent')
     }
-    const all = new Set(reverted.flat())
-    if (all.has(call.digest) || reverted.some((own) => own.length >= MAX_REVERTS))
-      throw new RelayError('already_sent')
+    if (reverted.some((own) => own.length >= MAX_REVERTS)) throw new RelayError('too_many_reverts')
     // The chain has a call that the store has forgotten, and it may have worked.
-    if ((count ?? 0n) > BigInt(all.size)) throw new RelayError('already_sent')
+    const here = reverted.flat().filter(({ channel }) => channel === call.channel)
+    if ((count ?? 0n) > BigInt(new Set(here.map(({ id }) => id)).size))
+      throw new RelayError('already_sent')
     return { reverted, sequence: count ?? 0n }
+  }
+
+  /**
+   * Only the chain can prove that a call had no effect, so the bundler's word isn't enough to pay
+   * again. A call that reverts undoes everything it did.
+   */
+  async #provenRevert(id: Hex): Promise<Revert> {
+    const { store, sender } = this.options
+    const saved = await store.get(`id:${id}`)
+    if (saved === null) throw new RelayError('already_sent')
+    const { since, channel } = JSON.parse(saved) as CallRecord
+    const outcome = await sender.recover(id, since)
+    if (!outcome) throw new RelayError('in_progress')
+    if (outcome.success) throw new RelayError('already_sent')
+    return { id, channel }
   }
 
   async #pay(call: AllowedCall, attempt: Attempt, started: number): Promise<Hex> {

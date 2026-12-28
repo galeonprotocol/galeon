@@ -6,7 +6,7 @@ import { createRelayHandler } from '../src/create'
 import { EXAMPLE_ABI, TARGET } from './helpers'
 
 const KEY = `0x${'12'.repeat(32)}`
-const FUNCTIONS = [{ name: 'join', once: ['name'], callsPerMinute: 5, ethPerDay: '0.01' }]
+const FUNCTIONS = [{ name: 'join', once: { name: ['name'] }, callsPerMinute: 5, ethPerDay: '0.01' }]
 
 const good: Environment = {
   RELAY_CHAIN_ID: '84532',
@@ -34,7 +34,9 @@ describe('the configuration', () => {
     expect(readConfig(good)).toMatchObject({
       chain: { id: 84532 },
       origins: ['https://app.example', 'http://localhost:5173'],
-      functions: [{ name: 'join', once: ['name'], callsPerMinute: 5, dayWei: parseEther('0.01') }],
+      functions: [
+        { name: 'join', once: { name: ['name'] }, callsPerMinute: 5, dayWei: parseEther('0.01') },
+      ],
       sender: {
         kind: 'pimlico',
         bundlerUrl: 'https://api.pimlico.io/v2/84532/rpc?apikey=pim_secret%26x',
@@ -65,7 +67,11 @@ describe('the configuration', () => {
     ['RELAY_FUNCTIONS', '[]'],
     ['RELAY_FUNCTIONS', rule({ once: undefined })],
     ['RELAY_FUNCTIONS', rule({ once: 'name' })],
-    ['RELAY_FUNCTIONS', rule({ once: [] })],
+    ['RELAY_FUNCTIONS', rule({ once: ['name'] })],
+    ['RELAY_FUNCTIONS', rule({ once: {} })],
+    ['RELAY_FUNCTIONS', rule({ once: { name: [] } })],
+    ['RELAY_FUNCTIONS', rule({ once: { name: 'name' } })],
+    ['RELAY_FUNCTIONS', rule({ once: { Name: ['name'] } })],
     ['RELAY_FUNCTIONS', rule({ extra: 1 })],
     ['RELAY_FUNCTIONS', rule({ callsPerMinute: 0 })],
     ['RELAY_FUNCTIONS', rule({ callsPerMinute: 1.5 })],
@@ -102,7 +108,7 @@ describe('the configuration', () => {
   })
 
   it('must name functions and arguments of the ABI', () => {
-    const wrong = readConfig({ ...good, RELAY_FUNCTIONS: rule({ once: ['nope'] }) })
+    const wrong = readConfig({ ...good, RELAY_FUNCTIONS: rule({ once: { name: ['nope'] } }) })
     expect(() => createRelayHandler(wrong)).toThrow('RELAY_FUNCTIONS')
   })
 })

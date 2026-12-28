@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { type Abi, type Hex, encodeFunctionData, keccak256, parseAbi, parseEther } from 'viem'
+import {
+  type Abi,
+  type Hex,
+  encodeFunctionData,
+  keccak256,
+  numberToHex,
+  parseAbi,
+  parseEther,
+} from 'viem'
 import { type FunctionRule, createCallFilter } from '../src/calls'
 import { Limits } from '../src/limits'
 import { Relay, type RelayOptions } from '../src/relay'
@@ -11,6 +19,7 @@ export const EXAMPLE_ABI: Abi = parseAbi([
   'function useTicket(uint256 ticket, address to, uint256 amount, bytes note)',
   'function join(bytes32 name)',
   'function useTwo(uint256[2] tickets, uint256 amount)',
+  'function returnTicket(address to, bytes32 ticket)',
   'function other(uint256 x)',
 ])
 
@@ -18,11 +27,17 @@ export const TARGET = '0x00000000000000000000000000000000000000aa'
 export const RECIPIENT = '0x00000000000000000000000000000000000000bb'
 
 export const RULES: readonly FunctionRule[] = [
-  { name: 'useTicket', once: ['ticket'], callsPerMinute: 100, dayWei: parseEther('1') },
-  { name: 'join', once: ['name'], callsPerMinute: 2, dayWei: parseEther('0.1') },
+  { name: 'useTicket', once: { ticket: ['ticket'] }, callsPerMinute: 100, dayWei: parseEther('1') },
+  { name: 'join', once: { name: ['name'] }, callsPerMinute: 2, dayWei: parseEther('0.1') },
   {
     name: 'useTwo',
-    once: ['tickets.0', 'tickets.1'],
+    once: { ticket: ['tickets.0', 'tickets.1'] },
+    callsPerMinute: 100,
+    dayWei: parseEther('1'),
+  },
+  {
+    name: 'returnTicket',
+    once: { ticket: ['ticket'] },
     callsPerMinute: 100,
     dayWei: parseEther('1'),
   },
@@ -46,6 +61,14 @@ export const join = (n: number): Hex =>
 
 export const useTwo = (a: bigint, b: bigint): Hex =>
   encodeFunctionData({ abi: EXAMPLE_ABI, functionName: 'useTwo', args: [[a, b], 1n] })
+
+/** Spends the same ticket as `ticket`, through another function and another type. */
+export const returnTicket = (id: bigint): Hex =>
+  encodeFunctionData({
+    abi: EXAMPLE_ABI,
+    functionName: 'returnTicket',
+    args: [RECIPIENT, numberToHex(id, { size: 32 })],
+  })
 
 interface Sent {
   readonly data: Hex
