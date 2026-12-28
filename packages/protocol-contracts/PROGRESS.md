@@ -5,17 +5,17 @@
 - The interface of the first test vault: 20 functions, 7 events and 36 errors, with the rules in its comments.
 - The JSON ABI for the app and the relay, checked against the interface and a reviewed list of its entries.
 - A test that fails when any entry of the ABI changes or an enum gets a new last member, with sample bytes that ethers also produces.
-- The two generated Poseidon contracts, with a script that makes them again and refuses any other result.
+- The two generated Poseidon contracts, with a script that makes them again and refuses any other result. They match the wallet's library on 200 inputs.
+- The state tree and the keystore tree. Their roots match the wallet's library from 1 to 33 leaves and at the last place, and one leaf more is refused.
+- The root records and rules: 30 minutes for a replaced state root, every past keystore root, and only the current approved root.
 
 ## Not done
 
-- No contract has any logic. There is nothing to deploy, and the rules in the comments are not enforced or tested yet.
+- None of the five operations exists, so there is nothing to deploy. Of the rules in the interface, only those about trees, roots and the values of an approvals update are enforced and tested.
 - CI doesn't install Foundry, so the contract tests and the ABI checks run by hand.
 - No security review.
 
 ## Next
 
-- Tests that compare the Poseidon contracts with the wallet's library.
-- The state tree, the keystore tree and the root records.
 - The verifiers and the five operations, tested with real proofs.
 - Foundry in CI, pinned by SHA-256, with the first contract that has logic.

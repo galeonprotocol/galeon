@@ -1,16 +1,20 @@
 # Protocol contracts
 
-The first test vault, written independently. Test assets only. So far there are the interface and the
-generated hash contracts. No contract of the vault has any logic yet.
+The first test vault, written independently. Test assets only. So far there are the interface, the
+hashes, the trees and the root rules. No operation of the vault exists yet.
 
 | Path                      | What it is                                                                             |
 | ------------------------- | -------------------------------------------------------------------------------------- |
 | `src/IGaleonVault.sol`    | Every call, read, event and error of the vault                                         |
-| `abi/GaleonVault.json`    | The same as a JSON ABI, for the app and the relay. Generated, so never edit it by hand |
+| `src/Poseidon.sol`        | How to call the hash contracts, and the field size check they need                     |
+| `src/LeanTree.sol`        | The tree that both the notes and the owners use                                        |
+| `src/VaultTrees.sol`      | The vault's trees, root records and root rules. Internal functions only                |
+| `test/`                   | Tests, and in `test/vectors/` the values of the wallet library to match                |
+| `abi/GaleonVault.json`    | The interface as a JSON ABI, for the app and the relay. Never edit it by hand          |
 | `abi/entries.txt`         | The reviewed list: one readable line per entry of the ABI. Edited by hand only         |
 | `test/VaultAbi.t.sol`     | Pins the hash of the compiler's ABI, and the bytes of a sample of each entry           |
 | `scripts/export-abi.mjs`  | Writes the JSON ABI, or checks it against the interface and the reviewed list          |
-| `scripts/abi-vectors.mjs` | Makes the hashes in the test with ethers, or checks them                               |
+| `scripts/abi-vectors.mjs` | Makes the hashes in the ABI test with ethers, or checks them                           |
 | `generated/poseidon.json` | Creation code of the two hash contracts. Never edit it by hand                         |
 | `scripts/poseidon.mjs`    | Generates that file, or checks it. `scripts/poseidon-constants.json` has its constants |
 
@@ -29,6 +33,9 @@ pnpm poseidon:check # downloads the pinned generator and compares the result
 shows the line. A JSON ABI doesn't list the members of an enum, so `abi:check` can't see them. Only the
 test covers them: it pins the last member of each enum, which catches an added one, and its samples
 catch a change in their order.
+
+The tests read only files of this folder and what Foundry has just built in `out/`. The test harness can
+put a tree at any size. It isn't the vault, and it refuses to deploy outside Foundry's local chain.
 
 To change the ABI on purpose, edit the interface and `abi/entries.txt`, run `abi:export`, then run
 `abi-vectors.mjs` without `--check` and copy its hashes into the test. The app and the relay then need
@@ -59,6 +66,8 @@ with those names.
   leaves room for key changes in a later vault.
 - A public return without a signature has no deadline. Only the owner can send it, with no fee. With a
   signature, everything signed counts, the deadline too, whoever sends it.
+- The hash contracts reduce their inputs, so `x` and `x + r` give the same hash. `VaultTrees` refuses
+  such values itself. Any other code that calls the hashes must call `requireField` first.
 
 ## Start with an isolated checkout
 
