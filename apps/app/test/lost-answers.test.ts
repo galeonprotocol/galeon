@@ -112,6 +112,32 @@ describe('a withdrawal whose answer was lost', () => {
     expect(vault.payouts).toHaveLength(1)
   })
 
+  it('never gets more time by being tried again', async () => {
+    // Reads show only settled blocks, a quarter of an hour old, and the sender never answers.
+    const vault = new UnrulyVault({ rootFirst: true, oldRoots: 0 })
+    const app = await atTheForm(vault, 30n, 30n)
+    const real = vault.history.bind(vault)
+    vault.history = async () => {
+      const read = await real()
+      return { ...read, asOf: read.time - 900n }
+    }
+    const deadlines = new Set<bigint>()
+    const send = vault.withdraw.bind(vault)
+    vault.withdraw = (call) => (deadlines.add(call.deadline), send(call))
+    vault.luck = { ...CALM, fate: () => 'lost' }
+    await app.withdraw(THIRTY)
+    vault.stir() // so that the next try needs another proof
+    vault.wait(1000)
+    await app.retry()
+    vault.wait(900) // its time is over, and no settled block shows that yet
+    await app.retry()
+    expect(app.state.screen).toMatchObject({ problem: 'unknown' })
+    expect(deadlines.size).toBe(1)
+    vault.wait(900)
+    await app.retry()
+    expect(app.state.screen).toMatchObject({ problem: 'expired', sent: 0n })
+  })
+
   it('stays open while the last block read is older than its deadline', async () => {
     const vault = new UnrulyVault({ rootFirst: true, oldRoots: 1 })
     const app = await atTheForm(vault, 30n, 30n)

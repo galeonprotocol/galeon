@@ -18,6 +18,8 @@ export type Problem =
   | 'offline'
   /** Sent, and nobody knows whether it went through. */
   | 'unknown'
+  /** The time to send it ran out, and it never went through. */
+  | 'expired'
   /** The vault kept changing while the proof was made. */
   | 'changed'
   /** A circuit file didn't arrive. */
@@ -38,6 +40,7 @@ const REASONS: Readonly<Record<string, Problem>> = {
   destination: 'address',
   'waiting for approval': 'waiting',
   spent: 'spent',
+  expired: 'expired',
   'old root': 'changed',
   deadline: 'changed',
   'artifact download': 'download',

@@ -77,6 +77,7 @@ export const texts = {
     waiting: 'Una parte de su dinero todavía está en revisión. Espere o retire menos.',
     offline: 'Se quedó sin internet.',
     unknown: 'Se cortó la conexión al enviarlo. No haga otro retiro: primero revisamos este.',
+    expired: 'El retiro no alcanzó a salir a tiempo.',
     changed: 'Hubo muchos cambios mientras lo preparábamos.',
     download: 'No se pudo descargar un archivo. Revise su internet.',
     file: 'Un archivo de la aplicación llegó dañado y no lo usamos.',

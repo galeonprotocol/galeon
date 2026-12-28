@@ -26,8 +26,9 @@ export class Withdrawal {
   /** The current part, kept when sending fails so that it goes out again and not anew. */
   #prepared: PreparedWithdrawal | undefined
   /**
-   * The last send of this part whose answer was lost. It can still land, so until the vault shows
-   * what became of it, nothing else may be said or sent but this same note again.
+   * The first send of this part whose answer was lost. It can still land, so until the vault shows
+   * what became of it, nothing else may be said or sent but this same note again. Later proofs pay
+   * the same and keep its deadline, so it stands for all of them.
    */
   #lost: PreparedWithdrawal | undefined
 
@@ -65,49 +66,60 @@ export class Withdrawal {
     }
   }
 
-  /** Pays one part. Whatever fails, a lost send that landed after all counts as paid. */
+  /**
+   * Pays one part. Once an answer is lost only the vault can settle it, so that comes first and
+   * last. If its time passed, this stops: whoever sends again has to know that nothing went out.
+   */
   async #pay(part: Part, report: (step: Progress['step']) => void): Promise<void> {
+    if (await this.#settle()) return
     try {
       await this.#attempt(part, report)
     } catch (err) {
-      if (!this.#lost) throw err
-      // Once an answer is lost, only the vault can settle it: no later failure does.
-      const outcome = await this.#wallet.outcome(this.#lost).catch(() => 'open' as const)
-      if (outcome === 'open') throw new ConnectionError(true)
-      if (outcome === 'over') {
-        this.#lost = undefined
-        throw err instanceof ConnectionError && err.unanswered ? new ConnectionError() : err
-      }
+      if (await this.#settle()) return
+      throw this.#lost ? new ConnectionError(true) : err
     }
   }
 
+  /** True if a lost send landed after all. Throws once it can't. Otherwise it is still open. */
+  async #settle(): Promise<boolean> {
+    if (!this.#lost) return false
+    const outcome = await this.#wallet.outcome(this.#lost).catch(() => 'open' as const)
+    if (outcome === 'open') return false
+    if (typeof outcome === 'object') return true
+    this.#lost = undefined
+    this.#prepared = undefined
+    throw new WalletError(outcome)
+  }
+
   /**
-   * Proves and sends. Proving reads the vault first, and stops if this note was spent. A stale proof is made again once, by itself, and always with the same note:
-   * the vault takes a note once, however many proofs spend it.
+   * Proves and sends. Proving reads the vault first, and stops if this note was spent. A stale
+   * proof is made again once, by itself, and always with the same note: the vault takes a note
+   * once, however many proofs spend it.
    */
   async #attempt(part: Part, report: (step: Progress['step']) => void): Promise<void> {
     for (let again = false; ; again = true) {
       if (!this.#prepared) {
         report(again ? 'prepare again' : 'prepare')
-        this.#prepared = await this.#wallet.prove(part, this.#destination)
+        this.#prepared = await this.#wallet.prove(
+          part,
+          this.#destination,
+          this.#lost?.call.deadline
+        )
       }
       report('send')
       try {
         await this.#wallet.send(this.#prepared)
         return
       } catch (err) {
-        if (!neverSent(err)) this.#remember(this.#prepared)
-        if (!isStale(err)) throw err
+        if (!neverSent(err)) this.#lost ??= this.#prepared
+        // With a send still open, more time would only put off knowing what became of it.
+        const over = this.#lost && err instanceof WalletError && err.reason === 'deadline'
+        if (!isStale(err) || over) throw err
         // The vault refused this proof and always will. An earlier send may still have landed.
         this.#prepared = undefined
         if (again) throw err
       }
     }
-  }
-
-  /** Every proof of a part pays the same, so the one that can land the longest stands for all. */
-  #remember(sent: PreparedWithdrawal): void {
-    if (!this.#lost || sent.call.deadline > this.#lost.call.deadline) this.#lost = sent
   }
 }
 
