@@ -169,7 +169,10 @@ async function withdrawPart(app) {
   await tap(texts.withdraw.next)
   await app.alert(texts.problems.address.split('. ')[0])
   await tap(texts.withdraw.made)
-  await tap(texts.withdraw.next)
+  // The button that sends the money comes up in the same place, and the second tap must miss it.
+  await page.getByRole('button', { name: texts.withdraw.next, exact: true }).dblclick()
+  await screen(texts.withdraw.review)
+  await page.waitForTimeout(300)
   await screen(texts.withdraw.review)
   // Going back keeps what was chosen.
   await tap(texts.dock.back)
@@ -460,7 +463,7 @@ async function inEnglish() {
   await screen(t.withdraw.review)
   await tap(t.dock.help)
   await page.getByText(t.help.questions[1].question).click()
-  await page.getByText(t.help.questions[1].answer).waitFor()
+  await page.getByText(t.help.questions[1].answer.split('. ')[0]).waitFor()
   const site = page.getByRole('link', { name: t.help.site })
   assert.equal(await site.getAttribute('target'), '_blank', 'the wallet stays open')
   await tap(t.help.close)

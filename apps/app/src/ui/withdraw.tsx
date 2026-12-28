@@ -131,8 +131,9 @@ function DestinationStep({ app, screen, draft, used, problem, change, go }: Step
   }
   const actions = repeats ? (
     <>
-      <Button onClick={() => type('')} text={t.change} />
       <Button quiet onClick={() => go('review')} text={t.repeat} />
+      {/* Last, where the button before it was, so that a second tap does no harm. */}
+      <Button onClick={() => type('')} text={t.change} />
     </>
   ) : (
     <Button onClick={next} text={t.next} />

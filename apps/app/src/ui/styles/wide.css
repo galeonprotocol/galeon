@@ -57,6 +57,9 @@
     grid-row: 4;
     padding: 36px 0 0;
   }
+  .actions .main {
+    order: -1;
+  }
   .main,
   .quiet {
     width: auto;

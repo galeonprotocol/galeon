@@ -40,7 +40,7 @@ export const en: Texts = {
       {
         question: 'What shows | when I withdraw?',
         answer:
-          'The withdrawal comes out into the light: | the amount and the address show, | but not which wallet it left.',
+          'The withdrawal comes out into the light: | the amount and the address show, | but not which wallet it left. If few people use it, | or you withdraw exactly what you were paid, | someone may guess.',
       },
     ],
     site: 'About Galeon',

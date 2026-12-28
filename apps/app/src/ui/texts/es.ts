@@ -41,7 +41,7 @@ export const es = {
       {
         question: '¿Qué se ve | cuando retiro?',
         answer:
-          'El retiro sale a la luz: | se ven el monto y la dirección, | pero no de qué billetera salió.',
+          'El retiro sale a la luz: | se ven el monto y la dirección, | pero no de qué billetera salió. Si hay poca gente, | o retira justo lo que le pagaron, | alguien puede adivinarlo.',
       },
     ],
     site: 'Conocer Galeon',

@@ -47,6 +47,15 @@
 :is(.home, [data-step='amount']) :is(.body, .dock) {
   animation-delay: 0.2s;
 }
+/* A new button ignores a second tap that was meant for the one before it. */
+.actions > button {
+  animation: settle 0.5s step-end;
+}
+@keyframes settle {
+  from {
+    pointer-events: none;
+  }
+}
 @keyframes arrive {
   from {
     opacity: 0;
@@ -187,6 +196,8 @@ main > div:not([class]) {
   --soft: rgb(244 248 248 / 13%);
 }
 .home dialog {
+  --sea: #1d5c5e;
+  --rule: rgb(14 26 38 / 12%);
   --ink: #0e1a26;
   --ink-2: #474f56;
   --button: #0e1a26;

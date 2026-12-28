@@ -73,7 +73,7 @@ h2 {
   letter-spacing: -0.03em;
   word-spacing: 0.09em;
 }
-h1:focus {
+:is(h1, h2):focus {
   outline: 0;
 }
 p {
@@ -283,5 +283,8 @@ html[lang='en'] .opening[lang='en'] {
   * {
     transition: none !important;
     animation: none !important;
+  }
+  .actions > button {
+    animation: settle 0.5s step-end !important;
   }
 }

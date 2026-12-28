@@ -24,10 +24,14 @@ interface SheetProps {
 
 function Sheet({ title, body, main, closed, more, children }: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => dialog.current?.showModal(), [])
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    dialog.current?.showModal()
+    heading.current?.focus()
+  }, [])
   return (
     <dialog ref={dialog} aria-labelledby="sheet-title" onClose={closed}>
-      <h2 id="sheet-title">
+      <h2 ref={heading} id="sheet-title" tabIndex={-1}>
         <Phrases text={title} />
       </h2>
       <Text text={body} />
