@@ -1,0 +1,253 @@
+/* Colours, type and the pieces every screen uses. The look comes from the site. */
+:root {
+  color-scheme: only light;
+  --ground: #f1f5f5;
+  --surface: #fff;
+  --soft: #dfe8e8;
+  --ink: #0e1a26;
+  --ink-2: #474f56;
+  --rule: rgb(14 26 38 / 12%);
+  --line: #656a6f;
+  --sea: #1d5c5e;
+  --button: #0e1a26;
+  --on-button: #fff;
+  --shadow: 0 1px 2px rgb(14 26 38 / 4%), 0 8px 24px rgb(14 26 38 / 5%);
+  --letters: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --body-font: 'Switzer Digits', var(--letters);
+  --title-font: Switzer, var(--body-font);
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+html,
+body,
+#app {
+  height: 100%;
+}
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font: 1.125rem/1.42 var(--body-font);
+  font-variant-numeric: tabular-nums lining-nums;
+  -webkit-text-size-adjust: 100%;
+}
+button,
+input {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible,
+input:focus-visible,
+.option:has(:focus-visible) {
+  outline: 3px solid var(--sea);
+  outline-offset: 3px;
+}
+svg {
+  display: block;
+  flex: none;
+}
+
+/* Text is trimmed to its letters, so the gaps in the layout are the gaps people see. */
+h1,
+h2,
+p {
+  text-box: trim-both cap alphabetic;
+}
+h1,
+h2 {
+  font: 400 2.125rem/1.08 var(--title-font);
+  letter-spacing: -0.03em;
+  word-spacing: 0.09em;
+}
+h1:focus {
+  outline: 0;
+}
+p {
+  color: var(--ink-2);
+}
+.strong,
+strong,
+small {
+  color: var(--ink);
+  font-weight: 600;
+}
+.phrase {
+  display: inline-block;
+}
+.phrase.wraps {
+  display: inline;
+}
+p .sentence {
+  display: block;
+}
+.notice .sentence {
+  display: inline-block;
+}
+
+.main,
+.quiet {
+  width: 100%;
+  min-height: 60px;
+  padding: 14px 20px;
+  border-radius: 30px;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  transition: transform 0.14s var(--ease);
+}
+.main {
+  background: var(--button);
+  color: var(--on-button);
+}
+.quiet {
+  background: var(--soft);
+}
+.main:active,
+.quiet:active {
+  transform: scale(0.975);
+}
+.main:disabled,
+.quiet:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.link {
+  min-height: 48px;
+  margin-top: -6px;
+  color: var(--sea);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.icon {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.amount {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  height: 0.74em;
+  color: var(--ink);
+  font: 400 min(4rem, 76px) / 0.74 var(--title-font);
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+.amount small,
+.number small {
+  font: 600 1.375rem/1 var(--body-font);
+  letter-spacing: 0;
+}
+.panel {
+  padding: 0 20px;
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 0;
+  line-height: 1.2;
+}
+.row + .row {
+  border-top: 1px solid var(--rule);
+}
+.row.address {
+  padding-bottom: 8px;
+}
+/* Atkinson tells every letter and digit apart, so it keeps the addresses. */
+.address strong,
+.code {
+  font-family: var(--letters);
+}
+.full {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  width: 100%;
+  line-height: 1.35;
+}
+.code {
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-weight: 600;
+  text-box: normal;
+}
+.problem {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* An empty alert stays for screen readers, without a gap of its own. */
+.problem:empty {
+  position: absolute;
+}
+progress {
+  width: 100%;
+  height: 4px;
+  accent-color: var(--sea);
+}
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+dialog {
+  width: 100%;
+  max-width: none;
+  max-height: 92%;
+  margin: auto 0 0;
+  padding: 32px 20px 20px;
+  border: 0;
+  border-radius: 28px 28px 0 0;
+  background: var(--ground);
+  color: var(--ink);
+}
+dialog[open] {
+  display: grid;
+  gap: 24px;
+}
+dialog::backdrop {
+  background: rgb(5 12 16 / 60%);
+}
+
+/* Before the script runs, both languages are on the page and one shows. */
+.opening {
+  display: none;
+}
+html[lang='es'] .opening[lang='es'],
+html[lang='en'] .opening[lang='en'] {
+  display: grid;
+  gap: 24px;
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

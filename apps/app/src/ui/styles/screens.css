@@ -1,0 +1,328 @@
+/* The screens on a phone. About 20 px inside a group, 36 between groups, 32 above the buttons. */
+.page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--ink);
+  isolation: isolate;
+}
+.notice {
+  flex: none;
+  padding: 9px 12px;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-box: normal;
+}
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 0;
+  padding: 28px 20px 16px;
+  overflow: auto;
+  text-align: center;
+}
+main > * {
+  flex: none;
+}
+main > div:not([class]) {
+  display: grid;
+  gap: 20px;
+}
+.actions {
+  display: grid;
+  gap: 12px;
+  padding: 16px 20px 14px;
+}
+.dock {
+  display: flex;
+  flex: none;
+  justify-content: space-evenly;
+  padding: 0 8px 10px;
+}
+.dock button {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  place-content: center;
+  place-items: center;
+  min-height: 52px;
+  color: var(--ink-2);
+  font-size: min(1rem, 5.1vw);
+  font-weight: 600;
+  line-height: 1.15;
+}
+.dock .icon {
+  color: var(--ink);
+}
+
+/* The engraving has its own room, so no line ever crosses the text. */
+.engraving {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 76px;
+  max-height: 340px;
+  margin: auto 0 16px;
+  color: var(--sea);
+}
+.engraving > div {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  height: min(100%, 300px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+}
+.engraving svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ink {
+  clip-path: inset(calc(100% - var(--filled)) 0 0 0);
+  transition: clip-path 0.3s linear;
+}
+.task .engraving {
+  display: none;
+}
+.start h1 {
+  font-size: 2.625rem;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+}
+
+/* Waiting: one block in the middle of the screen. */
+.wait main {
+  justify-content: safe center;
+}
+.wait .engraving {
+  flex: none;
+  width: min(208px, 56%);
+  min-height: 0;
+  aspect-ratio: 1;
+  margin: 0 auto 16px;
+}
+.wait .engraving > div {
+  width: 100%;
+  height: 100%;
+}
+.result .amount {
+  justify-content: center;
+  margin: 8px 0;
+}
+.result .panel {
+  margin-top: 16px;
+  text-align: left;
+}
+
+/* Home: one dusk tone, with the balance straight on the colour. */
+.home {
+  --ink: #f4f8f8;
+  --ink-2: #d3e1e2;
+  --sea: #93c6c7;
+  --rule: rgb(244 248 248 / 18%);
+  --button: #f4f8f8;
+  --on-button: #0e1a26;
+  --soft: rgb(244 248 248 / 13%);
+  background: linear-gradient(#0e1a26 12%, #143c47 55%, #1d5c5e);
+}
+.home dialog {
+  --ink: #0e1a26;
+  --ink-2: #474f56;
+  --button: #0e1a26;
+  --on-button: #fff;
+  --soft: #dfe8e8;
+}
+.home h1 {
+  font: 600 1.25rem/1.2 var(--body-font);
+  letter-spacing: 0;
+}
+.home h2 {
+  font-size: 1.625rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.home dialog h2 {
+  font-size: 2.125rem;
+}
+.home header {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: center;
+}
+.home .amount {
+  justify-content: center;
+  margin: 6px 0 16px;
+  font-size: min(5.25rem, 96px);
+}
+.home .covered {
+  align-items: center;
+  height: 0.4em;
+  margin-top: 14px;
+}
+.dots {
+  width: 1.28em;
+  height: 0.19em;
+  background: radial-gradient(circle closest-side, currentColor 96%, transparent) 0 / 0.32em 100%;
+}
+.cover {
+  margin: -14px 0;
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 20px 0 16px;
+  border-radius: 24px;
+  background: var(--soft);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.news {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+}
+.news .icon {
+  color: var(--sea);
+}
+
+/* The three steps of a withdrawal. */
+.steps {
+  display: flex;
+  gap: 8px;
+  padding: 20px 20px 0;
+  color: var(--ink-2);
+  font-size: min(1rem, 5vw);
+  line-height: 1.2;
+  list-style: none;
+}
+.steps li {
+  flex: 1;
+  padding-top: 10px;
+  border-top: 3px solid var(--rule);
+}
+.steps [aria-current] {
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+.task main {
+  gap: 24px;
+  padding-top: 32px;
+  text-align: left;
+}
+.options {
+  display: grid;
+  gap: 12px;
+}
+.option {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  padding: 20px 60px 20px 20px;
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  line-height: 1.1;
+  cursor: pointer;
+}
+.option input {
+  position: absolute;
+  top: 50%;
+  right: 20px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--line);
+  transform: translateY(-50%);
+  appearance: none;
+  outline: 0;
+}
+.option:has(:checked) {
+  background: var(--button);
+  color: var(--on-button);
+}
+.option:has(:checked) :is(.strong, .hint) {
+  color: inherit;
+}
+.option :checked {
+  background: radial-gradient(circle, var(--button) 6px, var(--on-button) 7px);
+  box-shadow: none;
+}
+.number {
+  font: 400 2rem/1 var(--title-font);
+  letter-spacing: -0.045em;
+  word-spacing: 0.08em;
+}
+.hint {
+  color: var(--ink-2);
+  font-size: 1rem;
+}
+.field input {
+  width: 100%;
+  min-height: 60px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--line);
+  font-weight: 600;
+}
+.field.number {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+.field.number input {
+  min-width: 0;
+  letter-spacing: -0.03em;
+}
+.field input::placeholder {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.extra {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 14px;
+  align-items: center;
+  min-height: 48px;
+  line-height: 1.3;
+}
+.extra input {
+  width: 28px;
+  height: 28px;
+  accent-color: var(--ink);
+}
+@media (max-height: 660px) {
+  main {
+    gap: 18px;
+    padding-top: 18px;
+  }
+  .task main {
+    gap: 20px;
+    padding: 24px 20px 10px;
+  }
+  .steps {
+    padding-top: 14px;
+  }
+  .actions {
+    padding: 10px 20px;
+  }
+}

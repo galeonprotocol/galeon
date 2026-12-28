@@ -7,7 +7,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
-import { texts } from '../../src/ui/texts.ts'
+import { en } from '../../src/ui/texts/en.ts'
+import { es } from '../../src/ui/texts/es.ts'
+
+/** The texts as people read them, without the marks for line breaks. */
+const read = (value) => {
+  if (typeof value === 'string') return value.replaceAll(' | ', ' ')
+  if (typeof value === 'function') return (...args) => read(value(...args))
+  return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, read(inner)]))
+}
+const texts = read(es)
+const english = read(en)
 
 const root = join(import.meta.dirname, '../..')
 process.chdir(root)
@@ -32,8 +42,13 @@ const smallBase = `http://localhost:${smallServer.httpServer.address().port}/`
 const browser = await chromium.launch({ channel: 'chrome' })
 
 /** Opens the app in a clean profile. `messages` collects everything the page logs. */
-async function open(prepare = async () => {}, address = base) {
-  const context = await browser.newContext({ viewport: { width: 360, height: 640 } })
+async function open(prepare = async () => {}, address = base, options = {}) {
+  const t = options.locale ? english : texts
+  const context = await browser.newContext({
+    viewport: { width: 360, height: 640 },
+    locale: 'es-CO',
+    ...options,
+  })
   const page = await context.newPage()
   page.setDefaultTimeout(60_000)
   const messages = []
@@ -44,7 +59,7 @@ async function open(prepare = async () => {}, address = base) {
   /** Waits for a screen, and checks that it says the vault is simulated and fits the width. */
   const screen = async (title) => {
     await page.getByRole('heading', { name: title, exact: true }).waitFor()
-    assert.equal(await page.getByText(texts.simulated).isVisible(), true, title)
+    assert.equal(await page.getByText(t.simulated).isVisible(), true, title)
     const wide = await page.evaluate(() => {
       const { document, innerWidth } = globalThis
       return document.documentElement.scrollWidth > innerWidth
@@ -53,19 +68,40 @@ async function open(prepare = async () => {}, address = base) {
   }
   const tap = (name) => page.getByRole('button', { name, exact: true }).click()
   const alert = (text) => page.getByRole('alert').getByText(text).waitFor()
-  return { context, page, messages, screen, tap, alert }
+  /** The balance is covered until the person asks for it. */
+  const balance = async (amount) => {
+    const shown = page.getByRole('button', { name: t.home.hideLabel })
+    if (!(await shown.isVisible())) await tap(t.home.showLabel)
+    await page.getByRole('main').getByText(t.usdc(amount), { exact: true }).waitFor()
+  }
+  /** From the amount to the review, with what is chosen by default. */
+  const review = async (amount) => {
+    await tap(t.withdraw.nextWith(amount))
+    await screen(t.withdraw.destination)
+    await tap(t.withdraw.next)
+    await screen(t.withdraw.review)
+  }
+  const withdrawAll = async (amount) => {
+    await tap(t.home.withdraw)
+    await screen(t.withdraw.title)
+    await review(amount)
+    await tap(t.withdraw.submit(amount))
+  }
+  return { context, page, messages, screen, tap, alert, balance, review, withdrawAll, t }
 }
 
 /** From the first screen to an approved payment. */
-async function receive({ page, screen, tap }) {
-  await screen(texts.start.title)
-  await tap(texts.start.create)
-  await screen(texts.home.title)
-  await page.getByText(texts.home.empty).waitFor()
-  await tap(texts.home.receive)
-  await page.getByText(texts.home.reviewing('75')).waitFor()
-  assert.equal(await page.getByRole('button', { name: texts.home.withdraw }).count(), 0)
-  await page.getByText(texts.home.available('75')).waitFor()
+async function receive({ page, screen, tap, balance, t }) {
+  await screen(t.start.title)
+  await tap(t.start.create)
+  await screen(t.home.title)
+  await page.getByText(t.home.empty).waitFor()
+  await tap(t.home.receive)
+  await page.getByText(t.home.reviewing.split('. ')[0]).waitFor()
+  assert.equal(await page.getByRole('button', { name: t.home.withdraw }).count(), 0)
+  await page.getByText(t.home.ready).waitFor()
+  assert.equal(await page.getByText('75').count(), 0, 'the balance starts covered')
+  await balance('75')
 }
 
 async function withdrawPart(app) {
@@ -74,28 +110,55 @@ async function withdrawPart(app) {
   await screen(texts.withdraw.title)
   assert.equal(await page.getByRole('radio').first().isChecked(), true, 'all is the default')
   await page.getByLabel(texts.withdraw.part).check()
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems.amount.split('. ')[0])
   await page.getByLabel(texts.withdraw.amount).fill('80')
-  await tap(texts.withdraw.submit)
-  await app.alert(texts.problems.balance)
+  await tap(texts.withdraw.nextWith('80'))
+  await app.alert(texts.problems.balance.split('. ')[0])
   await page.getByLabel(texts.withdraw.amount).fill('30,50')
-  const destination = await page.getByLabel(texts.withdraw.destination).inputValue()
-  await tap(texts.withdraw.submit)
+  await page.getByText(texts.usdc('44,50')).waitFor()
+  await tap(texts.withdraw.nextWith('30,50'))
+  await screen(texts.withdraw.destination)
+  await page.getByLabel(texts.withdraw.other).check()
+  await page.getByRole('textbox').fill('0x12')
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems.address.split('. ')[0])
+  await page.getByLabel(texts.withdraw.fresh).check()
+  await tap(texts.withdraw.next)
+  await screen(texts.withdraw.review)
+  // Going back keeps what was chosen.
+  await tap(texts.dock.back)
+  await tap(texts.dock.back)
+  assert.equal(await page.getByLabel(texts.withdraw.amount).inputValue(), '30,50')
+  await app.review('30,50')
+  const destination = await fullAddress(page)
+  await tap(texts.withdraw.submit('30,50'))
   await screen(texts.wait.prepare)
   await page.getByRole('progressbar').waitFor()
   await screen(texts.done.title)
-  await page.getByText(texts.done.body('30,50')).waitFor()
-  await page.getByText(destination).waitFor()
+  await page.getByText(texts.usdc('30,50')).waitFor()
+  await page.getByText(texts.usdc('44,50')).waitFor()
+  assert.equal(await fullAddress(page), destination)
   await tap(texts.done.close)
-  await page.getByText(texts.home.available('44,50')).waitFor()
+  await app.balance('44,50')
   return destination
+}
+
+/** Only the start and the end show at first. */
+async function fullAddress(page) {
+  await page.getByText(/^0x[0-9a-f]{4}…[0-9a-f]{4}$/).waitFor()
+  await page.getByRole('button', { name: texts.address.all }).click()
+  const address = await page.getByText(/^0x[0-9a-f]{40}$/).textContent()
+  return address
 }
 
 /** The connection drops while the proof is made, and comes back. */
 async function withdrawRest(app, destination) {
   const { page, screen, tap, context } = app
   await tap(texts.home.withdraw)
-  assert.notEqual(await page.getByLabel(texts.withdraw.destination).inputValue(), destination)
-  await tap(texts.withdraw.submit)
+  await app.review('44,50')
+  assert.notEqual(await fullAddress(page), destination)
+  await tap(texts.withdraw.submit('44,50'))
   await screen(texts.wait.prepare)
   await context.setOffline(true)
   await screen(texts.stopped.title)
@@ -155,11 +218,10 @@ async function wrongFile() {
   )
   const { page, screen, tap, messages, context } = app
   await receive(app)
-  await tap(texts.home.withdraw)
-  await tap(texts.withdraw.submit)
+  await app.withdrawAll('75')
   await screen(texts.stopped.title)
   await app.alert(texts.problems.file)
-  await page.getByText(texts.stopped.nothingSent).waitFor()
+  await page.getByText(texts.stopped.nothingSent.split('. ')[0]).waitFor()
   altered = false
   await tap(texts.stopped.retry)
   await screen(texts.done.title)
@@ -174,11 +236,10 @@ async function failedDownload() {
   const { page, screen, tap, context } = app
   await receive(app)
   assert.equal(await page.getByRole('alert').textContent(), '')
-  await tap(texts.home.withdraw)
-  await tap(texts.withdraw.submit)
+  await app.withdrawAll('75')
   await screen(texts.stopped.title)
   await app.alert(texts.problems.download)
-  await page.getByText(texts.stopped.nothingSent).waitFor()
+  await page.getByText(texts.stopped.nothingSent.split('. ')[0]).waitFor()
   await page.unroute(files)
   await tap(texts.stopped.retry)
   await screen(texts.done.title)
@@ -191,10 +252,9 @@ async function stalledDownload() {
   const app = await open((page) =>
     page.route('**/transact_1x1.zkey', (route) => (++asked > 1 ? route.continue() : undefined))
   )
-  const { screen, tap, context } = app
+  const { screen, context } = app
   await receive(app)
-  await tap(texts.home.withdraw)
-  await tap(texts.withdraw.submit)
+  await app.withdrawAll('75')
   await screen(texts.wait.prepare)
   await screen(texts.done.title)
   assert.equal(asked, 2)
@@ -210,11 +270,10 @@ async function ordinaryPage() {
       await route.fulfill({ response, headers })
     })
   )
-  const { page, screen, tap, messages, context } = app
+  const { page, screen, messages, context } = app
   await receive(app)
   assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), false)
-  await tap(texts.home.withdraw)
-  await tap(texts.withdraw.submit)
+  await app.withdrawAll('75')
   await screen(texts.done.title)
   assert.equal(await page.locator('#app').getAttribute('data-engine'), 'snarkjs')
   assert.deepEqual(messages, [])
@@ -240,26 +299,29 @@ async function start() {
 async function smallPayments() {
   const app = await open(undefined, smallBase)
   const { page, screen, tap, context } = app
+  const refused = () => app.alert(texts.problems['only small'].split('. ')[0])
   await receive(app)
   await tap(texts.home.withdraw)
   await page.getByLabel(texts.withdraw.all('0'), { exact: true }).waitFor()
-  await tap(texts.withdraw.submit)
-  await app.alert(texts.problems['only small'])
+  await tap(texts.withdraw.next)
+  await refused()
   await page.getByLabel(texts.withdraw.part).check()
   await page.getByLabel(texts.withdraw.amount).fill('30')
-  await tap(texts.withdraw.submit)
-  await app.alert(texts.problems['only small'])
+  await tap(texts.withdraw.nextWith('30'))
+  await refused()
   await page.getByLabel(texts.withdraw.small('75', '100')).check()
-  await tap(texts.withdraw.submit)
+  await app.review('30')
+  await tap(texts.withdraw.submit('30'))
   await screen(texts.done.title)
   await tap(texts.done.close)
-  await page.getByText(texts.home.available('45')).waitFor()
+  await app.balance('45')
   await tap(texts.home.withdraw)
   await page.getByLabel(texts.withdraw.small('45', '100')).check()
   await page.getByLabel(texts.withdraw.all('45'), { exact: true }).waitFor()
-  await tap(texts.withdraw.submit)
+  await app.review('45')
+  await tap(texts.withdraw.submit('45'))
   await screen(texts.done.title)
-  await page.getByText(texts.done.body('45')).waitFor()
+  await page.getByText(texts.usdc('45')).waitFor()
   await context.close()
 }
 
@@ -269,22 +331,57 @@ async function partSent() {
   const { page, screen, tap, context } = app
   await receive(app)
   await tap(texts.home.receive)
-  await page.getByText(texts.home.available('150')).waitFor()
-  await tap(texts.home.withdraw)
-  await tap(texts.withdraw.submit)
+  await page.getByText(texts.home.ready).waitFor()
+  await app.balance('150')
+  await app.withdrawAll('150')
   await page.getByText(texts.wait.part(2, 2)).waitFor()
   await screen(texts.wait.prepare)
   await context.setOffline(true)
   await screen(texts.stopped.title)
   await page.getByText(texts.stopped.partSent('75', '150')).waitFor()
   await page.getByText(texts.stopped.restKept).waitFor()
-  assert.equal(await page.getByText(texts.stopped.nothingSent).count(), 0)
+  assert.equal(await page.getByText(texts.stopped.nothingSent.split('. ')[0]).count(), 0)
   await tap(texts.back)
-  await page.getByText(texts.home.outdated).waitFor()
+  await page.getByText(texts.home.outdated.split('. ')[0]).waitFor()
   assert.equal(await page.getByRole('button', { name: texts.home.withdraw }).count(), 0)
   await context.setOffline(false)
   await tap(texts.home.check)
-  await page.getByText(texts.home.available('75')).waitFor()
+  await app.balance('75')
+  await context.close()
+}
+
+/** The language of the device, the switch, a computer, and leaving from the screen. */
+async function inEnglish() {
+  const wide = { locale: 'en-US', viewport: { width: 1280, height: 760 } }
+  const app = await open(undefined, base, wide)
+  const { page, screen, tap, context, t } = app
+  await screen(t.start.title)
+  await tap(t.dock.otherLanguage)
+  await page.getByRole('heading', { name: texts.start.title, exact: true }).waitFor()
+  await tap(texts.dock.otherLanguage)
+  await page.locator('html[lang=en]').waitFor()
+  await receive(app)
+  await tap(t.home.withdraw)
+  await page.getByLabel(t.withdraw.part).check()
+  await page.getByLabel(t.withdraw.amount).fill('30.50')
+  await app.review('30.50')
+  await tap(t.withdraw.submit('30.50'))
+  await screen(t.done.title)
+  await page.getByText(t.usdc('44.50')).waitFor()
+  await tap(t.done.close)
+  await tap(t.dock.exit)
+  await tap(t.exit.stay)
+  await screen(t.home.title)
+  await tap(t.dock.exit)
+  await tap(t.exit.leave)
+  await screen(t.start.title)
+  await context.close()
+}
+
+/** A device in a language the app doesn't speak gets English. */
+async function otherLanguage() {
+  const { screen, context } = await open(undefined, base, { locale: 'fr-FR' })
+  await screen(english.start.title)
   await context.close()
 }
 
@@ -298,6 +395,8 @@ try {
     start(),
     partSent(),
     smallPayments(),
+    inEnglish(),
+    otherLanguage(),
   ])
   console.log('browser test passed')
 } finally {

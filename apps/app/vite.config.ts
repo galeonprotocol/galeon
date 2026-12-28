@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { type ViteDevServer, defineConfig } from 'vite'
 import { vaultBinding } from './src/chain/abi.ts'
 import { NETWORK_FIELDS, parseNetwork } from './src/chain/network.ts'
-import { texts } from './src/ui/texts.ts'
+import { LANGUAGES, pickLanguage } from './src/ui/texts/index.ts'
 
 const here = (path: string) => join(import.meta.dirname, path)
 
@@ -27,14 +27,44 @@ function networkFile(): string {
   return JSON.stringify(file, NETWORK_FIELDS)
 }
 
-/** What shows while the script loads, from the same file as every other text. */
+/** What shows while the script loads, in the language of the device. */
 const firstTexts = (network: string) => ({
   name: 'first-texts',
-  transformIndexHtml: (html: string) =>
-    html
-      .replaceAll('%SIMULATED%', network === 'null' ? texts.simulated : texts.testNetwork)
-      .replaceAll('%LOADING%', texts.loading),
+  transformIndexHtml(html: string) {
+    const blocks = Object.entries(LANGUAGES).map(([language, texts]) => {
+      const notice = network === 'null' ? texts.simulated : texts.testNetwork
+      return `<div class="opening" lang="${language}"><p class="notice">${notice}</p><p>${texts.loading}</p><progress aria-label="${texts.loading}"></progress></div>`
+    })
+    return html
+      .replace('<!-- first texts -->', blocks.join(''))
+      .replace('<!-- language -->', languageScript)
+  },
 })
+const languageScript = `<script>document.documentElement.lang = (${pickLanguage.toString()})(navigator.languages)</script>`
+
+/**
+ * Switzer sets the titles and digits when its files are there (`pnpm --filter @galeon/app fonts`). Its license
+ * keeps them out of this repository, so without them the open font sets everything.
+ */
+const switzer = (weight: number) => `/fonts/switzer-${weight}.woff2`
+const face = (family: string, weight: number, file: string, more = '') =>
+  `@font-face{font-family:"${family}";font-weight:${weight};font-display:swap;src:url(${file}) format("woff2")${more}}`
+/** The digits of amounts in running text. Atkinson's slashed zero stays in the addresses. */
+const DIGITS = ';unicode-range:U+30-39'
+const titleFont = {
+  name: 'title-font',
+  transformIndexHtml() {
+    const missing = [300, 400, 500].some((weight) => !existsSync(here(`public${switzer(weight)}`)))
+    if (missing) return []
+    const faces = [
+      face('Switzer', 300, switzer(300)),
+      face('Switzer', 400, switzer(400)),
+      face('Switzer Digits', 400, switzer(400), DIGITS),
+      face('Switzer Digits', 600, switzer(500), DIGITS),
+    ]
+    return [{ tag: 'style', children: faces.join(''), injectTo: 'head' as const }]
+  },
+}
 
 /** Serves the list that `organisation approve` writes, as it is at each request. */
 const serveApprovals = (server: Pick<ViteDevServer, 'middlewares'>): void => {
@@ -60,7 +90,7 @@ export default defineConfig(({ isPreview }) => {
   const network = networkFile()
   return {
     server,
-    plugins: [firstTexts(network), approvals],
+    plugins: [firstTexts(network), titleFont, approvals],
     define: { __CIRCUITS__: readFileSync(circuits, 'utf8'), __NETWORK__: network },
     oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
     worker: { format: 'es' },
