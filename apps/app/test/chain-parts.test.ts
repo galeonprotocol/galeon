@@ -74,7 +74,8 @@ describe('the network file', () => {
     expect(services.pay).toBeUndefined()
     expect(get).not.toHaveBeenCalled()
     await expect(services.prepare?.()).rejects.toThrow('artifact download')
-    expect(get.mock.calls.map(([url]) => url)).toEqual([files.wasm.url, files.zkey.url])
+    // One file after the other, and each is tried twice.
+    expect(get.mock.calls.map(([url]) => url)).toEqual([files.wasm.url, files.wasm.url])
     vi.unstubAllGlobals()
   })
 })

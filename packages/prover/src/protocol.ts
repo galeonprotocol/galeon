@@ -39,12 +39,16 @@ export interface ProveMessage {
   /** Where `wasm/threads/prover.js` is served. */
   readonly arkworksUrl?: string
   readonly threads: number
+  /** Longest wait for new data while a file downloads. */
+  readonly stallMs: number
   readonly files: CircuitFiles
   readonly input: CircuitInput
 }
 
 /** `broken` means the engine failed, not the request, so the other engine may still work. */
 export type ProveReply =
+  /** A file is still arriving. */
+  | { readonly loading: true }
   /** The files are here and proving starts. */
   | { readonly proving: true }
   | { readonly ok: true; readonly result: Groth16Result }

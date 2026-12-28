@@ -2,11 +2,11 @@
 import { proveRequest } from '@galeon/wallet-core'
 import { groth16, zKey } from 'snarkjs'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { arkworks, snarkjs } from '../src/engines.js'
-import { type Artifacts, type ProvingWorker, createProver } from '../src/index.js'
-import type { EngineName, ProveMessage, ProveReply } from '../src/protocol.js'
+import { type Artifacts, createProver } from '../src/index.js'
+import type { ProveReply } from '../src/protocol.js'
 import { defaultThreads } from '../src/prover.js'
 import { ProvingSession } from '../src/session.js'
+import { local } from './local-worker.js'
 import { changed, rust, serve, sha256, steps, sums } from './files.js'
 
 const files = {
@@ -36,41 +36,6 @@ beforeAll(async () => {
 afterAll(() => web.close())
 afterEach(() => void vi.unstubAllGlobals())
 
-const engines = { arkworks: arkworks(rust), snarkjs }
-type Answer = (message: ProveMessage) => Promise<ProveReply | undefined>
-
-/** A worker on this thread that runs the real session. `intercept` can act before it. */
-function local(intercept?: Answer) {
-  const used: EngineName[] = []
-  const stopped: ProvingWorker[] = []
-  const workers: ProvingWorker[] = []
-  const createWorker = () => {
-    const session = new ProvingSession(async ({ engine }) => engines[engine])
-    let live = true
-    const worker: ProvingWorker = {
-      onmessage: null,
-      onerror: null,
-      terminate: () => {
-        live = false
-        stopped.push(worker)
-      },
-      postMessage: (message) => {
-        used.push(message.engine)
-        void (async () => {
-          const data =
-            (await intercept?.(message)) ??
-            (await session.answer(message, () => {
-              if (live) worker.onmessage?.({ data: { proving: true } } as MessageEvent<ProveReply>)
-            }))
-          if (live) worker.onmessage?.({ data } as MessageEvent<ProveReply>)
-        })()
-      },
-    }
-    workers.push(worker)
-    return worker
-  }
-  return { createWorker, used, workers, stopped }
-}
 const arkworksUrl = 'https://wallet.example/prover.js'
 const isolated = () => vi.stubGlobal('crossOriginIsolated', true)
 
@@ -292,16 +257,35 @@ describe('when arkworks breaks', () => {
     expect(setup.used).toEqual(['arkworks', 'snarkjs'])
   })
 
-  it('keeps the engine when a download is too slow', async () => {
+  it('keeps the engine when the worker goes silent before the files are here', async () => {
     isolated()
     const setup = local(() => new Promise(() => {}))
     const prover = createProver({ artifacts, arkworksUrl, timeoutMs: 1000, ...setup })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const slow = expect(prover.prove('deposit', steps.input)).rejects.toThrow('artifact download')
-    await vi.advanceTimersByTimeAsync(15 * 60_000)
+    await vi.advanceTimersByTimeAsync(60_000)
     await slow
     vi.useRealTimers()
     expect(prover.engine).toBe('arkworks')
+  })
+
+  it('waits as long as the worker says that files are arriving', async () => {
+    const setup = local(() => new Promise(() => {}))
+    const prover = createProver({ artifacts, ...setup })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let ended = false
+    const slow = prover.prove('deposit', steps.input).catch((err: unknown) => {
+      ended = true
+      return err
+    })
+    for (let i = 0; i < 40; i++) {
+      await vi.advanceTimersByTimeAsync(50_000)
+      setup.workers[0].onmessage?.({ data: { loading: true } } as MessageEvent<ProveReply>)
+    }
+    expect(ended).toBe(false)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await slow).toMatchObject({ code: 'artifact download' })
+    vi.useRealTimers()
   })
 
   it('reports an engine that cannot start', async () => {
@@ -309,6 +293,7 @@ describe('when arkworks breaks', () => {
     const message = {
       engine: 'arkworks',
       threads: 4,
+      stallMs: 1000,
       files: artifacts.deposit!,
       input: {},
     } as const

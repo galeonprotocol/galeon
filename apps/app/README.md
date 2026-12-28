@@ -119,7 +119,7 @@ Vite builds the app into static files, because it has no server and no pages to 
 - On a network, a call is tried before it is sent, so a refusal costs nothing. Once sent, a withdrawal without a receipt counts as unknown, because it can still land.
 - What the app reads must match the vault's summary at the same block: notes, envelopes, spent notes and registered owners. The summary comes from the same endpoint, so this finds gaps and mistakes. It doesn't replace an endpoint you trust.
 - A withdrawal is done only when the vault shows it, whatever the sender answered. With `readTag` set to `safe` or `finalized` that takes many minutes, and until then the app says it doesn't know.
-- The circuit files, about 29 MB, start to download once the wallet is created, and the screen doesn't wait for them. If that fails, the withdrawal downloads them. They are gone when the page closes.
+- The circuit files, about 29 MB, start to download once the wallet is created, and the screen doesn't wait for them. If that fails before a withdrawal needs them, the withdrawal downloads them. A withdrawal already waiting for them stops, and trying again downloads them. A slow download carries on while data keeps coming. After 30 seconds without any, it is tried once more, and then the withdrawal stops with the money in place. The files are gone when the page closes.
 - A circuit file with the wrong hash is refused, and the money stays in the balance. The hashes are fixed when the app is built.
 
 ## Tests

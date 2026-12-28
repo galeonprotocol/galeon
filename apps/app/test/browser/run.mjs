@@ -185,6 +185,22 @@ async function failedDownload() {
   await context.close()
 }
 
+/** The early download gets no answer. The withdrawal waits for its second try, not for minutes. */
+async function stalledDownload() {
+  let asked = 0
+  const app = await open((page) =>
+    page.route('**/transact_1x1.zkey', (route) => (++asked > 1 ? route.continue() : undefined))
+  )
+  const { screen, tap, context } = app
+  await receive(app)
+  await tap(texts.home.withdraw)
+  await tap(texts.withdraw.submit)
+  await screen(texts.wait.prepare)
+  await screen(texts.done.title)
+  assert.equal(asked, 2)
+  await context.close()
+}
+
 /** Safari, Firefox and in-app browsers don't isolate the page, so snarkjs has to do. */
 async function ordinaryPage() {
   const app = await open((page) =>
@@ -277,6 +293,7 @@ try {
     journey(),
     wrongFile(),
     failedDownload(),
+    stalledDownload(),
     ordinaryPage(),
     start(),
     partSent(),
