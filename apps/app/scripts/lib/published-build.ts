@@ -15,9 +15,9 @@ export const needsVault = (deployment: Deployment | undefined): Plugin => ({
 
 /** Names of code that stands in for something real. None of it belongs in `src`. */
 const STAND_IN = /(^|[/.-])(simulated|demo|mock|fake|stub)([/.-]|$)|double[/.]/i
-/** The files served as they are: the prover, the circuit of a withdrawal and the title font. */
+/** The files served as they are: the prover, the circuits of the two ways out and the title font. */
 const PUBLIC =
-  /^(arkworks\/.+|circuits\/[0-9a-f]{12}\/transact_1x1\.(wasm|zkey)|fonts\/switzer-\d+\.woff2)$/
+  /^(arkworks\/.+|circuits\/[0-9a-f]{12}\/(transact_1x1|ragequit)\.(wasm|zkey)|fonts\/switzer-\d+\.woff2)$/
 
 const slashes = (path: string) => path.split(sep).join('/')
 

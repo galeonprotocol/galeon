@@ -78,13 +78,17 @@ interface HomeProps {
 }
 
 function Actions({ app, state, screen }: HomeProps) {
-  const t = useUi().texts.home
+  const { texts } = useUi()
+  const t = texts.home
   const { problem } = screen
+  // Money that isn't approved has only this way out.
+  const canReturn = !problem && !state.outdated && state.wallet.balance > state.wallet.available
   const canWithdraw = !problem && !state.outdated && state.wallet.available > 0n
   return (
     <>
       {problem && <Button onClick={() => app.home()} text={t.check} />}
       {canWithdraw && <Button onClick={() => app.openWithdraw()} text={t.withdraw} />}
+      {canReturn && <Button quiet onClick={() => void app.openReturn()} text={texts.return.open} />}
     </>
   )
 }

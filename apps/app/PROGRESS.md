@@ -7,6 +7,7 @@
 - Withdrawals survive a lost answer, no connection, a payment that waits for approval and a stale proof.
 - Generated withdrawals over a vault that drops, delays and reorders answers. In those runs, what left the vault matches what the app said.
 - Public returns by anyone are read, through the vault's `PublicReturn` event.
+- A person can take a payment back in the open, from their own account and paying their own gas. It follows the rules of a withdrawal for lost answers. Tested with real proofs and signed transactions, against the vault double.
 - Received payments under 1 USDC stay out of withdrawals until the person adds them.
 - The circuit files download in the background once the wallet is created.
 - The approved design in `src/ui`, for phones and computers, in Spanish and English. It follows the language of the device, and every screen has the switch.
@@ -27,7 +28,8 @@
 
 - Nothing has run against the contract's own code. `src/chain/deployment.ts` is empty until the test vault has an address, so the app can't be built for publishing.
 - The vault's `paused` and `switchedOff` flags aren't read. The first vault never sets them.
-- Making a public return from the app. It only reads those of others.
+- A public return through the relay. The person's address needs ETH, which people don't have.
+- Moving money out of the person's own address. The app can't, so what a public return puts there is lost when the page closes.
 - Restore.
 - The app doesn't say so when the approvals list is missing. The money shows as waiting.
 - A withdrawal of several payments goes to one address, so those transfers can be linked.

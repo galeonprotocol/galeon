@@ -13,8 +13,8 @@ import './ui/styles/withdraw.css'
 import './ui/styles/screens.css'
 import './ui/styles/wide.css'
 
-/** Addresses and hashes of the files a withdrawal needs, fixed when the app is built. */
-declare const __WITHDRAWAL_FILES__: CircuitFiles
+/** Addresses and hashes of the files the proofs need, fixed when the app is built. */
+declare const __CIRCUIT_FILES__: Record<'transact_1x1' | 'ragequit', CircuitFiles>
 
 const ARKWORKS = '/arkworks/prover.js'
 const CHECK_EVERY_MS = 5000
@@ -34,7 +34,7 @@ const leave = () => {
 async function start(): Promise<void> {
   // Some browsers have no cryptography, or only on secure pages. Better said now than after a tap.
   if (!globalThis.crypto?.subtle) throw new Error('no Web Crypto')
-  const services = connect(deployment, __WITHDRAWAL_FILES__, ARKWORKS)
+  const services = connect(deployment, __CIRCUIT_FILES__, ARKWORKS)
   const draw = (state: AppState) => {
     root.dataset.engine = services.prover.engine // for the browser test and for checking a phone
     if (app) render(<Root {...{ app, state, language, leave }} />, root)

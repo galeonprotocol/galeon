@@ -38,6 +38,8 @@ export type Problem =
   | 'spent'
   /** Whoever sends the calls turned this one down. */
   | 'sender'
+  /** A public return, and the person's own address has nothing to pay the network with. */
+  | 'no gas'
   /** The wallet couldn't be registered, or nobody knows whether it was. */
   | 'create'
   /** The vault runs code that this app wasn't made for, so nobody new can join. */
@@ -62,7 +64,7 @@ const REASONS: Readonly<Record<string, Problem>> = {
 
 export function problemOf(err: unknown): Problem {
   if (err instanceof ConnectionError) return err.unanswered ? 'unknown' : 'offline'
-  if (err instanceof NotSent) return 'sender'
+  if (err instanceof NotSent) return err.code === 'no gas' ? 'no gas' : 'sender'
   if (err instanceof WalletError) return REASONS[err.reason] ?? 'failed'
   if (err instanceof ProverError) return REASONS[err.code] ?? 'failed'
   return 'failed'

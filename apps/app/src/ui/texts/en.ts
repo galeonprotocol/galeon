@@ -30,6 +30,8 @@ export const en: Texts = {
     withdraw:
       'An address is like | an account number. If you use a new one each time, | it is harder to tell | that the withdrawals are yours.',
     wait: 'Your phone prepares the withdrawal | itself, so it takes | a few seconds. The keys to your money | never leave it.',
+    return:
+      'The check confirms | that the payment can be withdrawn | in private. If you don’t want to wait for it, | you can still take your money out, | but everyone sees that it was yours.',
     questions: [
       {
         question: 'Who can see | my money?',
@@ -100,6 +102,23 @@ export const en: Texts = {
     final: 'A withdrawal | cannot be returned.',
     submit: (amount) => `Withdraw ${amount} USDC`,
   },
+  return: {
+    open: 'Take it out in public',
+    title: 'Take out a payment | in public',
+    choose: 'Choose the payment',
+    waiting: 'Being checked',
+    checked: 'Checked',
+    warning:
+      'Everyone will be able to see, | forever, | that this payment was yours: | who sent it, the amount | and your address.',
+    changeWarning:
+      'Everyone will be able to see, | forever, | that this money was yours, | with the amount and your address. | Also that the withdrawal | it was left from was yours.',
+    wait: 'If you wait for the check, | you can withdraw it in private.',
+    to: 'Goes to your own address',
+    stays:
+      'This test | cannot move the money | from that address. If you close the page, | you lose it.',
+    submit: (amount) => `Take out ${amount} USDC in public`,
+    done: 'The money is | in your own address, | where everyone can see it.',
+  },
   wait: {
     create: 'Creating | your wallet',
     prepare: 'Preparing | your withdrawal',
@@ -149,6 +168,8 @@ export const en: Texts = {
     file: 'A file of the app | arrived damaged | and we did not use it.',
     spent: 'That money already left | this wallet. Check your balance.',
     sender: 'The service | that sends withdrawals | is not available. Try later.',
+    'no gas':
+      'To take it out in public, | your address needs | a little test ETH, | and it doesn’t have enough.',
     create: 'The wallet | could not be created. Try again.',
     update:
       'The system changed | and this app is not | up to date yet. For now, | no wallets can be created. Try later.',

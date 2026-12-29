@@ -136,6 +136,15 @@ Vite builds the app into static files, because it has no server and no pages to 
 - The circuit files, about 29 MB, start to download once the wallet is created, and the screen doesn't wait for them. If that fails before a withdrawal needs them, the withdrawal downloads them. A withdrawal already waiting for them stops, and trying again downloads them. A slow download carries on while data keeps coming. After 30 seconds without any, it is tried once more, and then the withdrawal stops with the money in place. The files are gone when the page closes.
 - A circuit file with the wrong hash is refused, and the money stays in the balance. The hashes are fixed when the app is built.
 
+## Taking a payment back in the open
+
+A public return pays a whole payment to the person's own registered address and needs no approval. Everyone can see that the payment was theirs, so the private withdrawal stays the main way out. The app offers the return for money that isn't approved, and after a private withdrawal that stopped with nothing on its way. The screen says what will be seen before the button. For what is left of an earlier withdrawal, it also says that the return shows whose that withdrawal was.
+
+- The person's own account sends it and pays the gas. The vault takes the call from nobody else, so it is tried at the node first. Without enough ETH, nothing is sent.
+- It is the same machine as a withdrawal, in `src/wallet/withdrawal.ts`: one call at a time, the vault has the last word on a lost answer, and nobody can leave while one is open. Sending it again takes the place of the first transaction, so it can't cost gas twice.
+- Its circuit files, about 11 MB, are downloaded only when someone makes one.
+- The app can't move money out of that address yet, and the recovery phrase isn't shown. The screen says so.
+
 ## Tests
 
 ```bash

@@ -6,6 +6,7 @@ import {
   type AdmitEvent,
   type DepositEvent,
   type EventPosition,
+  type ExitEvent,
   type KeyEvent,
   type Proof,
   type TransactEvent,
@@ -19,6 +20,7 @@ import {
   commitment,
   depositId,
   outputLeaves,
+  spentNullifiers,
   precommitment,
   seal,
   vaultStateOf,
@@ -27,6 +29,7 @@ import {
 import {
   ConnectionError,
   type Receipt,
+  type ReturnCall,
   RevertedError,
   type SignKeys,
   type Vault,
@@ -91,7 +94,7 @@ export class UnrulyVault implements Vault {
   readonly #states = new Map<number, VaultState>()
   readonly #valid = new WeakMap<Proof, Promise<boolean>>()
   #clock = 1_800_000_000
-  #late: { readonly call: WithdrawCall; steps: number }[] = []
+  #late: { readonly call: WithdrawCall | ReturnCall; steps: number }[] = []
 
   constructor(private readonly rules: Rules = { rootFirst: true, oldRoots: 0 }) {}
 
@@ -140,7 +143,15 @@ export class UnrulyVault implements Vault {
     this.#emit<AdmitEvent>({ kind: 'admit', leaf: H(label) })
   }
 
-  async withdraw(call: WithdrawCall): Promise<Receipt> {
+  withdraw(call: WithdrawCall): Promise<Receipt> {
+    return this.#take(call)
+  }
+
+  publicReturn(call: ReturnCall): Promise<Receipt> {
+    return this.#take(call)
+  }
+
+  async #take(call: WithdrawCall | ReturnCall): Promise<Receipt> {
     await this.#step()
     const fate = this.luck.fate()
     if (fate === 'unsent') throw new ConnectionError()
@@ -193,13 +204,24 @@ export class UnrulyVault implements Vault {
     this.#clock += seconds
   }
 
-  async #check(call: WithdrawCall): Promise<void> {
+  async #check(call: WithdrawCall | ReturnCall): Promise<void> {
     const refuse = (reason: string): never => {
       throw new WalletError(reason)
     }
+    if ('terms' in call) {
+      const { commitment: cm, keystoreRoot, owner, value, label, deadline } = call.terms
+      if (this.#spent(call.nullifier)) refuse('spent')
+      if (BigInt(this.#clock) >= deadline) refuse('deadline')
+      const said = [call.nullifier, cm, keystoreRoot, owner, value, VAULT.token, label]
+      if (call.proof.publicSignals.join() !== said.join()) refuse('signals')
+      if (keystoreRoot !== this.#state(this.#log.length).keystore.root) refuse('old root')
+      if (!outputLeaves(this.#log).some((x) => x.cm === cm)) refuse('note')
+      if (!(await this.#verified('ragequit', call.proof))) refuse('proof')
+      return
+    }
     const signals = call.proof.publicSignals.map(BigInt)
     const [nullifier, , ...rest] = signals
-    const spent = this.#log.some((e) => e.kind === 'transact_1x1' && e.nullifier === nullifier)
+    const spent = this.#spent(nullifier)
     if (spent && !this.rules.rootFirst) refuse('spent')
     const current = Array.from({ length: this.rules.oldRoots + 1 }, (_, i) =>
       this.#roots(this.#log.length - i)
@@ -209,9 +231,17 @@ export class UnrulyVault implements Vault {
     if (BigInt(this.#clock) >= call.deadline) refuse('deadline')
     const context = withdrawContext(VAULT, withdrawTerms(call))
     if (rest.slice(3).join() !== [call.amount, VAULT.token, context].join()) refuse('signals')
-    const valid = this.#valid.get(call.proof) ?? verify('transact_1x1', call.proof)
-    this.#valid.set(call.proof, valid)
-    if (!(await valid)) refuse('proof')
+    if (!(await this.#verified('transact_1x1', call.proof))) refuse('proof')
+  }
+
+  #spent(nullifier: bigint): boolean {
+    return spentNullifiers(this.#log).includes(nullifier)
+  }
+
+  #verified(circuit: 'transact_1x1' | 'ragequit', proof: Proof): Promise<boolean> {
+    const valid = this.#valid.get(proof) ?? verify(circuit, proof)
+    this.#valid.set(proof, valid)
+    return valid
   }
 
   /** The vault after its first `length` events. It never changes them, so each is kept. */
@@ -227,8 +257,14 @@ export class UnrulyVault implements Vault {
     return [state, keystore, asp].map((t) => t.root).join()
   }
 
-  async #land(call: WithdrawCall): Promise<Receipt> {
+  async #land(call: WithdrawCall | ReturnCall): Promise<Receipt> {
     await this.#check(call)
+    if ('terms' in call) {
+      const receipt = this.#emit<ExitEvent>({ kind: 'exit', nullifier: call.nullifier })
+      const { owner, value } = call.terms
+      this.payouts.push({ destination: owner, amount: value, height: receipt.height })
+      return receipt
+    }
     const [nullifier, cm] = call.proof.publicSignals.map(BigInt)
     const receipt = this.#emit<TransactEvent>((time) => ({
       ...{ kind: 'transact_1x1', nullifier, amountOut: call.amount },

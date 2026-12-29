@@ -101,6 +101,24 @@ describe('a call', () => {
     expect(envelopes).toEqual(['0x08', '0x09'])
   })
 
+  it('is what the vault reads, for every public return of the vectors', () => {
+    const returns = calls.filter((c) => c.circuit === 'ragequit')
+    expect(returns.length).toBeGreaterThan(1)
+    for (const call of returns) {
+      const [nullifier, ...rest] = call.signals.map(BigInt)
+      const [commitment, keystoreRoot, owner, value, , label] = rest
+      const { proof, bytes } = proofFor(call)
+      const said = { commitment, keystoreRoot, value, label, fee: 0n, deadline: 1_800_003_600n }
+      const mine = galeonVault.encodePublicReturn({
+        ...{ nullifier, proof },
+        terms: { ...said, owner, feeRecipient: 0n },
+      })
+      const terms = { ...said, owner: hexAddress(owner), feeRecipient: hexAddress(0n) }
+      const signed = { signature: '0x', proof: bytes }
+      expect(mine).toBe(encodeCall('publicReturn', { nullifier, terms, ...signed }))
+    }
+  })
+
   it('is what the vault reads, for every registration of the vectors', () => {
     interface Registration {
       readonly fields: { readonly name: string; readonly value: string }[]
@@ -134,7 +152,7 @@ describe('a call', () => {
   })
 
   it('has every coordinate of the proof in its place', () => {
-    for (const call of calls.filter((c) => c.circuit !== 'ragequit')) {
+    for (const call of calls) {
       const { proof, bytes } = proofFor(call)
       expect('0x' + Buffer.from(proofBytes(proof)).toString('hex')).toBe(bytes)
     }

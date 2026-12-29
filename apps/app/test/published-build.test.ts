@@ -97,6 +97,7 @@ describe('the published build', () => {
     for (const path of [
       'arkworks/a/b.js',
       `${circuit}/transact_1x1.zkey`,
+      `${circuit}/ragequit.wasm`,
       'fonts/switzer-300.woff2',
     ])
       put(path)

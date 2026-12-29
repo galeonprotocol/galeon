@@ -26,6 +26,8 @@ export type Screen =
   | { readonly name: 'home'; readonly problem?: Problem }
   /** What the person sees stays as it was when they opened the form. */
   | ({ readonly name: 'withdraw'; readonly problem?: Problem } & Offer)
+  /** The payments that can be taken back in the open, for the person to choose one. */
+  | { readonly name: 'return'; readonly notes: WalletView['notes'] }
   | { readonly name: 'wait'; readonly task: 'create' | Task }
   /** The withdrawal stopped. `sent` of `amount` went out before that. */
   | {
@@ -33,8 +35,15 @@ export type Screen =
       readonly problem: Problem
       readonly sent: bigint
       readonly amount: bigint
+      /** It was a public return. */
+      readonly inPublic: boolean
     }
-  | { readonly name: 'done'; readonly amount: bigint; readonly destination: bigint }
+  | {
+      readonly name: 'done'
+      readonly amount: bigint
+      readonly destination: bigint
+      readonly inPublic: boolean
+    }
 
 export interface AppState {
   readonly screen: Screen
@@ -57,6 +66,14 @@ export interface Services {
   /** Downloads what a withdrawal needs, so that it doesn't have to wait for it. */
   prepare?(): Promise<void>
 }
+
+/** Problems of a private withdrawal that trying again may not solve. Nothing is on its way. */
+const NO_WAY_OUT: ReadonlySet<Problem> = new Set([
+  ...(['changed', 'download', 'file', 'sender', 'failed'] as const),
+])
+/** Whether a withdrawal that stopped can give way to a public return. */
+export const canReturnInstead = (screen: Screen): boolean =>
+  screen.name === 'stopped' && !screen.inPublic && NO_WAY_OUT.has(screen.problem)
 
 const EMPTY: WalletView = {
   balance: 0n,
@@ -81,7 +98,9 @@ export class App {
   #shown = 0
   /** The first read that is new enough to say the balance is up to date. */
   #newEnough = 0
-  #withdrawal: { readonly run: Withdrawal; readonly destination: bigint } | undefined
+  #withdrawal:
+    | { readonly run: Withdrawal; readonly destination: bigint; readonly inPublic: boolean }
+    | undefined
 
   constructor(
     services: Services,
@@ -182,7 +201,7 @@ export class App {
         await this.#refresh(session)
         return refuse('amount changed', offerOf(this.#state.wallet))
       }
-      this.#withdrawal = { run, destination }
+      this.#withdrawal = { run, destination, inPublic: false }
     } catch (err) {
       const problem = problemOf(err)
       if (problem !== 'only small' && problem !== 'needs small') return refuse(problem)
@@ -190,6 +209,42 @@ export class App {
       const failed = await this.#refresh(session).then(() => undefined, problemOf)
       return failed ? refuse(failed) : refuse(problem, offerOf(this.#state.wallet))
     }
+    await this.#run()
+  }
+
+  /**
+   * Offers to take a payment back in the open: from home, one that isn't approved, and after a
+   * private withdrawal that can't go on, any of them.
+   */
+  async openReturn(): Promise<void> {
+    const session = this.#session
+    const { screen, wallet, outdated } = this.#state
+    if (!session) return
+    if (screen.name === 'home' && !screen.problem && !outdated) {
+      const notes = wallet.notes.filter((n) => !n.approved)
+      if (notes.length) this.#show({ name: 'return', notes })
+    } else if (canReturnInstead(screen)) {
+      // Part of the money may be gone, so it is read again before anything is offered.
+      this.#show({ name: 'wait', task: { step: 'check', part: 1, parts: 1 } })
+      this.#withdrawal = undefined
+      this.#outdate()
+      const problem = await this.#refresh(session).then(() => undefined, problemOf)
+      const { notes } = this.#state.wallet
+      const empty = problem || !notes.length
+      this.#show(empty ? { name: 'home', problem } : { name: 'return', notes })
+    }
+  }
+
+  /** Takes one of the payments on the screen to the person's own address, for all to see. */
+  async returnInPublic(nullifier: bigint): Promise<void> {
+    const session = this.#session
+    const { screen } = this.#state
+    if (!session || screen.name !== 'return') return
+    const chosen = screen.notes.find((n) => n.nullifier === nullifier)
+    if (!chosen) return
+    this.#show({ name: 'wait', task: { step: 'prepare', part: 1, parts: 1 } })
+    const run = Withdrawal.publicReturn(session, { nullifier, amount: chosen.note.value })
+    this.#withdrawal = { run, destination: session.owner, inPublic: true }
     await this.#run()
   }
 
@@ -225,18 +280,19 @@ export class App {
 
   async #run(): Promise<void> {
     if (!this.#withdrawal || !this.#session) return
-    const { run, destination } = this.#withdrawal
+    const { run, destination, inPublic } = this.#withdrawal
     const { amount } = run
     this.#outdate()
     try {
       await run.run((task) => this.#show({ name: 'wait', task }))
     } catch (err) {
-      return this.#show({ name: 'stopped', problem: problemOf(err), sent: run.sent, amount })
+      const problem = problemOf(err)
+      return this.#show({ name: 'stopped', problem, sent: run.sent, amount, inPublic })
     }
     this.#withdrawal = undefined
     // A read from before this moment may still count the money that just left.
     this.#outdate()
-    this.#show({ name: 'done', amount, destination })
+    this.#show({ name: 'done', amount, destination, inPublic })
     // The money is out. If this fails, going home reads the balance again.
     await this.#refresh(this.#session).catch(() => {})
   }

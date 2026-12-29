@@ -31,6 +31,8 @@ export const es = {
     withdraw:
       'Una dirección es como | un número de cuenta. Si usa una nueva cada vez, | es más difícil saber | que los retiros son suyos.',
     wait: 'Su teléfono prepara el retiro | él mismo, y por eso tarda | unos segundos. Las claves de su dinero | nunca salen de él.',
+    return:
+      'La revisión confirma | que el pago se puede retirar | en privado. Si no quiere esperarla, | puede sacar su dinero igual, | pero todos ven que era suyo.',
     questions: [
       {
         question: '¿Quién puede ver | mi dinero?',
@@ -102,6 +104,23 @@ export const es = {
     final: 'Un retiro | no se puede devolver.',
     submit: (amount: string) => `Retirar ${amount} USDC`,
   },
+  return: {
+    open: 'Sacarlo en público',
+    title: 'Sacar un pago | en público',
+    choose: 'Elija el pago',
+    waiting: 'En revisión',
+    checked: 'Ya revisado',
+    warning:
+      'Todos podrán ver, | para siempre, | que este pago era suyo: | quién lo envió, el monto | y su dirección.',
+    changeWarning:
+      'Todos podrán ver, | para siempre, | que este dinero era suyo, | con el monto y su dirección. | También que era suyo | el retiro del que sobró.',
+    wait: 'Si espera la revisión, | puede retirarlo en privado.',
+    to: 'Llega a su propia dirección',
+    stays:
+      'Esta prueba | no puede mover el dinero | desde esa dirección. Si cierra la página, | lo pierde.',
+    submit: (amount: string) => `Sacar ${amount} USDC en público`,
+    done: 'El dinero está | en su propia dirección, | a la vista de todos.',
+  },
   wait: {
     create: 'Creando | su billetera',
     prepare: 'Preparando | su retiro',
@@ -151,6 +170,8 @@ export const es = {
     file: 'Un archivo de la aplicación | llegó dañado | y no lo usamos.',
     spent: 'Ese dinero ya salió | de esta billetera. Revise su saldo.',
     sender: 'El servicio | que envía los retiros | no está disponible. Intente más tarde.',
+    'no gas':
+      'Para sacarlo en público, | su dirección necesita | un poco de ETH de prueba, | y no tiene suficiente.',
     create: 'No se pudo crear | la billetera. Intente otra vez.',
     update:
       'El sistema cambió | y esta aplicación todavía no | está al día. Por ahora | no se pueden crear billeteras. Intente más tarde.',

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The screens. They draw the app's state and pass on what the person does.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import type { App, AppState, Screen } from '../app/app.js'
+import { type App, type AppState, type Screen, canReturnInstead } from '../app/app.js'
 import { parseAddress } from '../app/format.js'
 import { type Ui, UiContext, useUi } from './context.js'
 import { Home } from './home.js'
 import { followKeyboard } from './keyboard.js'
 import { Page } from './page.js'
 import { AddressRow, Alert, Amount, Button, Row, Text } from './parts.js'
+import { PublicReturn } from './return.js'
 import { type Language, LANGUAGES, plain } from './texts/index.js'
 import { type Draft, newDraft, Withdraw } from './withdraw.js'
 
@@ -68,7 +69,8 @@ function Wait({ screen: { task } }: Props<'wait'>) {
   )
 }
 
-function Stopped({ app, screen: { problem, sent, amount } }: Props<'stopped'>) {
+function Stopped({ app, screen }: Props<'stopped'>) {
+  const { problem, sent, amount } = screen
   const { texts, money } = useUi()
   const t = texts.stopped
   const unknown = problem === 'unknown'
@@ -77,6 +79,9 @@ function Stopped({ app, screen: { problem, sent, amount } }: Props<'stopped'>) {
   const actions = (
     <>
       <Button onClick={() => app.retry()} text={unknown ? t.check : t.retry} />
+      {canReturnInstead(screen) && (
+        <Button quiet onClick={() => void app.openReturn()} text={texts.return.open} />
+      )}
       {!unknown && <Button quiet onClick={() => app.home()} text={texts.back} />}
     </>
   )
@@ -106,6 +111,7 @@ function Done({ app, state, screen }: Props<'done'>) {
       actions={<Button onClick={() => app.home()} text={t.close} />}
     >
       <Amount value={screen.amount} />
+      {screen.inPublic && <Text text={texts.return.done} />}
       <div class="panel">
         <AddressRow name={t.to} address={screen.destination} />
         {/* Until the balance is read again, nobody knows what is left. */}
@@ -136,6 +142,7 @@ export function Root({ app, state, leave, ...first }: RootProps) {
   useEffect(() => {
     const sent = screen.name === 'stopped' && screen.sent > 0n
     const destination = parseAddress(draft.destination)
+    if (screen.name === 'done' && screen.inPublic) return
     if ((sent || screen.name === 'done') && destination) used.current.add(destination)
   }, [screen])
   useEffect(() => {
@@ -158,6 +165,7 @@ export function Root({ app, state, leave, ...first }: RootProps) {
       {screen.name === 'withdraw' && (
         <Withdraw {...{ app, state, screen, draft, setDraft, used: used.current }} />
       )}
+      {screen.name === 'return' && <PublicReturn {...{ app, screen }} />}
       {screen.name === 'wait' && <Wait {...{ app, state, screen }} />}
       {screen.name === 'stopped' && <Stopped {...{ app, state, screen }} />}
       {screen.name === 'done' && <Done {...{ app, state, screen }} />}

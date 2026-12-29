@@ -62,6 +62,7 @@ const reopen = (chain: ChainVault, phrase: string) => {
     viewingKey: (owner) => chain.viewingKey(owner),
     register: async () => ({ tx: '', height: 0 }),
     withdraw: (call) => chain.withdraw(call),
+    publicReturn: (call, sign) => chain.publicReturn(call, sign),
   }
   return WalletSession.create(vault, prover, phrase)
 }

@@ -136,7 +136,7 @@ export interface Block {
 
 export class Rpc {
   constructor(
-    private readonly transport: Transport,
+    readonly transport: Transport,
     /** Most blocks to ask logs for in one request. */
     readonly logRange: number
   ) {}

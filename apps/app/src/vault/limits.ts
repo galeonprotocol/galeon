@@ -37,5 +37,6 @@ export function withLimits(vault: Vault, { read, send }: Limits): Vault {
     viewingKey: (owner) => reading(vault.viewingKey(owner)),
     register: (owner, sign) => sending(vault.register(owner, sign)),
     withdraw: (call) => sending(vault.withdraw(call)),
+    publicReturn: (call, sign) => sending(vault.publicReturn(call, sign)),
   }
 }

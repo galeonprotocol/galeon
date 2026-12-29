@@ -2,9 +2,12 @@
 // What the app needs from a vault, whether it is a deployed contract or the double of the tests.
 import {
   type DepositTerms,
+  type OwnerCall,
   type Proof,
+  type PublicReturnTerms,
   type Registration,
   type RegistrationTerms,
+  type SignedCall,
   type VaultIdentity,
   type VaultState,
   type WalletEvent,
@@ -23,6 +26,15 @@ export interface WithdrawCall {
   /** Envelope of the change note, sealed to its owner. */
   readonly envelope: string
 }
+
+/** A public return as it is sent. The vault pays the owner in the terms, and nobody else. */
+export interface ReturnCall {
+  readonly nullifier: bigint
+  readonly terms: PublicReturnTerms
+  readonly proof: Proof
+}
+/** Signs a transaction to the vault from the owner's account, which pays the gas. */
+export type SignOwnerCall = (call: OwnerCall) => SignedCall
 
 export interface DepositCall extends DepositTerms {
   readonly proof: Proof
@@ -91,6 +103,8 @@ export interface Vault {
   /** Registers the keys of `owner`, which signs what the vault asks for. */
   register(owner: bigint, sign: SignKeys): Promise<Receipt>
   withdraw(call: WithdrawCall): Promise<Receipt>
+  /** Takes a whole note to its owner, in the open. */
+  publicReturn(call: ReturnCall, sign: SignOwnerCall): Promise<Receipt>
   /**
    * The viewing key the vault has for `owner` right now. It is only good to look up one's own,
    * because nothing else checks it. Whoever pays uses `payeeKey`.

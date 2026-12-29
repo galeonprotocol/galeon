@@ -6,7 +6,7 @@ import { inspect } from 'node:util'
 import { Trees, vaultStateOf } from '@galeon/wallet-core'
 import { Transaction, addr } from 'micro-eth-signer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Account } from '../scripts/lib/account.js'
+import { testAccount } from '../scripts/lib/test-account.js'
 import {
   approvalKeys,
   approvalsJson,
@@ -343,7 +343,7 @@ describe('checking a deployment', () => {
 describe('an account', () => {
   it('gives each transaction its own number', async () => {
     const { transport, nonces } = node()
-    const account = new Account(payer, VAULT.chain, transport)
+    const account = testAccount(payer, VAULT.chain, transport)
     const call = { to: VAULT.token, data: '0x' + '00'.repeat(32) }
     await Promise.all([account.send(call), account.send(call), account.send(call)])
     expect(nonces).toEqual([0n, 1n, 2n])
@@ -351,7 +351,7 @@ describe('an account', () => {
 
   it('signs for its chain only', async () => {
     const { transport, fixed, chain } = node()
-    const account = new Account(payer, VAULT.chain, transport)
+    const account = testAccount(payer, VAULT.chain, transport)
     expect(hexAddress(account.address)).toBe(addr.fromPrivateKey(payer).toLowerCase())
     fixed.eth_chainId = '0x1'
     await expect(account.send({ to: 5n, data: '0x01' })).rejects.toThrow('another chain')

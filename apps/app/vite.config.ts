@@ -21,20 +21,23 @@ function required(path: string, how: string): string {
 const headers = { 'Document-Isolation-Policy': 'isolate-and-credentialless' }
 
 /**
- * Copies the withdrawal's files to where the app is served from, and returns their hashes for the
- * app's code. New keys get a new address, so no browser cache can hand out old ones.
+ * Copies the files of both ways out to where the app is served from, and returns their hashes for
+ * the app's code. New keys get a new address, so no browser cache can hand out old ones.
  */
-function withdrawalFiles() {
-  const folder = `circuits/${pinnedHash('transact_1x1.zkey').slice(0, 12)}`
+function circuitFiles() {
+  const folderOf = (circuit: string) => pinnedHash(`${circuit}.zkey`).slice(0, 12)
+  const circuits = ['transact_1x1', 'ragequit'] as const
   const kept = existsSync(here('public/circuits')) ? readdirSync(here('public/circuits')) : []
-  for (const old of kept.filter((name) => !folder.endsWith(name))) {
+  for (const old of kept.filter((name) => !circuits.some((c) => folderOf(c) === name))) {
     rmSync(here(`public/circuits/${old}`), { recursive: true })
   }
-  const file = (name: string) => {
-    cpSync(keyFile(name), here(`public/${folder}/${name}`))
-    return { url: `/${folder}/${name}`, sha256: pinnedHash(name) }
+  const file = (circuit: string, name: string) => {
+    const path = `circuits/${folderOf(circuit)}/${name}`
+    cpSync(keyFile(name), here(`public/${path}`))
+    return { url: `/${path}`, sha256: pinnedHash(name) }
   }
-  return { wasm: file('transact_1x1.wasm'), zkey: file('transact_1x1.zkey') }
+  const files = (c: string) => ({ wasm: file(c, `${c}.wasm`), zkey: file(c, `${c}.zkey`) })
+  return Object.fromEntries(circuits.map((c) => [c, files(c)]))
 }
 
 /** What shows while the script loads, in the language of the device. */
@@ -102,7 +105,7 @@ export default defineConfig(({ isPreview, mode }) => {
   return {
     server,
     plugins: [...checks, firstTexts, titleFont, approvals],
-    define: { __WITHDRAWAL_FILES__: JSON.stringify(withdrawalFiles()) },
+    define: { __CIRCUIT_FILES__: JSON.stringify(circuitFiles()) },
     oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
     worker: { format: 'es', plugins: () => (published ? [onlyAppCode(here('.'))] : []) },
     build: { target: 'es2022' },

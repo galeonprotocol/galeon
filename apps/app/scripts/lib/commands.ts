@@ -9,7 +9,8 @@ import { ChainVault } from '../../src/chain/chain-vault.js'
 import type { Network } from '../../src/chain/network.js'
 import { Rpc, type Transport, hexAddress } from '../../src/chain/rpc.js'
 import { ApprovalService, Organisation } from './organisation.js'
-import { Account } from './account.js'
+import type { Account } from '../../src/chain/account.js'
+import { testAccount } from './test-account.js'
 
 export interface Settings {
   readonly network: Network
@@ -78,7 +79,7 @@ export async function commands(s: Settings) {
   const { network, transport, binding } = s
   const { identity } = network
   const rpc = new Rpc(transport, network.logRange)
-  const account = (key: string) => new Account(key, identity.chain, transport)
+  const account = (key: string) => testAccount(key, identity.chain, transport)
   const [payer, publisher] = [account(s.payerKey), account(s.publisherKey)]
   const approvals = async () => readApprovals(s.approvalsFile)
   const as = (sender: Account) => new ChainVault({ network, rpc, binding, sender, approvals })

@@ -60,6 +60,14 @@ function logsOf(e: WalletEvent): Log[] {
   ]
 }
 
+function returnOf(args: Readonly<Record<string, unknown>>) {
+  const said = args.terms as Fields & Text
+  const { commitment, keystoreRoot, value, label, fee, deadline } = said
+  const [owner, feeRecipient] = [BigInt(said.owner), BigInt(said.feeRecipient)]
+  const terms = { commitment, keystoreRoot, owner, value, label, fee, feeRecipient, deadline }
+  return { nullifier: args.nullifier as bigint, terms }
+}
+
 /** The contract's name for each refusal of the simulated vault. */
 const ERRORS: Record<string, string> = {
   deadline: 'DeadlinePassed',
@@ -75,6 +83,8 @@ const ERRORS: Record<string, string> = {
   approvals: 'ApprovedRootSizeMismatch',
   funder: 'CallerNotFunder',
   publisher: 'CallerNotPublisher',
+  owner: 'CallerNotOwner',
+  note: 'CommitmentNotIssued',
 }
 /** Values for whatever an error names. Nobody reads them. */
 const DETAILS = {
@@ -137,12 +147,21 @@ export function chainOver(
 
   async function run(on: SimulatedVault, { data, from }: Pick<Call, 'data' | 'from'>) {
     const { name, args } = callOf(data)
-    // The app reads through here, but the vault takes only these four calls.
+    // The app reads through here, but the vault takes only these five calls.
     if (name === 'register') {
       const call = registrationOf(on.identity, args)
       return on.registerSigned(call, call)
     }
     if (name === 'withdraw') return on.withdraw(withdrawalOf(on.identity, args))
+    if (name === 'publicReturn') {
+      const { nullifier, terms } = returnOf(args)
+      const { commitment, keystoreRoot, owner, value, label } = terms
+      // Without a signature, only from the owner's own account.
+      if (args.signature !== '0x') throw new WalletError('signature')
+      if (from !== owner) throw new WalletError('owner')
+      const signals = [nullifier, commitment, keystoreRoot, owner, value, identity.token, label]
+      return on.publicReturn({ nullifier, terms, proof: proofOf(args.proof as string, signals) })
+    }
     if (name === 'deposit') {
       const call = depositOf(on.identity, args)
       // It takes a payment only from who pays it, and approvals only from their publisher.
@@ -159,7 +178,9 @@ export function chainOver(
   /** An old root has three names, by what is old. */
   async function refusalOf(reason: string, data: string): Promise<string> {
     if (reason !== 'old root') return refuse(ERRORS[reason], DETAILS)
-    const { approved, state } = callOf(data).args.roots as Fields
+    const { name, args } = callOf(data)
+    if (name === 'publicReturn') return refuse('UnknownRoot', { ...DETAILS, tree: 1 })
+    const { approved, state } = args.roots as Fields
     const now = (await vault.history()).state
     if (approved !== now.asp.root) return refuse('ApprovedRootReplaced', DETAILS)
     if (state !== now.state.root) return refuse('StateRootExpired', DETAILS)

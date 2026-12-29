@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Accounts with ETH in front of the vault double, so that a person can pay for their own
+// transaction. It checks each signature, charges the gas and takes each nonce once.
+import { Transaction } from 'micro-eth-signer'
+import { CallRefused, type Transport, hexAddress } from '../../src/chain/rpc.js'
+import { ConnectionError } from '../../src/vault/vault.js'
+import type { chainOver } from './chain.js'
+
+type Chain = Pick<ReturnType<typeof chainOver>, 'send' | 'transport'>
+const GAS = 500_000n
+const PRICE = 1_000_000_000n
+const hex = (x: bigint | number) => '0x' + x.toString(16)
+
+export function withAccounts(chain: Chain, chainId: bigint) {
+  const balances = new Map<bigint, bigint>()
+  const nonces = new Map<bigint, number>()
+  const names = new Map<string, unknown>()
+  /** Transactions that reached a block, by who sent them. */
+  const sent: bigint[] = []
+  let losing: 'call' | 'answer' | undefined
+
+  async function land(raw: string): Promise<string> {
+    const tx = Transaction.fromHex(raw)
+    const from = BigInt(tx.recoverSender().address)
+    const { to, data, nonce, gasLimit, value } = tx.raw
+    const { maxFeePerGas } = tx.raw as unknown as { maxFeePerGas: bigint }
+    const balance = balances.get(from) ?? 0n
+    if (Number(nonce) !== (nonces.get(from) ?? 0) || tx.raw.chainId !== chainId || value)
+      throw new ConnectionError()
+    if (balance < gasLimit * maxFeePerGas) throw new ConnectionError()
+    nonces.set(from, Number(nonce) + 1)
+    balances.set(from, balance - GAS * PRICE)
+    const done = '0x' + (await chain.send({ to: BigInt(to), data, from }))
+    const hash = '0x' + tx.hash.replace(/^0x/, '')
+    names.set(hash, await chain.transport('eth_getTransactionReceipt', [done]))
+    sent.push(from)
+    return hash
+  }
+
+  const transport: Transport = async (method, params) => {
+    const [first] = params as [string & { from: string; to: string; data: string }]
+    const of = () => BigInt(first)
+    if (method === 'eth_chainId') return hex(chainId)
+    if (method === 'eth_gasPrice') return hex(PRICE)
+    if (method === 'eth_maxPriorityFeePerGas') return '0x1'
+    if (method === 'eth_getBalance') return hex(balances.get(of()) ?? 0n)
+    if (method === 'eth_getTransactionCount') return hex(nonces.get(of()) ?? 0)
+    if (method === 'eth_estimateGas') {
+      await chain.transport('eth_call', [first, 'latest'])
+      return hex(GAS)
+    }
+    if (method === 'eth_getTransactionReceipt' && names.has(first)) return names.get(first)
+    if (method !== 'eth_sendRawTransaction') return chain.transport(method, params)
+    const lost = losing
+    losing = undefined
+    if (lost === 'call') throw new ConnectionError()
+    const hash = await land(first)
+    if (lost === 'answer') throw new ConnectionError()
+    return hash
+  }
+  return {
+    transport,
+    sent,
+    fund: (owner: bigint, value = 10n ** 18n) => void balances.set(owner, value),
+    /** Loses the next transaction on its way, or only its answer. */
+    lose: (what: typeof losing) => void (losing = what),
+    /** The node refuses a call made by `from`. */
+    refused: async (from: bigint, to: bigint, data: string) => {
+      try {
+        const call = { from: hexAddress(from), to: hexAddress(to), data }
+        await chain.transport('eth_call', [call, 'latest'])
+      } catch (err) {
+        if (err instanceof CallRefused) return err.data
+        throw err
+      }
+      return undefined
+    },
+  }
+}

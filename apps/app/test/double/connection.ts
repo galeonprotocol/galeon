@@ -18,5 +18,6 @@ export function overConnection(vault: Vault, online: () => boolean): Vault {
     register: (owner, sign) => call(() => vault.register(owner, sign), true),
     viewingKey: (owner) => call(() => vault.viewingKey(owner)),
     withdraw: (args) => call(() => vault.withdraw(args), true),
+    publicReturn: (args, sign) => call(() => vault.publicReturn(args, sign), true),
   }
 }

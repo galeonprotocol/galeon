@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// One withdrawal from start to finish, for all or part of the money. It can stop on a problem
-// and carry on later from the same place, without paying anything twice.
+// One withdrawal from start to finish, for all or part of the money, or one public return. It can
+// stop on a problem and carry on later from the same place, without paying anything twice.
 import { WalletError } from '@galeon/wallet-core'
 import { ConnectionError, neverSent } from '../vault/vault.js'
 import type { Amount, Part } from './choose.js'
-import type { PreparedWithdrawal, WalletSession } from './wallet-session.js'
+import { type Prepared, type WalletSession, deadlineOf } from './wallet-session.js'
 
 export interface Progress {
   /** `prepare again` when the vault changed while the proof was being made. */
@@ -26,28 +26,31 @@ interface Payment {
   readonly part: Part
   readonly number: number
   /** Kept when sending fails, so that it goes out again and not anew. */
-  prepared?: PreparedWithdrawal
+  prepared?: Prepared
   /**
    * The first send of this part whose answer was lost. It can still land, so until the vault shows
    * what became of it, nothing else may be said or sent but this same note again. Later proofs pay
    * the same and keep its deadline, so it stands for all of them.
    */
-  lost?: PreparedWithdrawal
+  lost?: Prepared
   /** What the vault showed. The chain can still drop its block. */
-  done?: PreparedWithdrawal
+  done?: Prepared
   /** Why a lost send can't land any more, until the person has been told. */
   ended?: 'expired' | 'spent'
 }
 
+/** Makes the proof of one part. `until` is the deadline of an earlier send that is still open. */
+type Prove = (part: Part, until?: bigint) => Promise<Prepared>
+
 export class Withdrawal {
   readonly #wallet: WalletSession
   readonly #payments: readonly Payment[]
-  readonly #destination: bigint
+  readonly #prove: Prove
 
-  private constructor(wallet: WalletSession, parts: readonly Part[], destination: bigint) {
+  private constructor(wallet: WalletSession, parts: readonly Part[], prove: Prove) {
     this.#wallet = wallet
     this.#payments = parts.map((part, i) => ({ part, number: i + 1 }))
-    this.#destination = destination
+    this.#prove = prove
   }
 
   static async plan(
@@ -56,7 +59,13 @@ export class Withdrawal {
     destination: bigint,
     withSmall = false
   ): Promise<Withdrawal> {
-    return new Withdrawal(wallet, await wallet.plan(amount, withSmall), destination)
+    const parts = await wallet.plan(amount, withSmall)
+    return new Withdrawal(wallet, parts, (part, until) => wallet.prove(part, destination, until))
+  }
+
+  /** Takes one whole note to the owner's own address, in the open. */
+  static publicReturn(wallet: WalletSession, note: Part): Withdrawal {
+    return new Withdrawal(wallet, [note], (part, until) => wallet.proveReturn(part, until))
   }
 
   get amount(): bigint {
@@ -156,11 +165,8 @@ export class Withdrawal {
     for (let again = false; ; again = true) {
       if (!payment.prepared) {
         report(again ? 'prepare again' : 'prepare')
-        payment.prepared = await this.#wallet.prove(
-          payment.part,
-          this.#destination,
-          payment.lost?.call.deadline
-        )
+        const { part, lost } = payment
+        payment.prepared = await this.#prove(part, lost && deadlineOf(lost))
       }
       report('send')
       try {

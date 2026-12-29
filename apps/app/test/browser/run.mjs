@@ -11,7 +11,7 @@ import { keyFile } from '../../scripts/lib/keys.ts'
 import { en } from '../../src/ui/texts/en.ts'
 import { es } from '../../src/ui/texts/es.ts'
 import { testDeployment } from './deployment.ts'
-import { pay, testNetwork } from './network.ts'
+import { fund, pay, testNetwork } from './network.ts'
 
 /** The texts as people read them, without the marks for line breaks. */
 const read = (value) => {
@@ -158,8 +158,10 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
     const address = await page.getByText(/^0x[0-9a-f]{40}$/).textContent()
     return pay(host, address, 75_000_000n)
   }
+  const funded = async () => fund(host, await page.getByText(WHOLE).textContent())
   return {
     context,
+    funded,
     page,
     messages,
     screen,
@@ -564,6 +566,44 @@ async function lostAnswer() {
   await context.close()
 }
 
+/** A payment that nobody approved, taken back in the open. The files for it come only then. */
+async function inPublic() {
+  const app = await open(undefined, undefined, { viewport: { width: 320, height: 568 } })
+  const { page, screen, tap, messages, context } = app
+  const files = []
+  page.on('request', (r) => r.url().includes('/ragequit.') && files.push(r.url()))
+  await screen(texts.start.title)
+  await tap(texts.start.create)
+  await screen(texts.home.title)
+  await page.getByText(texts.home.empty).waitFor()
+  assert.equal(await page.getByRole('button', { name: texts.return.open }).count(), 0)
+  await app.paid()
+  await tap(texts.return.open)
+  await screen(texts.return.title)
+  // Before anything can be confirmed, it says who will see it.
+  await app.inView(page.getByText(texts.return.warning), 'the warning')
+  await page.getByText(texts.return.stays).waitFor()
+  assert.deepEqual(files, [])
+  await tap(texts.return.submit('75'))
+  await screen(texts.stopped.title)
+  await app.alert(texts.problems['no gas'])
+  await page.getByText(texts.stopped.nothingSent.split('. ')[0]).waitFor()
+  assert.equal(await page.getByRole('button', { name: texts.return.open }).count(), 0)
+  await tap(texts.back)
+  await screen(texts.home.title)
+  await app.funded()
+  await tap(texts.return.open)
+  await screen(texts.return.title)
+  await page.getByRole('button', { name: texts.return.submit('75') }).dblclick()
+  await screen(texts.done.title)
+  await page.getByText(texts.return.done).waitFor()
+  await page.getByText(texts.usdc('0'), { exact: true }).waitFor()
+  assert.equal(new Set(files).size, files.length, 'the files are downloaded once')
+  assert.equal(files.length, 2)
+  assert.deepEqual(messages, [])
+  await context.close()
+}
+
 /** The language of the device, the switch, a computer, and leaving from the screen. */
 async function inEnglish() {
   const wide = { locale: 'en-US', viewport: { width: 1280, height: 760 } }
@@ -631,6 +671,7 @@ const scenarios = [
   partSent,
   smallPayments,
   inEnglish,
+  inPublic,
   lostAnswer,
   otherLanguage,
 ]
