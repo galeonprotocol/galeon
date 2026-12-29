@@ -27,29 +27,59 @@ export class CallRefused extends Error {
   }
 }
 
-/** Sends one request and returns its `result`. Throws `CallRefused` or `ConnectionError`. */
-export type Transport = (method: string, params: readonly unknown[]) => Promise<unknown>
+/**
+ * Sends one request and returns its `result`. Throws `CallRefused` or `ConnectionError`. It stops
+ * when `signal` does.
+ */
+export type Transport = (
+  method: string,
+  params: readonly unknown[],
+  signal?: AbortSignal
+) => Promise<unknown>
 
 /** `latest` can still change. `finalized` can't, and comes many minutes later. */
 export type BlockTag = 'latest' | 'safe' | 'finalized'
 
 /** Longest wait for any one answer. */
 export const TIMEOUT_MS = 20_000
+/** Largest answer the app reads. The longest approvals list the vault's tree can hold fits. */
+export const MOST_BYTES = 24 * 2 ** 20
+/** Most requests for the logs of one read. A node that needs more made its height up. */
+export const MOST_PAGES = 20_000
 
 const HEX = /^0x[0-9a-f]*$/i
 
+/** The JSON of an answer. Stops downloading one that is too long. */
+export async function readJson(response: Response, most = MOST_BYTES): Promise<unknown> {
+  const reader = response.body?.getReader()
+  const parts: Uint8Array<ArrayBuffer>[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = (await reader?.read()) ?? { done: true }
+    if (done || !value) break
+    size += value.length
+    if (size > most) {
+      await reader?.cancel().catch(() => {})
+      throw new ConnectionError()
+    }
+    parts.push(value)
+  }
+  return JSON.parse(await new Blob(parts).text())
+}
+
 export function httpTransport(url: string, fetcher: typeof fetch = fetch): Transport {
   let id = 0
-  return async (method, params) => {
-    let reply: { result?: unknown; error?: { data?: unknown } }
+  return async (method, params, signal) => {
+    let reply: { result?: unknown; error?: { data?: unknown } } | null
+    const limit = AbortSignal.timeout(TIMEOUT_MS)
     try {
       const response = await fetcher(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: signal ? AbortSignal.any([signal, limit]) : limit,
       })
-      reply = await response.json()
+      reply = (await readJson(response)) as typeof reply
     } catch {
       throw new ConnectionError()
     }
@@ -94,21 +124,45 @@ function parseLog(x: unknown): RawLog {
   }
 }
 
+/** A block. Two can have the same number, one on each branch, but never the same hash. */
+export interface Block {
+  readonly number: number
+  /** 32 bytes in hex, without `0x`. */
+  readonly hash: string
+  readonly time: bigint
+}
+
 export class Rpc {
   constructor(
     private readonly transport: Transport,
-    private readonly logRange: number
+    /** Most blocks to ask logs for in one request. */
+    readonly logRange: number
   ) {}
 
-  async block(tag: BlockTag): Promise<{ readonly number: number; readonly time: bigint }> {
-    const block = await this.transport('eth_getBlockByNumber', [tag, false])
-    expect(block && typeof block === 'object')
-    const { number, timestamp } = block as Record<string, unknown>
-    return { number: quantity(number), time: BigInt(quantity(timestamp)) }
+  /** The same node, for work that ends when `signal` does. */
+  until(signal: AbortSignal): Rpc {
+    return new Rpc(async (method, params) => {
+      expect(!signal.aborted)
+      return this.transport(method, params, signal)
+    }, this.logRange)
   }
 
-  async call(call: Call, block?: number): Promise<string> {
-    const at = block === undefined ? 'latest' : hexNumber(block)
+  async block(at: BlockTag | number): Promise<Block> {
+    const name = typeof at === 'number' ? hexNumber(at) : at
+    const block = await this.transport('eth_getBlockByNumber', [name, false])
+    expect(block && typeof block === 'object')
+    const { number, hash, timestamp } = block as Record<string, unknown>
+    expect(typeof at !== 'number' || quantity(number) === at)
+    return {
+      number: quantity(number),
+      hash: hex(hash, 32).slice(2),
+      time: BigInt(quantity(timestamp)),
+    }
+  }
+
+  /** Reads at a block, which must still be in the chain, or at the latest one. */
+  async call(call: Call, block?: Pick<Block, 'hash'>): Promise<string> {
+    const at = block ? { blockHash: '0x' + block.hash, requireCanonical: true } : 'latest'
     const tx = { to: hexAddress(call.to), data: call.data }
     return hex(await this.transport('eth_call', [tx, at]))
   }

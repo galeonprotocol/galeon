@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the app does and says when nobody knows whether a withdrawal went out.
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { App } from '../src/app/app.js'
 import { formatAddress } from '../src/app/format.js'
 import { ConnectionError } from '../src/vault/vault.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
 import { Withdrawal } from '../src/wallet/withdrawal.js'
-import { SHOP, USDC, prover, refusal } from './setup.js'
+import { SHOP, USDC, deviceClock, prover, refusal, watched } from './setup.js'
 import { CALM, type Fate, UnrulyVault } from './unruly-vault.js'
+
+beforeAll(() => deviceClock())
+afterAll(() => void vi.useRealTimers())
 
 const THIRTY = { amount: '30', destination: formatAddress(SHOP) }
 
@@ -129,6 +132,28 @@ describe('a withdrawal whose answer was lost', () => {
     expect(vault.payouts).toHaveLength(1)
   })
 
+  it('makes no more proofs once it is too late to send them', async () => {
+    const vault = new UnrulyVault()
+    const watch = watched()
+    const ana = await WalletSession.create(vault, watch.prover, newPhrase())
+    await vault.fund(ana.owner, 30n * USDC)
+    const run = await Withdrawal.plan(ana, 'all', SHOP)
+    vault.luck = { ...CALM, fate: () => 'lost' }
+    await expect(run.run(() => {})).rejects.toEqual(new ConnectionError(true))
+    const real = vault.history.bind(vault)
+    vault.history = async () => {
+      const read = await real()
+      return { ...read, settled: { ...read.settled, time: read.time - 900n } }
+    }
+    vault.wait(1900)
+    for (const _ of [1, 2, 3]) {
+      await expect(run.run(() => {})).rejects.toEqual(new ConnectionError(true))
+    }
+    expect(watch.seen.proofs).toBe(1)
+    vault.wait(900)
+    await expect(run.run(() => {})).rejects.toThrow('expired')
+  })
+
   it('never gets more time by being tried again', async () => {
     // Reads show only settled blocks, a quarter of an hour old, and the sender never answers.
     const vault = new UnrulyVault({ rootFirst: true, oldRoots: 0 })
@@ -136,7 +161,8 @@ describe('a withdrawal whose answer was lost', () => {
     const real = vault.history.bind(vault)
     vault.history = async () => {
       const read = await real()
-      return { ...read, asOf: read.time - 900n }
+      const time = read.time - 900n
+      return { ...read, asOf: time, settled: { ...read.settled, time } }
     }
     const deadlines = new Set<bigint>()
     const send = vault.withdraw.bind(vault)

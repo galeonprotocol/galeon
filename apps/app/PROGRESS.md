@@ -17,6 +17,7 @@
 - arkworks on an isolated page, with a run through the real screens in Chrome.
 - A deployed vault over RPC: events, summary, key registration, withdrawal and a sender interface. Tested against a double with real proofs and signatures.
 - Calls go through the relay of `apps/relay`. Tested against the relay's own server on a local chain, with repeated calls, lost answers, reverts and expired calls. CI skips those tests until `apps/relay` is on the same branch.
+- Reads are tied to one block by its hash, and only a finalized block ends a withdrawal whose answer was lost. Tested against a node that changes branch, mixes blocks, answers without end and swaps keys.
 - A script for the organisation's side of a test network.
 - A CI job with the published test keys of `packages/circuits`, the ones the vault verifies with.
 
@@ -28,6 +29,8 @@
 - The app doesn't say so when the approvals list is missing. The money shows as waiting.
 - A withdrawal of several payments goes to one address, so those transfers can be linked.
 - Nothing has run against a deployed relay, or against the real one from a browser.
+- A first read asks for the logs one piece after another. With 2,000 blocks in each, that is some 22 requests for each day since the vault was deployed on Base, so in time it won't fit in the two minutes a read has. The next read carries on, but the app says meanwhile that there is no connection.
+- Every refresh opens all the envelopes again.
 - An address written all in one case has no checksum, so only its length is checked.
 - The app can't tell whether an address belongs to another wallet of the same person. It only knows its own and the ones used since the page opened.
 - The language and the covered balance aren't remembered, because nothing is stored.

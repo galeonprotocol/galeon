@@ -149,8 +149,9 @@ describe('a public exit', () => {
     const read = vault.history.bind(vault)
     vi.spyOn(vault, 'history').mockImplementation(async () => {
       const { log, ...rest } = await read()
+      const fresh = { tx: 'ab'.repeat(32), blockHash: 'ef'.repeat(32) }
       const exit = { ...log[0], kind: 'exit', nullifier } as unknown as ExitEvent
-      const all = [...log, { ...exit, height: log.length + 1, tx: 'ab'.repeat(32) }]
+      const all = [...log, { ...exit, height: log.length + 1, ...fresh }]
       return { ...rest, log: all, state: vaultStateOf(Trees.of(all), all) }
     })
     expect(chain.seen).toContain('eth_getLogs')
@@ -174,23 +175,20 @@ describe('an endpoint that is behind', () => {
     expect((await mine.history()).log).toHaveLength(1)
   })
 
-  it('reads twice at once, each for its own block', async () => {
-    const { vault, chain, wallet } = await network()
+  it('answers for its own block, also when that is older than what was read', async () => {
+    const { chain, wallet } = await network()
     await wallet()
-    const real = await vault.history()
-    let calls = 0
+    await wallet()
+    let last: string | undefined
     const rpc = new Rpc(async (method, params) => {
-      // The first read is told about block 1 and the second about block 2.
-      if (method === 'eth_getBlockByNumber' && params[0] === 'latest' && calls++ < 2) {
-        return { number: '0x1', timestamp: '0x' + Number(real.time).toString(16) }
-      }
-      return chain.transport(method, params)
+      const old = method === 'eth_getBlockByNumber' && last && !String(params[0]).startsWith('0x')
+      return chain.transport(method, old ? [last, false] : params)
     }, 100)
     const mine = chain.connect({ rpc })
-    const early = mine.history()
-    await wallet()
-    const [one, two] = await Promise.all([early, mine.history()])
-    expect([one.log.length, two.log.length]).toEqual([1, 2])
+    expect((await mine.history()).log).toHaveLength(2)
+    last = '0x1'
+    expect((await mine.history()).log).toHaveLength(1)
+    last = undefined
     expect((await mine.history()).log).toHaveLength(2)
   })
 
@@ -333,14 +331,21 @@ describe('sending', () => {
     expect(await fails(run())).toEqual(new NotSent('busy'))
   })
 
-  it('hands nothing over that the vault would refuse', async () => {
-    const { vault, chain, ana } = await ready((real) => real())
+  it('hands over no deposit that the vault would refuse', async () => {
+    const { chain, organisation } = await network()
     const sender = { send: vi.fn(async () => 'ab'.repeat(32)) }
-    const [part] = await ana.plan('all')
-    const { call } = await ana.prove(part, SHOP)
-    await vault.withdraw(call)
-    expect(await refusal(chain.connect({ sender }).withdraw(call))).toBe('spent')
+    const { deposit } = SimulatedVault.prototype
+    const refused = vi.spyOn(SimulatedVault.prototype, 'deposit')
+    refused.mockImplementation(function (this: SimulatedVault, call) {
+      return deposit.call(this, { ...call, value: call.value + 1n })
+    })
+    const ana = await WalletSession.create(chain.connect(), prover, newPhrase())
+    const approvals = await ApprovalService.start(chain.connect(), chain.approve, [PAYER])
+    const paying = new Organisation(chain.connect({ sender }), prover, approvals, PAYER)
+    expect(await refusal(paying.pay(ana.owner, USDC))).toBe('public signals')
     expect(sender.send).not.toHaveBeenCalled()
+    refused.mockRestore()
+    await organisation.pay(ana.owner, USDC)
   })
 
   it('finds a withdrawal whose sender never answered', async () => {

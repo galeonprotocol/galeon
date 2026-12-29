@@ -78,11 +78,16 @@ export class SimulatedVault implements PayingVault {
   async history(): Promise<VaultHistory> {
     const log = [...this.#log]
     const time = BigInt(this.#now())
-    return { log, state: vaultStateOf(Trees.of(log), log), time, asOf: time }
+    const settled = { height: log.length, time }
+    return { log, state: vaultStateOf(Trees.of(log), log), time, asOf: time, settled }
   }
 
   async viewingKey(owner: bigint): Promise<string | undefined> {
     return latestKeys(this.#log).find((k) => k.owner === owner)?.pub
+  }
+
+  payeeKey(owner: bigint): Promise<string | undefined> {
+    return this.viewingKey(owner)
   }
 
   /** A copy to try calls on. */

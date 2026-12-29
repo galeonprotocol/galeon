@@ -3,7 +3,7 @@
 // nothing until that root matches.
 import { MODULUS, Trees, rootOf } from '@galeon/wallet-core'
 import type { TreeSummary } from './binding.js'
-import { TIMEOUT_MS } from './rpc.js'
+import { TIMEOUT_MS, readJson } from './rpc.js'
 
 /** The approved leaves in order, or none if the list can't be read. */
 export type ReadApprovals = () => Promise<readonly bigint[]>
@@ -31,7 +31,7 @@ export const httpApprovals =
         cache: 'no-store',
         signal: AbortSignal.timeout(TIMEOUT_MS),
       })
-      return response.ok ? parseApprovals(await response.json()) : []
+      return response.ok ? parseApprovals(await readJson(response)) : []
     } catch {
       return []
     }

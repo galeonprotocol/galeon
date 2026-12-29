@@ -99,7 +99,11 @@ function spendOnce(s: ReplayState, nullifier: bigint): void {
 
 function replayOperation(c: VaultConfig, e: OperationEvent, s: ReplayState): void {
   const prior = s.mode === 'full' ? s.trees : null
-  const known = expectedSignals(c, e, prior).map((x) => (typeof x === 'bigint' ? field(x) : x))
+  // `field` refuses a number in any other form, such as bytes: a hash could still take it for the
+  // same number, and a balance wouldn't.
+  const known = expectedSignals(c, e, prior).map((x) =>
+    x === null || Array.isArray(x) ? x : field(x as bigint)
+  )
   // A vault's events carry no proof data, and only the final-state check can do without it.
   if (prior || e.publicSignals || e.context !== undefined) {
     check(e.publicSignals && e.context !== undefined, 'public signals')

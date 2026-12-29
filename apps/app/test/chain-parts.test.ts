@@ -15,7 +15,9 @@ import { jsonBinding } from './double/chain.js'
 import { VAULT, refusal } from './setup.js'
 
 const reply = (body: unknown, ok = true) =>
-  vi.fn(async () => ({ ok, json: async () => body }) as Response) as unknown as typeof fetch
+  vi.fn(
+    async () => new Response(JSON.stringify(body) ?? '', { status: ok ? 200 : 500 })
+  ) as unknown as typeof fetch
 const broken = vi.fn(async () => {
   throw new TypeError('offline')
 }) as unknown as typeof fetch

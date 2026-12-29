@@ -6,4 +6,4 @@ public/arkworks/
 public/fonts/
 
 # The approvals made on the test network in use.
-approvals.json
+approvals.json*

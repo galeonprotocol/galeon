@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Real circuits, keys and proofs. They need the download of packages/circuits.
+import { vi } from 'vitest'
 import { type Proof, type Prover, type VaultIdentity, WalletError } from '@galeon/wallet-core'
 import { verificationKey } from '../scripts/lib/keys.js'
 import { nodeProver as prover } from '../scripts/lib/prover.js'
@@ -111,3 +112,6 @@ export async function refusal(run: Promise<unknown>): Promise<string> {
   }
   throw new Error('accepted')
 }
+
+/** The device's clock, in seconds. It stands still, a year after the vaults of these tests. */
+export const deviceClock = (seconds = 1_831_536_000): void => void vi.setSystemTime(seconds * 1000)

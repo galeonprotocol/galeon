@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { inspect } from 'node:util'
+import { Trees, vaultStateOf } from '@galeon/wallet-core'
 import { Transaction, addr } from 'micro-eth-signer'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Account } from '../scripts/lib/account.js'
-import { checkNetwork, commands, readApprovals } from '../scripts/lib/commands.js'
+import { approvalsJson, checkNetwork, commands, readApprovals } from '../scripts/lib/commands.js'
 import { App } from '../src/app/app.js'
 import { formatAddress } from '../src/app/format.js'
 import { type Call, type Transport, hexAddress } from '../src/chain/rpc.js'
@@ -138,6 +139,50 @@ describe('paying from the command line', () => {
     expect((await vault.history()).log.filter((e) => e.kind === 'deposit')).toHaveLength(2)
     cut = false
     expect(await run.approve((err as ConnectionError).tx as string)).toBe(true)
+  })
+
+  it('names the last to register, also when that person had registered before', async () => {
+    const { vault, chain, run } = await organisation()
+    const [ana, luis] = [0, 1].map(() => new App({ vault: chain.connect(), prover }, () => {}))
+    await ana.create()
+    await luis.create()
+    expect(formatAddress(await run.lastOwner())).toBe(luis.address)
+    const read = vault.history.bind(vault)
+    vi.spyOn(vault, 'history').mockImplementation(async () => {
+      const { log, ...rest } = await read()
+      const again = { height: log.length + 1, tx: 'ab'.repeat(32), blockHash: 'ef'.repeat(32) }
+      const all = [...log, { ...log[0], ...again }]
+      return { ...rest, log: all, state: vaultStateOf(Trees.of(all), all) }
+    })
+    expect(formatAddress(await run.lastOwner())).toBe(ana.address)
+  })
+
+  it('never drops an approval that the vault has', async () => {
+    const { chain, run } = await organisation()
+    const app = new App({ vault: chain.connect(), prover }, () => {})
+    await app.create()
+    const owner = await run.lastOwner()
+    const txs = [await run.pay(owner, USDC), await run.pay(owner, USDC), await run.pay(owner, USDC)]
+    await run.approve(txs[0])
+    await run.approve(txs[1])
+    const [one, two] = readApprovals(approvalsFile)
+    const send = vi.spyOn(chain, 'send')
+    // The double takes a list only if this file has it, as a vault that checks nothing would.
+    for (const list of [undefined, [], [one], [two, one], [5n, two]]) {
+      if (list) writeFileSync(approvalsFile, approvalsJson(list))
+      else rmSync(approvalsFile)
+      await expect(run.approve(txs[2])).rejects.toThrow('missing approvals that the vault has')
+      expect(readApprovals(approvalsFile)).toEqual(list ?? [])
+    }
+    expect(send).not.toHaveBeenCalled()
+    // Another process is at it.
+    writeFileSync(approvalsFile, approvalsJson([one, two]))
+    writeFileSync(`${approvalsFile}.lock`, '')
+    await expect(run.approve(txs[2])).rejects.toThrow('another approval is running')
+    rmSync(`${approvalsFile}.lock`)
+    await run.approve(txs[2])
+    expect(readApprovals(approvalsFile)).toHaveLength(3)
+    expect(existsSync(`${approvalsFile}.lock`)).toBe(false)
   })
 
   it('keeps the approval key, and stops on a damaged list', async () => {

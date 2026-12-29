@@ -24,7 +24,18 @@ import {
 } from '../src/vault/vault.js'
 import { groth16Verifier } from './double/verifier.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
-import { VAULT, PAYER, SHOP, USDC, altered, prover, refusal, verify, world } from './setup.js'
+import {
+  VAULT,
+  PAYER,
+  SHOP,
+  USDC,
+  altered,
+  deviceClock,
+  prover,
+  refusal,
+  verify,
+  world,
+} from './setup.js'
 
 async function readyToWithdraw() {
   const all = await world()
@@ -170,7 +181,9 @@ describe('a proof check that outlasts the deadline', () => {
     const sent = refusal(vault.withdraw(prepared.call))
     await started()
     wait(Number(prepared.call.deadline - (await vault.history()).time))
+    deviceClock()
     expect(await ana.outcome(prepared)).toBe('expired')
+    vi.useRealTimers()
     release()
     expect(await sent).toBe('deadline')
     expect(vault.paidTo(SHOP)).toBe(0n)

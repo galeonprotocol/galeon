@@ -27,6 +27,7 @@ import {
 import {
   ConnectionError,
   type Receipt,
+  RevertedError,
   type SignKeys,
   type Vault,
   type VaultHistory,
@@ -107,7 +108,8 @@ export class UnrulyVault implements Vault {
     const log = this.#log.slice(0, Math.max(kept, this.#log.length - behind))
     const late = log.length < this.#log.length
     const asOf = late ? log[log.length - 1].time : BigInt(this.#clock)
-    return { log, state: this.#state(log.length), time: BigInt(this.#clock), asOf }
+    const settled = { height: log.length, time: asOf }
+    return { log, state: this.#state(log.length), time: BigInt(this.#clock), asOf, settled }
   }
 
   async register(owner: bigint, sign: SignKeys): Promise<Receipt> {
@@ -142,7 +144,10 @@ export class UnrulyVault implements Vault {
     await this.#step()
     const fate = this.luck.fate()
     if (fate === 'unsent') throw new ConnectionError()
-    await this.#check(call) // the try before it is sent
+    // Whoever sends it tries it first, and then holds a call that can still land.
+    await this.#check(call).catch((err: unknown) => {
+      throw err instanceof WalletError ? new RevertedError(err.reason) : err
+    })
     if (fate === 'lands') return this.#land(call)
     if (fate === 'silent') await this.#land(call)
     if (fate === 'late') this.#late.push({ call, steps: this.luck.delay() })

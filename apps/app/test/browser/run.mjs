@@ -278,16 +278,19 @@ async function fullAddress(page) {
 
 /**
  * Cuts the connection once the proof is made. The app reads the vault to plan and to prove, and a
- * third time before it sends. Each read starts with two questions about blocks.
+ * third time before it sends. Each read asks once for the finalized block, and the third question
+ * waits here until the connection is down.
  */
-function cutAfterProof({ page, context }) {
+async function cutAfterProof({ page, context }) {
+  const node = '**/test/rpc'
   let asked = 0
-  const count = async (request) => {
-    if (!request.postData()?.includes('eth_getBlockByNumber') || ++asked !== 5) return
-    page.off('request', count)
+  await page.route(node, async (route) => {
+    const read = route.request().postData()?.includes('"finalized"')
+    if (!read || ++asked !== 3) return route.continue()
     await context.setOffline(true)
-  }
-  page.on('request', count)
+    await route.abort('internetdisconnected')
+    await page.unroute(node)
+  })
 }
 
 /** The connection drops while the proof is made, and comes back. */
@@ -311,7 +314,7 @@ async function withdrawRest(app, destination) {
   await tap(texts.withdraw.next)
   await screen(texts.withdraw.review)
   assert.notEqual(await reviewed(page), destination)
-  cutAfterProof(app)
+  await cutAfterProof(app)
   await tap(texts.withdraw.submit('44,50'))
   await screen(texts.wait.prepare)
   await screen(texts.stopped.title)
