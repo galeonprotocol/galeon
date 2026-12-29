@@ -118,7 +118,7 @@ export const es = {
     yours: 'Su dirección',
     warning: 'Todos verán para siempre | quién le pagó, cuánto | y su dirección.',
     changeWarning:
-      'Todos verán para siempre | el monto, su dirección | y que fue suyo el retiro | del que sobró.',
+      'Todos verán para siempre | el monto, su dirección | y que fue suyo el retiro | del que sobró. Pueden deducir | quién le pagó.',
     stays: 'Luego no podrá moverlo. Al cerrar la página, | se pierde.',
     needs: 'Para enviarlo, su dirección | necesita un poco de ETH de prueba.',
     done: 'El dinero está | en su dirección, | a la vista de todos. Esta prueba | no puede moverlo, | y al cerrar la página se pierde.',
@@ -164,7 +164,8 @@ export const es = {
     'vault address': 'Esa dirección | es del sistema, no de una persona. Use otra.',
     balance: 'No tiene tanto dinero. Escriba un monto menor.',
     waiting: 'Una parte de su dinero | todavía está en revisión. Espere | o retire menos.',
-    returning: 'Una parte de su dinero | salió en público | y falta confirmarla. Retire menos.',
+    returning:
+      'Una parte de su dinero | quizá salió sin privacidad | y falta confirmarla. Retire menos.',
     'high price': 'Enviarlo | cuesta demasiado ahora. Intente más tarde.',
     offline: 'Se quedó sin internet.',
     unknown: 'Se cortó la conexión | al enviarlo. No haga otro retiro: | primero revisamos este.',
@@ -174,6 +175,8 @@ export const es = {
     file: 'Un archivo de la aplicación | llegó dañado | y no lo usamos.',
     spent: 'Ese dinero ya salió | de esta billetera. Revise su saldo.',
     sender: 'El servicio | que envía los retiros | no está disponible. Intente más tarde.',
+    refused:
+      'La red rechazó el envío, | que gastó un poco | de su ETH de prueba. Su dinero | sigue en su saldo.',
     'no gas':
       'Falta ETH de prueba | para pagar el envío. Pida un poco | para esta dirección | e intente otra vez.',
     create: 'No se pudo crear | la billetera. Intente otra vez.',

@@ -33,7 +33,7 @@ import { CALM, UnrulyVault } from './unruly-vault.js'
 const PAID = 75n * USDC
 
 /** An app over RPC, with a person who can pay for gas and a payment that nobody approved. */
-async function opened({ gas = true } = {}) {
+async function opened({ gas = true, ether }: { gas?: boolean; ether?: Vault['ether'] } = {}) {
   let clock = 1_800_000_000
   const own = new SimulatedVault({ identity: VAULT, verify, now: () => clock++ })
   const chain = chainOver(own)
@@ -52,7 +52,7 @@ async function opened({ gas = true } = {}) {
     identity: connected.identity,
     history: () => connected.history(),
     viewingKey: (owner) => connected.viewingKey(owner),
-    ether: (account) => connected.ether(account),
+    ether: ether ?? ((account) => connected.ether(account)),
     register: (owner, sign) => connected.register(owner, sign),
     publicReturn(call, sign) {
       calls.push(call)
@@ -223,7 +223,7 @@ describe('nobody pays or signs twice', () => {
     accounts.lose('call')
     await app.openReturn()
     await app.returnInPublic(first())
-    const unknown = { name: 'stopped', problem: 'unknown', sent: 0n, inPublic: true }
+    const unknown = { name: 'stopped', problem: 'unknown', sent: 0n, inPublic: true, mayLand: true }
     expect(app.state.screen).toMatchObject(unknown)
     await app.openReturn()
     expect(app.state.screen).toMatchObject(unknown)
@@ -349,6 +349,21 @@ describe('the line about ETH', () => {
     expect(app.state.screen).not.toHaveProperty('funded')
     await Promise.all([opening, app.home()])
     expect(app.state.screen.name).toBe('home')
+    expect(app.state.screen).not.toHaveProperty('funded')
+  })
+
+  it('is not decided by a balance that was read for an earlier screen', async () => {
+    const answers: ((wei: bigint) => void)[] = []
+    const { app } = await opened({ ether: () => new Promise((done) => answers.push(done)) })
+    const [early] = [app.openReturn()]
+    await app.home()
+    const late = app.openReturn()
+    answers[1](0n)
+    await late
+    answers[0](1n)
+    await early
+    expect(app.state.screen).toMatchObject({ name: 'return' })
+    expect(app.state.screen).not.toHaveProperty('funded')
   })
 })
 
@@ -390,7 +405,7 @@ describe('what stops it', () => {
     accounts.failNext()
     await app.openReturn()
     await app.returnInPublic(first())
-    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'failed' })
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'refused' })
     expect(app.state.screen).not.toHaveProperty('mayLand')
     await app.home()
     expect(app.state.wallet.notes[0].returning).toBe(false)

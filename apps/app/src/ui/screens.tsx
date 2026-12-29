@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type App, type AppState, type Screen, canReturnInstead } from '../app/app.js'
 import { parseAddress } from '../app/format.js'
+import type { Problem } from '../app/problem.js'
 import { type Ui, UiContext, useUi } from './context.js'
 import { Home } from './home.js'
 import { followKeyboard } from './keyboard.js'
@@ -69,6 +70,9 @@ function Wait({ screen: { task } }: Props<'wait'>) {
   )
 }
 
+/** Problems whose own text says where the money is. */
+const SAID: readonly Problem[] = ['spent', 'refused']
+
 function Stopped({ app, screen }: Props<'stopped'>) {
   const { problem, sent, amount, inPublic, mayLand } = screen
   const { texts, money } = useUi()
@@ -110,7 +114,9 @@ function Stopped({ app, screen }: Props<'stopped'>) {
       {sent > 0n && !unsure && problem !== 'spent' && (
         <Text text={unknown ? t.restUnknown : t.restKept} />
       )}
-      {sent === 0n && !unknown && !mayLand && problem !== 'spent' && <Text text={t.nothingSent} />}
+      {sent === 0n && !unknown && !mayLand && !SAID.includes(problem) && (
+        <Text text={t.nothingSent} />
+      )}
     </Page>
   )
 }

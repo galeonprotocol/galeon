@@ -194,13 +194,15 @@ main > div:not([class]) {
 }
 
 /* The whole address has to be seen, because someone has to send ETH to it. */
-.result:has(.fund) .engraving {
-  display: none;
-}
-.result:has(.fund) main {
-  gap: 12px;
-  padding-top: 12px;
-  padding-bottom: 8px;
+@media (max-width: 859px) {
+  .result:has(.fund) .engraving {
+    display: none;
+  }
+  .result:has(.fund) main {
+    gap: 12px;
+    padding-top: 12px;
+    padding-bottom: 8px;
+  }
 }
 
 /* Home: one dusk tone, with the balance straight on the colour. */

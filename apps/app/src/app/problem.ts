@@ -42,6 +42,8 @@ export type Problem =
   | 'sender'
   /** A public return, and the person's own address has nothing to pay the network with. */
   | 'no gas'
+  /** A public return got into a block and failed there, so it cost gas. */
+  | 'refused'
   /** The network asks more than the app lets a public return cost. */
   | 'high price'
   /** The wallet couldn't be registered, or nobody knows whether it was. */

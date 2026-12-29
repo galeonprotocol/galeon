@@ -3,7 +3,7 @@
 // so they can be replaced without touching this file.
 import type { Prover } from '@galeon/wallet-core'
 import { LIMITS, type Limits, withLimits } from '../vault/limits.js'
-import type { Vault } from '../vault/vault.js'
+import { RevertedError, type Vault } from '../vault/vault.js'
 import { WalletSession, type WalletView, newPhrase } from '../wallet/wallet-session.js'
 import { SMALL_PAYMENT } from '../wallet/settings.js'
 import { type Progress, Withdrawal } from '../wallet/withdrawal.js'
@@ -255,7 +255,9 @@ export class App {
     this.#show({ name: 'return', notes })
     const ether = await this.#services.vault.ether(session.owner).catch(() => 0n)
     const { screen } = this.#state
-    if (ether > 0n && screen.name === 'return') this.#show({ ...screen, funded: true })
+    // Only on the screen it was read for.
+    if (ether > 0n && screen.name === 'return' && screen.notes === notes)
+      this.#show({ ...screen, funded: true })
   }
 
   /** Takes one of the payments on the screen to the person's own address, for all to see. */
@@ -311,7 +313,8 @@ export class App {
     try {
       await run.run((task) => this.#show({ name: 'wait', task }))
     } catch (err) {
-      const why = problemOf(err)
+      const refused = inPublic && err instanceof RevertedError
+      const why = refused ? 'refused' : problemOf(err)
       // No service sends a public return.
       const problem = inPublic && why === 'sender' ? 'failed' : why
       const mayLand = inPublic && session.returning(note)

@@ -116,7 +116,7 @@ export const en: Texts = {
     yours: 'Your address',
     warning: 'Everyone will see forever | who paid you, how much | and your address.',
     changeWarning:
-      'Everyone will see forever | the amount, your address | and that the withdrawal | it was left from | was yours.',
+      'Everyone will see forever | the amount, your address | and that the withdrawal | it was left from | was yours. They can work out | who paid you.',
     stays: 'You can’t move it later. Close the page | and it is lost.',
     needs: 'To send it, your address | needs a little test ETH.',
     done: 'The money is | in your address, | where everyone can see it. This test | cannot move it, | and when you close the page it is lost.',
@@ -161,7 +161,8 @@ export const en: Texts = {
     'vault address': 'That address | is the system’s, not a person’s. Use another one.',
     balance: 'You don’t have that much money. Type a smaller amount.',
     waiting: 'Part of your money | is still being checked. Wait | or withdraw less.',
-    returning: 'Part of your money | went out in public | and is not confirmed yet. Withdraw less.',
+    returning:
+      'Part of your money | may have gone out without privacy | and is not confirmed yet. Withdraw less.',
     'high price': 'Sending it | costs too much right now. Try later.',
     offline: 'You are offline.',
     unknown:
@@ -172,6 +173,8 @@ export const en: Texts = {
     file: 'A file of the app | arrived damaged | and we did not use it.',
     spent: 'That money already left | this wallet. Check your balance.',
     sender: 'The service | that sends withdrawals | is not available. Try later.',
+    refused:
+      'The network refused it, | and that cost a little | of your test ETH. Your money | is still in your balance.',
     'no gas':
       'It needs test ETH | to pay for sending. Ask for a little | for this address | and try again.',
     create: 'The wallet | could not be created. Try again.',
