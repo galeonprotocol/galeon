@@ -13,7 +13,7 @@ node local.mjs up
 ```
 
 This copies Base Sepolia at its latest block through the public RPC `https://sepolia.base.org`, keeps chain ID
-84532, and deploys the hash contracts, the verifiers and the vault. It uses the USDC that is already there. It
+84532, and deploys the hash contracts, the verifiers, the vault's code and the vault. It uses the USDC that is already there. It
 only reads from the network. Without a network, start an empty chain with a test USDC instead:
 
 ```sh
@@ -47,11 +47,13 @@ cast rpc anvil_setBalance <address> 0xde0b6b3a7640000 --rpc-url http://127.0.0.1
 
 A deposit needs an allowance first. The funder approves the vault for the value plus the fee.
 
-| Test account | Role                                                             |
-| ------------ | ---------------------------------------------------------------- |
-| 0            | Deployer. It has no power over the vault                         |
-| 1            | Approvals publisher, the only one that can call publishApprovals |
-| 2 to 9       | Free to use                                                      |
+| Test account | Role                                                                               |
+| ------------ | ---------------------------------------------------------------------------------- |
+| 0            | Deployer. It has no power over the vault                                           |
+| 1            | Approvals publisher, the only one that can call publishApprovals                   |
+| 2 to 7       | Free to use                                                                        |
+| 8            | Settings admin: the cap, the largest deposit, the publisher and the encryption key |
+| 9            | Upgrade admin. It can replace the vault's code, so it could take all the money     |
 
 They come from anvil's standard phrase, `test test test test test test test test test test test junk`. Never send
 real money to them. On public chains some of them have code that acts in their name. `up` removes it from the copy.
@@ -66,8 +68,9 @@ node local.mjs check
 node local.mjs stop
 ```
 
-`check` compares the code of all contracts with `contracts.json`, and reads every setting of the vault and the
-token's symbol and decimals. `stop` ends the chain and removes `run/deployment.json`, because that vault is gone.
+`check` compares the code of all contracts with `contracts.json`, and reads every setting and admin of the vault, its
+release number, and the token's symbol and decimals. It also reads from the chain which code the vault runs. If
+an admin has changed something since the start, `check` fails and names it. `stop` ends the chain and removes `run/deployment.json`, because that vault is gone.
 
 ## Step by step
 
@@ -91,19 +94,27 @@ with `--out`. Stop anvil with Ctrl+C. `local.mjs` doesn't manage a chain started
 
 ## Files
 
-| File                                        | What it is                                                                           |
-| ------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `GaleonVault.abi.json`                      | The vault's calls, events and errors                                                 |
-| `TestUsdc.abi.json`                         | The test USDC. Anyone can mint. It has no `name`, no permit and no ERC-3009          |
-| `contracts.json`                            | Creation code and deployed code of every contract, with their hashes                 |
-| `config.json`                               | What `configId` stands for: the Keccak-256 of this file                              |
-| `settings.fork.json`, `settings.plain.json` | The settings, public values only. `token` is an address, or `test` for the test USDC |
-| `local.mjs`, `deploy.mjs`, `chain.mjs`      | The commands above                                                                   |
-| `run/`                                      | Made by `up`: the record, the log and the process of the running chain               |
+| File                                        | What it is                                                                            |
+| ------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `GaleonVault.abi.json`                      | The vault's calls, events and errors for an app. The calls of the admins aren't in it |
+| `TestUsdc.abi.json`                         | The test USDC. Anyone can mint. It has no `name`, no permit and no ERC-3009           |
+| `contracts.json`                            | Creation code and deployed code of every contract, with their hashes                  |
+| `config.json`                               | What `configId` stands for: the Keccak-256 of this file                               |
+| `settings.fork.json`, `settings.plain.json` | The settings, public values only. `token` is an address, or `test` for the test USDC  |
+| `local.mjs`, `deploy.mjs`, `chain.mjs`      | The commands above                                                                    |
+| `run/`                                      | Made by `up`: the record, the log and the process of the running chain                |
 
 Deploying, simulating and checking refuse any `configId` in the settings that isn't the hash of the `config.json`
 that came with this folder. They can't notice when both are changed together.
 
-In a record, `addresses` has every contract, and `codeHashes` the Keccak-256 of the code at each address. The
-vault's hash depends on its settings, its block and the other addresses. For a copied USDC it is the hash of the proxy
+The vault is a proxy, so it has two contracts: `vault` is the address to use, and `vaultCode` the code it runs. Never
+send a call to `vaultCode`: it refuses every operation. To call as an admin, for example to change the cap:
+
+```sh
+cast send <vault> "setCap(uint256)" 5000000000 --unlocked --from <settings admin> --rpc-url http://127.0.0.1:8545
+```
+
+In a record, `addresses` has every contract, `release` the number of the vault's code, and `codeHashes` the
+Keccak-256 of the code at each address. The hash of `vault` is the same for every vault, because it is only the
+proxy. The hash of `vaultCode` depends on the fixed values and on the other addresses. For a copied USDC it is the hash of the proxy
 only. Start reading events at `deploymentBlock`.

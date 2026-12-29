@@ -1,40 +1,52 @@
 # Protocol contracts
 
 The first test vault, written independently. Test assets only: it isn't audited, and the generated hash
-code has had no review. It has no owner and no upgrade, and no deployed key can move funds: the publisher
-can only change the approved root. Whoever made the test proof keys could forge a withdrawal, so these
-keys are for test money only.
+code has had no review. **The vault can be upgraded, and the upgrade admin could take all the money in it.**
+A settings admin can change four settings, and an approvals publisher can change the approved root. Neither
+of them can move funds. Whoever made the test proof keys could forge a withdrawal, so these keys are for
+test money only.
 
-| Path                        | What it is                                                                             |
-| --------------------------- | -------------------------------------------------------------------------------------- |
-| `src/IGaleonVault.sol`      | Every call, read, event and error of the vault                                         |
-| `src/Poseidon.sol`          | How to call the hash contracts, and the field size check they need                     |
-| `src/LeanTree.sol`          | The tree that both the notes and the owners use                                        |
-| `src/VaultTrees.sol`        | The vault's trees, root records and root rules. Internal functions only                |
-| `test/`                     | Tests, and in `test/vectors/` the values of the wallet library to match                |
-| `abi/GaleonVault.json`      | The interface as a JSON ABI, for the app and the relay. Never edit it by hand          |
-| `abi/entries.txt`           | The reviewed list: one readable line per entry of the ABI. Edited by hand only         |
-| `test/vectors/config.json`  | What `configId` stands for: the Keccak-256 of its exact bytes. Never edit or format it |
-| `test/VaultAbi.t.sol`       | Pins the hash of the compiler's ABI, and the bytes of a sample of each entry           |
-| `scripts/export-abi.mjs`    | Writes the JSON ABI and its copy in `packages/vault-abi`, or checks both               |
-| `scripts/abi-vectors.mjs`   | Makes the hashes in the ABI test with ethers, or checks them                           |
-| `generated/poseidon.json`   | Creation code of the two hash contracts. Never edit it by hand                         |
-| `scripts/poseidon.mjs`      | Generates that file, or checks it. `scripts/poseidon-constants.json` has its constants |
-| `src/GaleonVault.sol`       | The vault: fixed settings, operations and reads                                        |
-| `src/Bindings.sol`          | Proof contexts, running hashes and the owner's typed signatures                        |
-| `src/Verifiers.sol`         | How to call the three verifiers                                                        |
-| `generated/verifiers.json`  | Source and creation code of the three verifiers. Never edit it by hand                 |
-| `scripts/verifiers.mjs`     | Generates that file from the keys in `packages/circuits/keys`, or checks it            |
-| `scripts/proofs.mjs`        | Writes the real proofs as call data for the tests, or checks them                      |
-| `test/RealCalls.sol`        | The calls with real proofs, and the same calls with one value changed                  |
-| `test/VaultModel.sol`       | What the vault should hold after each call, and the comparison with it                 |
-| `local/`                    | Runs the vault on a local chain: deployment, settings, one command to start, and tests |
-| `scripts/export-bundle.mjs` | Writes `local/` with the ABIs and compiled contracts into a new folder, without source |
-| `snapshots/VaultGas.json`   | Gas of whole transactions. `forge test` fails if it changes                            |
-| `snapshots/TreeGas.json`    | Gas of one insert in each tree. `forge test` fails if it changes                       |
-| `snapshots/CallSize.json`   | Bytes of each call. `forge test` fails if it changes                                   |
+The vault is one address with OpenZeppelin's `ERC1967Proxy`, and the code behind it is
+`UpgradeableGaleonVault`. `FixedGaleonVault` is the same vault without the upgrades.
 
-It needs Foundry 1.11.0, which gets Solidity 0.8.39 by itself. From this folder:
+| Path                             | What it is                                                                                     |
+| -------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `src/IGaleonVault.sol`           | Every call, read, event and error of the vault                                                 |
+| `src/Poseidon.sol`               | How to call the hash contracts, and the field size check they need                             |
+| `src/LeanTree.sol`               | The tree that both the notes and the owners use                                                |
+| `src/VaultTrees.sol`             | The vault's trees, root records and root rules. Internal functions only                        |
+| `test/`                          | Tests, and in `test/vectors/` the values of the wallet library to match                        |
+| `abi/GaleonVault.json`           | The interface as a JSON ABI, for the app and the relay. Never edit it by hand                  |
+| `abi/entries.txt`                | The reviewed list: one readable line per entry of the ABI. Edited by hand only                 |
+| `abi/other-entries.txt`          | What else each vault has, such as the calls of the admins. Edited by hand only                 |
+| `abi/storage.txt`                | Where the vault keeps each variable. Edited by hand only                                       |
+| `test/vectors/config.json`       | What `configId` stands for: the Keccak-256 of its exact bytes. Never edit or format it         |
+| `test/VaultAbi.t.sol`            | Pins the hash of the compiler's ABI, and the bytes of a sample of each entry                   |
+| `scripts/export-abi.mjs`         | Writes the JSON ABI and its copy in `packages/vault-abi`, or checks both, with the three lists |
+| `scripts/abi-vectors.mjs`        | Makes the hashes in the ABI test with ethers, or checks them                                   |
+| `generated/poseidon.json`        | Creation code of the two hash contracts. Never edit it by hand                                 |
+| `scripts/poseidon.mjs`           | Generates that file, or checks it. `scripts/poseidon-constants.json` has its constants         |
+| `src/GaleonVault.sol`            | The vault without its creation and upgrades: operations, settings and reads                    |
+| `src/UpgradeableGaleonVault.sol` | The code behind the proxy: that vault, with upgrades and an upgrade admin                      |
+| `src/FixedGaleonVault.sol`       | That vault without upgrades and without a proxy                                                |
+| `src/Bindings.sol`               | Proof contexts, running hashes and the owner's typed signatures                                |
+| `src/Verifiers.sol`              | How to call the three verifiers                                                                |
+| `generated/verifiers.json`       | Source and creation code of the three verifiers. Never edit it by hand                         |
+| `scripts/verifiers.mjs`          | Generates that file from the keys in `packages/circuits/keys`, or checks it                    |
+| `scripts/proofs.mjs`             | Writes the real proofs as call data for the tests, or checks them                              |
+| `test/RealCalls.sol`             | The calls with real proofs, and the same calls with one value changed                          |
+| `test/VaultModel.sol`            | What the vault should hold after each call, and the comparison with it                         |
+| `test/SettingsModel.sol`         | What the settings, admins and code should be after each change                                 |
+| `test/LaterReleases.sol`         | Code to upgrade to: good releases, and each kind of bad one                                    |
+| `local/`                         | Runs the vault on a local chain: deployment, settings, one command to start, and tests         |
+| `scripts/export-bundle.mjs`      | Writes `local/` with the ABIs and compiled contracts into a new folder, without source         |
+| `snapshots/VaultGas.json`        | Gas of whole transactions. `forge test` fails if it changes                                    |
+| `snapshots/TreeGas.json`         | Gas of one insert in each tree. `forge test` fails if it changes                               |
+| `snapshots/CallSize.json`        | Bytes of each call. `forge test` fails if it changes                                           |
+
+It needs Foundry 1.11.0, which gets Solidity 0.8.39 by itself, and the packages of the repository
+(`pnpm install --frozen-lockfile`), because the proxy comes from `@openzeppelin/contracts` 5.6.1. From this
+folder:
 
 ```sh
 forge test
@@ -57,14 +69,16 @@ pnpm local:test # starts and stops its own local chains
 ```
 
 `abi:export` writes the same bytes to `packages/vault-abi`, for people who don't open this folder.
-`abi:check` fails if that copy is missing or differs by one byte. It also fails if the vault has a call or
-an error that the interface doesn't have, except the two below. `forge test` and `abi:check` both fail if
+`abi:check` fails if that copy is missing or differs by one byte. It also fails if a vault has a call, event
+or error that is neither in the interface nor in `abi/other-entries.txt`, or if a stored variable isn't where
+`abi/storage.txt` says. `forge test` and `abi:check` both fail if
 an entry is added or removed, or if a name, type, order, `indexed`, return type or mutability changes.
 The test only says that something changed. `abi:check` shows the line. A JSON ABI doesn't list the members
 of an enum, so `abi:check` can't see them. Only the test covers them: it pins the last member of each
 enum, which catches an added one, and its samples catch a change in their order.
 
-The Solidity tests read only files of this folder and what Foundry has just built in `out/`.
+The Solidity tests read only files of this folder and what Foundry has just built in `out/`. An old `out/`
+can make the ABI test fail. It is only build output, so delete it and run `forge test` again.
 `local/config.test.mjs` also reads the keys in `packages/circuits/keys`.
 
 `configId` is the Keccak-256 of `test/vectors/config.json`. The tests compare that file with the code: tree
@@ -80,6 +94,9 @@ real proofs are made for them. `test:no-yul` builds in `cache/no-yul/`, but its 
 
 Two harnesses can set the size of a tree, a counter or a record, to reach limits that would take too many
 calls. They skip no check, and refuse to deploy outside Foundry's local chain.
+
+The vault tests run on the real proxy. The main line also runs on the vault without upgrades. `test/CodeSize.t.sol`
+fails if either vault has more than 24,000 bytes of code, in both builds. Ethereum's limit is 24,576.
 
 `test/vectors/vault-proofs.json` has those real proofs, written by `scripts/proofs.mjs`. `verifiers:check`
 compares only `proofs.json`. If a proof or one of its values in `vault-proofs.json` changes, the vault
@@ -110,6 +127,77 @@ no test writes it any more. So the job deletes the saved files, measures again, 
 isn't exactly what is committed. It doesn't start a copy of Base Sepolia, which needs a public network, and
 only the tests that use `vault-proofs.json` check it. The repository-wide `lint`, `typecheck` and
 `build` don't cover the contracts, because this package has no script with those names.
+
+## Who can do what
+
+| Role                | Can                                                                                                                                                     | Can't                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| Settings admin      | `setCap`, `setMaxDeposit`, `setApprovalsPublisher`, `setApprovalsEncryptionKey`                                                                         | Upgrade, or move money       |
+| Upgrade admin       | `upgradeToAndCall`: replace the code at once, without a wait. **So it could take all the money.** Also `giveUpUpgrades`, which ends this power for good | Change the settings directly |
+| Approvals publisher | `publishApprovals`                                                                                                                                      | Anything else                |
+| Anyone              | Register, deposit, withdraw and pay with a valid proof, and send a public return that the owner signed                                                  | Change a setting or the code |
+
+- One account may have both admin roles. The publisher must be different from both. This is checked when a
+  publisher is named and when an admin accepts.
+- An admin hands its role over in two steps: `nameSettingsAdmin` or `nameUpgradeAdmin`, and then the new one
+  calls `acceptSettingsAdmin` or `acceptUpgradeAdmin`. Naming the zero address takes the offer back.
+- The settings admin can't give up its role, because a lost publisher could then never be replaced.
+- **The settings admin can stop withdrawals and private payments indirectly**, by naming a publisher that
+  publishes zero. Public returns still work.
+- After `giveUpUpgrades` nobody can ever upgrade the vault, not even someone who was waiting to accept. The
+  settings admin keeps its role.
+
+### Settings
+
+| Setting                  | Rule                                                                                                                                                                                                                |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cap                      | From 0 to `settingsMax`. It may go below what the vault owes: then deposits get `CapExceeded`, and nothing else changes                                                                                             |
+| Largest deposit          | From 0 to `settingsMax`. A larger one gets `DepositTooLarge`                                                                                                                                                        |
+| Approvals publisher      | Any account that is no admin. Zero removes it: nobody can publish, and the approved root stays. To take back a bad root, name a publisher who publishes zero before you remove it                                   |
+| Approvals encryption key | Never zero. It only applies to later deposits. The vault can't open a record, so it accepts one that is sealed to the old key. Keep every old private key, or such a deposit can only leave through a public return |
+
+No value of these settings by itself blocks a withdrawal or a public return. The same value again is allowed. Each change has an event
+with the old and the new value, and creating the vault sends the same events for the first values, so the
+events alone give the whole history of settings, admins and code.
+
+### What never changes
+
+The chain, the address, the token, `configId`, `version`, the deployment block, the three verifiers, the two hash
+contracts and `settingsMax`. The upgrade itself checks this:
+
+- New code with another token, `configId`, `version`, maximum, verifier or hash contract is refused with
+  `FixedValueChanged`.
+- New code without a higher release number is refused with `ReleaseNotHigher`.
+- After the switch, the vault reads all of them again through its own address, with the deployment block, the
+  summary, the total owed, the settings and the admins. If one differs, for example because a variable has
+  moved, the whole upgrade is undone with `StateChanged`.
+
+**This stops mistakes, not a dishonest upgrade admin.** Code can give all the right answers and still take the
+money, or give an owner a second nullifying key. `testWhatTheComparisonsMiss` shows it.
+
+### How to check the code that runs
+
+The code at the vault's address is only the proxy. It is the same for every vault and never changes, so its hash
+says nothing about what runs.
+
+1. Read `implementation()` and `release()` from the vault. Then read the proxy's own storage, which doesn't
+   depend on what the code says: `cast implementation <vault>`. Both addresses must be the same.
+2. Build the release from its source, and compare the code at that address with it. The compiler leaves places
+   for the fixed values, so fill them in first. `node deploy.mjs --check` in `local/` does all of this for a vault
+   on a local chain.
+3. Watch `CodeReleased`, or the proxy's `Upgraded`. Every upgrade sends both, and it counts at once.
+
+### Before an upgrade
+
+- Review the whole new code. No function may change an owner's nullifying key.
+- New variables only come after the last one. Add their lines to `abi/storage.txt` and to
+  `test/StorageOrder.t.sol`, and change no existing line.
+- Raise `release`. Going back to earlier code needs a higher number too, so have the last good code ready
+  with one.
+- Rehearse two upgrades in a row on a local copy: to the new code, and from it to another. If the new code's
+  own upgrade function is broken, the vault can never be upgraded again.
+- An app that doesn't know the new release should keep reading and offering public returns, and wait with new
+  deposits until it is updated.
 
 ## Rules the ABI can't show
 
@@ -149,21 +237,28 @@ only the tests that use `vault-proofs.json` check it. The repository-wide `lint`
 
 - Final answers come first: already spent, already used and already registered are checked before the
   deadline and the roots.
-- Two errors aren't in the ABI of the app: `WrongSetting`, only when the vault is deployed, and
-  `ReentrantCall`, when a call comes from inside another operation.
-- The constructor asks both hash contracts for one known hash, and each verifier about an empty proof,
-  which must get `false`. Any other answer, or none, stops the deployment, normally with `WrongSetting`.
+- The calls of the admins and their errors aren't in the ABI of the app. `abi/other-entries.txt` lists them.
+  Two of those errors can also come from other calls: `WrongSetting`, only when a contract is deployed, and
+  `ReentrantCall`, when a call comes from inside another operation. The call to the new code that can come with
+  an upgrade is inside one too.
+- The code contract behind the proxy is no vault. It refuses every operation with `UUPSUnauthorizedCallContext`,
+  and nobody can initialise it.
+- `DepositTooLarge` is checked just before `CapExceeded`.
+- The constructor of the code asks both hash contracts for one known hash, and each verifier about an empty
+  proof, which must get `false`. Any other answer, or none, stops the deployment, normally with `WrongSetting`.
   One that uses up the gas stops it without that error. With too little gas left to ask, the deployment stops
   with `NotEnoughGas`. The constructor can't notice a verifier made from
   another key, a contract that is right for that one question only, one whose behaviour can change later,
   a wrong token, or a chain without the BLS12-381 operations. So whoever deploys the vault should also
-  compare the code of all five contracts, whose addresses anyone can read from the vault
-  (`depositVerifier`, `withdrawalVerifier`, `publicReturnVerifier`, `hash2` and `hash3`), and the token's
+  compare the vault's own code, as above, and the code of all five contracts, whose addresses anyone can read
+  from the vault (`depositVerifier`, `withdrawalVerifier`, `publicReturnVerifier`, `hash2` and `hash3`), and the token's
   address, and try a deposit, a withdrawal and a public return with a second owner before sharing the
   address.
 
 ## Limits of this test vault
 
+- **Upgrades.** The upgrade admin can replace the code in one transaction, without a wait. Whoever has that
+  key could take all the money. Nobody can notice an upgrade in time to leave.
 - **Approvals publisher.** It can publish any root below `r` with a size from 1 to 262,144, or zero for
   both, and it counts at once. The vault can't check that the root covers real deposits. So the publisher
   can stop every withdrawal and private payment. It can't move funds, add notes, or stop registrations,
@@ -186,8 +281,12 @@ only the tests that use `vault-proofs.json` check it. The repository-wide `lint`
   and the ordered leaves are meant to be in a public log of the approvals service. So anyone who sees the
   label can look for its leaf there. If that shows which deposit the leaf is for, the withdrawal or private
   payment that made the note can be linked to that deposit.
-- **Cap.** The vault never owes more than its cap, which can't change. Anyone with enough test USDC can fill
-  it, and then nobody can deposit until money leaves.
+- **Cap.** No deposit takes the total owed past the cap, and the cap never goes above `settingsMax`. Anyone
+  with enough test USDC can fill it, with many deposits if each one is limited. Then nobody can deposit until
+  money leaves or the settings admin raises the cap.
+- **Encryption key.** A deposit that was on its way while the key changed is accepted with a record for the old
+  key, and no event of the deposit shows it. An app can compare the key it used with the vault's key at that
+  block.
 - **Fees of withdrawals.** The fee may equal the amount, and then the destination gets nothing. The proof
   covers both, so only whoever made the proof can choose this.
 - **Signatures.** An owner must be able to make a plain ECDSA signature: 65 bytes, with a low `s`. The
@@ -199,8 +298,8 @@ only the tests that use `vault-proofs.json` check it. The repository-wide `lint`
   `InvalidProof` for a good proof.
 - **Nullifying key.** An owner's nullifying key must never change. The nullifier of a note is made from it,
   so with another key the same note would have a second nullifier and could be spent twice. This vault
-  stores the key's hash once and has no call that changes it. A later vault must keep this rule for the
-  same notes.
+  stores the key's hash once and has no call that changes it. A later release could have one, and no check in
+  the vault can prevent that, so each review must. A later vault must keep this rule for the same notes.
 
 ## Start with an isolated checkout
 

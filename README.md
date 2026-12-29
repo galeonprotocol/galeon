@@ -35,7 +35,7 @@ This is the 2027 design. Of its new contracts, only the [first test vault](./pac
 
 - **On the phone:** one recovery phrase derives every key. Notes, history and proofs never leave the device.
 - **Off-chain services:** the relayer, the association set provider (ASP) service and the indexer are open source and self-hostable, and rebuild their state from public chain data. None of them holds user keys or note data.
-- **On-chain:** a vault holds pooled USDC and verifies proofs for the [Privacy Pools v2](https://github.com/0xbow-io) circuit logic, moved to the BLS12-381 curve. Vaults can't be upgraded: a new proof system means a new vault, and users move when they choose.
+- **On-chain:** a vault holds pooled USDC and verifies proofs for the [Privacy Pools v2](https://github.com/0xbow-io) circuit logic, moved to the BLS12-381 curve. The first test vault can be upgraded, and whoever holds that power could take all the money in it. Later vaults are meant to have no upgrades: a new proof system means a new vault, and users move when they choose.
 - **Exits:** a public exit returns funds to the owner without the relayer or the ASP service. It needs a valid proof, and a temporary pause can delay it. If proofs are switched off for good, owners can exit without one.
 
 ### Repository layout
