@@ -23,7 +23,7 @@ import { type ReadApprovals, approvalSummary } from './approvals.js'
 import type { OwnerRecord, Summary, TreeSummary, VaultBinding } from './binding.js'
 import { type PlacedLog, approvalEvents, walletEvents } from './events.js'
 import type { Network } from './network.js'
-import { CallRefused, type Rpc } from './rpc.js'
+import { type Call, CallRefused, type Rpc } from './rpc.js'
 import { NotSent, type Sender } from './sender.js'
 
 export interface ChainVaultOptions {
@@ -140,11 +140,12 @@ export class ChainVault implements PayingVault {
   }
 
   /**
-   * Tries the call first, because a refusal then costs nothing and says why. Once it is sent, no
+   * Tries the call first, because a refusal then costs nothing and says why. It is tried from the
+   * sender's account, because the vault takes some calls from one account only. Once it is sent, no
    * receipt means nobody knows: it can still land until its deadline.
    */
   async #send(data: string): Promise<Receipt> {
-    const call = { to: this.identity.vault, data }
+    const call = { to: this.identity.vault, data, from: this.#options.sender.address }
     await this.#try(call)
     const tx = await this.#options.sender.send(call).catch((err: unknown) => {
       if (err instanceof NotSent || err instanceof ConnectionError) throw err
@@ -162,7 +163,7 @@ export class ChainVault implements PayingVault {
     return { tx, height: receipt.height }
   }
 
-  async #try(call: { readonly to: bigint; readonly data: string }): Promise<void> {
+  async #try(call: Call): Promise<void> {
     const { rpc, binding } = this.#options
     try {
       await rpc.call(call)

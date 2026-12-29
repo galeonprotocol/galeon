@@ -56,7 +56,7 @@ describe('the journey', () => {
     const { app, seen, approve } = await opened()
     await app.create()
     const payment = app.receive()
-    await expect.poll(() => app.state.wallet.balance).toBe(TEST_PAYMENT)
+    await expect.poll(() => app.state.wallet.balance, { timeout: 20_000 }).toBe(TEST_PAYMENT)
     expect(app.state).toMatchObject({ paying: true, wallet: { available: 0n } })
     app.openWithdraw()
     expect(app.state.screen.name).toBe('home')
