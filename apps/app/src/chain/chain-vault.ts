@@ -141,11 +141,12 @@ export class ChainVault implements PayingVault {
   }
 
   /**
-   * Tries the call first, because a refusal then costs nothing and says why. Once it is sent, no
+   * Tries the call first, because a refusal then costs nothing and says why. It is tried from the
+   * sender's account, because the vault takes some calls from one account only. Once it is sent, no
    * receipt means nobody knows: it can still land until its deadline.
    */
   async #send(data: string): Promise<Receipt> {
-    const call = { to: this.identity.vault, data }
+    const call = { to: this.identity.vault, data, from: this.#options.sender.address }
     await this.#try(call)
     const tx = await this.#options.sender.send(call).catch((err: unknown) => {
       if (err instanceof NotSent) throw err
