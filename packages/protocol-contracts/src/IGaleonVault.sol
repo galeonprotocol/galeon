@@ -522,16 +522,18 @@ interface IGaleonVault {
 /// @notice Test assets only. The upgrade admin can replace the vault's code, so it could take all the money.
 ///
 /// The vault stays at one address, and that address only has the code of a proxy. So the hash of the code
-/// there says nothing about what runs. Read `implementation`, and compare the code at that address and
+/// there says nothing about what runs. Read the address of the code from the proxy's own storage (ERC-1967),
+/// because dishonest code can give another one in `implementation`. Compare the code at that address and
 /// `release` with a published release.
 ///
 /// With a release that an app doesn't know, reads and public returns keep working. New deposits should wait
 /// for an update of the app.
 interface IUpgradeableGaleonVault is IGaleonVault {
-    /// @notice The address of the code that runs now.
+    /// @notice The address of the code that runs now, as that code gives it.
     function implementation() external view returns (address);
 
-    /// @notice The number of that code. It goes up with each upgrade, and has nothing to do with `version`.
+    /// @notice The number of that code, as it gives it. It goes up with each upgrade, and has nothing to do
+    /// with `version`.
     function release() external view returns (uint64);
 
     /// @notice Who can upgrade the vault. Zero once that power has been given up for good.
