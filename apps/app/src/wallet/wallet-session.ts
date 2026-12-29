@@ -207,6 +207,12 @@ export class WalletSession {
     return this.#landed(await this.#history(), prepared)
   }
 
+  /** Which of these the vault still shows, all in one read. The chain can drop a recent block. */
+  async kept(sent: readonly PreparedWithdrawal[]): Promise<ReadonlySet<PreparedWithdrawal>> {
+    const history = await this.#history()
+    return new Set(sent.filter((prepared) => this.#landed(history, prepared)))
+  }
+
   /**
    * What became of a withdrawal whose answer was lost: its receipt, or `open` while it can still
    * land. It no longer can once its time passed (`expired`) or its note went elsewhere (`spent`).

@@ -169,7 +169,7 @@ describe('a payment that settles some other way', () => {
     vault.luck = CALM
     await ana.send(other)
     expect(await refusal(run())).toBe('spent')
-    expect(vault.payouts).toEqual([{ destination: SHOP + 1n, amount: 30n * USDC }])
+    expect(vault.payouts).toMatchObject([{ destination: SHOP + 1n, amount: 30n * USDC }])
   })
 
   it('is over when its time passed before anyone answered', async () => {
@@ -217,6 +217,62 @@ describe('a read that is behind', () => {
     app.openWithdraw()
     await app.withdraw({ ...THIRTY, amount: 'all' })
     expect(vault.paid).toBe(75n * USDC)
+  })
+
+  it('pays a part again if the chain dropped it before the end', async () => {
+    const vault = new UnrulyVault()
+    const app = await atTheForm(vault, 30n, 30n)
+    const fates: Fate[] = ['lands', 'unsent']
+    vault.luck = { ...CALM, fate: () => fates.shift() ?? 'lands' }
+    await app.withdraw({ ...THIRTY, amount: 'all' })
+    expect(app.state.screen).toMatchObject({ name: 'stopped', sent: 30n * USDC })
+    vault.replace(vault.payouts[0].height)
+    expect(vault.paid).toBe(0n)
+    await app.retry()
+    expect(app.state.screen).toMatchObject({ name: 'done', amount: 60n * USDC })
+    expect(vault.paid).toBe(60n * USDC)
+  })
+
+  it('does not say that a dropped part was sent', async () => {
+    const vault = new UnrulyVault()
+    const app = await atTheForm(vault, 30n, 30n)
+    let calls = 0
+    vault.luck = {
+      ...CALM,
+      fate: () => {
+        if (++calls === 1) return 'lands'
+        if (calls === 2) vault.replace(vault.payouts[0].height)
+        return 'unsent'
+      },
+    }
+    await app.withdraw({ ...THIRTY, amount: 'all' })
+    // The dropped one can still land, so the person can't leave thinking that nothing went out.
+    const unknown = { name: 'stopped', problem: 'unknown', sent: 0n }
+    expect(app.state.screen).toMatchObject(unknown)
+    await app.home()
+    expect(app.state.screen).toMatchObject(unknown)
+    vault.luck = CALM
+    await app.retry()
+    expect(app.state.screen).toMatchObject({ name: 'done', amount: 60n * USDC })
+    expect(vault.paid).toBe(60n * USDC)
+  })
+
+  it('stops if the chain keeps dropping parts', async () => {
+    const vault = new UnrulyVault()
+    const app = await atTheForm(vault, 30n, 30n)
+    vault.luck = {
+      ...CALM,
+      fate: () => {
+        if (vault.payouts.length) vault.replace(vault.payouts[0].height)
+        return 'lands'
+      },
+    }
+    await app.withdraw({ ...THIRTY, amount: 'all' })
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'unknown' })
+    vault.luck = CALM
+    await app.retry()
+    expect(app.state.screen).toMatchObject({ name: 'done' })
+    expect(vault.paid).toBe(60n * USDC)
   })
 
   it('gives the money back if the chain dropped the withdrawal', async () => {

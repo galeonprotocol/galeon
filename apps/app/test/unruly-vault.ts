@@ -83,8 +83,8 @@ const hex32 = (): string => randomField().toString(16).padStart(64, '0')
 export class UnrulyVault implements Vault {
   readonly identity = VAULT
   luck: Luck = CALM
-  /** Every payout, in order. */
-  readonly payouts: { readonly destination: bigint; readonly amount: bigint }[] = []
+  /** Every payout still in the chain, in order. */
+  readonly payouts: { destination: bigint; amount: bigint; height: number }[] = []
   readonly #log: WalletEvent[] = []
   /** Hashing the trees and checking proofs are slow, and both are asked for again and again. */
   readonly #states = new Map<number, VaultState>()
@@ -169,6 +169,15 @@ export class UnrulyVault implements Vault {
     await this.#step()
   }
 
+  /** The chain replaces its last blocks, from `height` on, with an empty one. */
+  replace(height: number): void {
+    this.#log.length = height - 1
+    for (const length of this.#states.keys()) if (length >= height) this.#states.delete(length)
+    const kept = this.payouts.filter((p) => p.height < height)
+    this.payouts.splice(0, this.payouts.length, ...kept)
+    this.#clock++
+  }
+
   /** Someone else changes the vault. */
   stir(): void {
     this.#emit<AdmitEvent>({ kind: 'admit', leaf: randomField() })
@@ -220,7 +229,11 @@ export class UnrulyVault implements Vault {
       ...{ kind: 'transact_1x1', nullifier, amountOut: call.amount },
       ...{ outputs: this.#leaf(cm, time), envelopes: [call.envelope] },
     }))
-    this.payouts.push({ destination: call.destination, amount: call.amount })
+    this.payouts.push({
+      destination: call.destination,
+      amount: call.amount,
+      height: receipt.height,
+    })
     return receipt
   }
 
