@@ -80,9 +80,11 @@ To see how often the random sequences reach each operation, with a larger sample
 forge test --match-test testSequencesReachEveryOperation --gas-limit 20000000000 -vv
 ```
 
-If the gas changes on purpose, run this and then Prettier on `snapshots/`:
+If the gas changes on purpose, or a gas test is renamed or removed, run this and then Prettier on
+`snapshots/`. Forge never removes an old number, so the folder is deleted first:
 
 ```sh
+rm -rf snapshots
 forge test --match-contract GasTest --gas-snapshot-check=false --gas-snapshot-emit=true
 ```
 
@@ -92,11 +94,11 @@ the new ABI.
 
 The `Test Contracts` job in CI runs `forge fmt --check`, the whole suite, `test:no-yul`, `abi:check`,
 `poseidon:check`, `verifiers:check`, the check of the ABI hashes and `local:test`, on Linux with Foundry and
-Solidity pinned by SHA-256. `forge test` alone says nothing if a saved gas number or file is missing, so the
-job also fails if the measured numbers aren't exactly the committed ones. It doesn't start a copy of Base
-Sepolia, which needs a public network, and only the tests that use `vault-proofs.json` check it. The
-repository-wide `lint`, `typecheck` and `build` don't cover the contracts, because this package has no
-script with those names.
+Solidity pinned by SHA-256. `forge test` alone says nothing if a saved gas number or file is missing, or if
+no test writes it any more. So the job deletes the saved files, measures again, and fails if the result
+isn't exactly what is committed. It doesn't start a copy of Base Sepolia, which needs a public network, and
+only the tests that use `vault-proofs.json` check it. The repository-wide `lint`, `typecheck` and
+`build` don't cover the contracts, because this package has no script with those names.
 
 ## Rules the ABI can't show
 

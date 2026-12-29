@@ -258,13 +258,16 @@ jobs:
           install -D -m 755 solc "$HOME/.svm/0.8.39/solc-0.8.39"
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @galeon/protocol-contracts --fail-if-no-match exec forge fmt --check
-      # Forge fails if a gas number changed, but not if a saved number or file is missing. So it also
-      # writes what it measured, and the next step fails if that isn't what is committed.
+      # Forge adds to the saved gas numbers and never removes one. So they are deleted first, and Forge
+      # writes only what the tests measure. With nothing saved, this step passes whatever the gas is. The
+      # next one fails if a number or file was changed, added or removed.
+      - run: rm -rf packages/protocol-contracts/snapshots
       - run: pnpm --filter @galeon/protocol-contracts --fail-if-no-match exec forge test --gas-snapshot-emit=true
+      # Without --ignore-removal, git add would stage a missing file and git diff wouldn't show it.
       - name: Compare the gas snapshots
         run: |
           pnpm exec prettier --write packages/protocol-contracts/snapshots
-          git add --intent-to-add packages/protocol-contracts/snapshots
+          git add --intent-to-add --ignore-removal packages/protocol-contracts/snapshots
           git diff --exit-code -- packages/protocol-contracts/snapshots
       # It reads the build of the run above, and leaves out the gas snapshots.
       - run: pnpm --filter @galeon/protocol-contracts --fail-if-no-match test:no-yul
