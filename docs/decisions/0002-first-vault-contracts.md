@@ -9,7 +9,7 @@
 
 The first vault verifies BLS12-381 Groth16 proofs, so its tools must run the EVM's BLS12-381 operations (EIP-2537) in tests and on a local copy of Base. It also has to hash tree nodes with the same Poseidon as the circuits and the wallet. Our rules allow audited libraries only, and we found no published audit of a Solidity Poseidon for BLS12-381.
 
-The vault holds test assets only, can't be upgraded and will be thrown away.
+The vault holds test assets only and will be thrown away. [0003](0003-settings-and-upgrades.md) covers its settings and upgrades.
 
 ## Options
 
@@ -36,7 +36,7 @@ Both need the Prague rules or later. On Cancun, valid proofs are refused because
 
 1. **Foundry 1.11.0 and Solidity 0.8.39.** The snarkjs verifiers don't compile with Solidity 0.9. Hardhat stays the fallback, because the contracts and most tests would move unchanged.
 2. **Generated Poseidon, as an exception for test assets only.** The tool version, constants, changes and comparison values will be recorded with the generated contracts, so that anyone can make the same ones. An independent review is required before any real funds.
-3. **The keystore is part of the vault contract.** Each vault has its own keystore and there are no upgrades, so a separate contract would add calls and no benefit. We split it only if the contract gets too large.
+3. **The keystore is part of the vault contract.** Each vault has its own keystore at an address that never changes, so a separate contract would add calls and no benefit. We split it only if the contract gets too large.
 4. **One configuration file per vault.** `configId` is the Keccak-256 of its exact bytes. It names the curve, hash, circuits, keys, signal order, trees and envelope.
 
 ## Consequences

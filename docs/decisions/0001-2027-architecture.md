@@ -4,6 +4,7 @@
 - Date: 16 Dec 2026, first drafted on 4 Dec 2026. Updated on 18 Dec 2026 with the decisions of 17 Dec, the setup and review route, and the work items
 - Issue and review: [#25](https://github.com/galeonprotocol/galeon/issues/25) and [#29](https://github.com/galeonprotocol/galeon/pull/29). Feasibility runs: [#26](https://github.com/galeonprotocol/galeon/issues/26), [#27](https://github.com/galeonprotocol/galeon/issues/27) and [#28](https://github.com/galeonprotocol/galeon/issues/28)
 - Supersedes: nothing
+- Superseded in part by: [0003](0003-settings-and-upgrades.md), once accepted, on upgrades
 
 ## Evidence index
 
