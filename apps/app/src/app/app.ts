@@ -16,13 +16,16 @@ export interface Offer {
   readonly small: bigint
 }
 
+/** `check` asks the vault what became of a withdrawal whose answer was lost. */
+export type Task = Omit<Progress, 'step'> & { readonly step: Progress['step'] | 'check' }
+
 export type Screen =
   | { readonly name: 'start'; readonly problem?: Problem }
   /** With a `problem`, the balance couldn't be read again and may be old. */
   | { readonly name: 'home'; readonly problem?: Problem }
   /** What the person sees stays as it was when they opened the form. */
   | ({ readonly name: 'withdraw'; readonly problem?: Problem } & Offer)
-  | { readonly name: 'wait'; readonly task: 'create' | Progress }
+  | { readonly name: 'wait'; readonly task: 'create' | Task }
   /** The withdrawal stopped. `sent` of `amount` went out before that. */
   | {
       readonly name: 'stopped'
@@ -214,7 +217,13 @@ export class App {
 
   /** Carries on with a withdrawal that stopped, from where it was. */
   async retry(): Promise<void> {
-    if (this.#state.screen.name === 'stopped') await this.#run()
+    const { screen } = this.#state
+    if (screen.name !== 'stopped') return
+    // Before anything is awaited: a second tap would run the same withdrawal twice and count what
+    // went out twice.
+    const step = screen.problem === 'unknown' ? 'check' : 'prepare'
+    this.#show({ name: 'wait', task: { step, part: 1, parts: 1 } })
+    await this.#run()
   }
 
   async #run(): Promise<void> {

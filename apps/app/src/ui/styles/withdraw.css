@@ -102,3 +102,9 @@
   height: 28px;
   accent-color: var(--ink);
 }
+/* High contrast drops shadows and gradients, so the browser draws the choice itself. */
+@media (forced-colors: active) {
+  .option input {
+    appearance: auto;
+  }
+}

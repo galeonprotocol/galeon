@@ -286,6 +286,6 @@ html[lang='en'] .opening[lang='en'] {
     animation: none !important;
   }
   .actions > button {
-    animation: settle 0.5s step-end !important;
+    animation: settle var(--settle, 0.5s) step-end !important;
   }
 }

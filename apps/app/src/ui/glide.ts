@@ -67,7 +67,11 @@ export function useGlide(ref: RefObject<HTMLElement | null>): void {
       } else room.animate({ opacity: ['0', getComputedStyle(room).opacity] }, PACE)
     }
     target.current = to
+    // Another size of window isn't a move.
+    const forget = () => (target.current = undefined)
+    addEventListener('resize', forget)
     return () => {
+      removeEventListener('resize', forget)
       last = lookOf(room, drawing, ink)
     }
   }, [])

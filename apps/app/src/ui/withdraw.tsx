@@ -10,11 +10,18 @@ import { Page, type Step } from './page.js'
 import { AddressRow, Alert, Amount, Button, Message, Option, Row, Text } from './parts.js'
 
 export interface Draft {
-  readonly amount: 'all' | string
+  readonly all: boolean
+  /** What the person typed, for a part. */
+  readonly typed: string
   readonly small: boolean
   readonly destination: string
 }
-export const newDraft = (): Draft => ({ amount: 'all', small: false, destination: '' })
+export const newDraft = (): Draft => ({
+  all: true,
+  typed: '',
+  small: false,
+  destination: '',
+})
 
 type WithdrawScreen = Extract<Screen, { name: 'withdraw' }>
 interface Props {
@@ -49,18 +56,17 @@ const onEnter = (next: () => void) => ({
 const mostOf = ({ all, small }: Offer, draft: Draft) => (draft.small ? all + small : all)
 /** What the draft sends, or `undefined` while the amount can't be read. */
 const sends = (offer: Offer, draft: Draft) =>
-  draft.amount === 'all' ? mostOf(offer, draft) : parseAmount(draft.amount)
+  draft.all ? mostOf(offer, draft) : parseAmount(draft.typed)
 
 /** Why an amount can't go on to the next step. */
 function refusal({ screen, state: { wallet }, draft }: Props): Problem | undefined {
   const amount = sends(screen, draft)
-  if (amount === undefined || (draft.amount !== 'all' && amount === 0n)) return 'amount'
+  if (amount === undefined || (!draft.all && amount === 0n)) return 'amount'
   if (amount > wallet.balance) return 'balance'
   // More can be approved while the form is open, so the wallet of this moment counts. The app
-  // decides about money that is still in review.
-  const { small } = wallet
-  const rest = wallet.available - small
-  if (small > 0n && !draft.small) {
+  // decides about money that is still in review, and about small payments this form can't offer.
+  const rest = wallet.available - wallet.small
+  if (screen.small > 0n && wallet.small > 0n && !draft.small) {
     if (rest === 0n) return 'only small'
     if (amount > rest && amount <= wallet.available) return 'needs small'
   }
@@ -72,7 +78,7 @@ function AmountStep(props: StepProps) {
   const { texts, money } = useUi()
   const t = texts.withdraw
   const most = mostOf(screen, draft)
-  const all = draft.amount === 'all'
+  const { all } = draft
   const amount = sends(screen, draft)
   const next = () => {
     const refused = refusal(props)
@@ -89,11 +95,11 @@ function AmountStep(props: StepProps) {
         <Option
           {...{ group: 'amount', title: t.allName, label: t.all(money(most)), checked: all }}
           value={texts.usdc(money(most))}
-          choose={() => change({ amount: 'all' })}
+          choose={() => change({ all: true })}
         />
         <Option
           {...{ group: 'amount', title: t.part, label: t.part, hint: t.partHint, checked: !all }}
-          choose={() => change({ amount: '' })}
+          choose={() => change({ all: false })}
         />
       </div>
       {!all && (
@@ -104,9 +110,9 @@ function AmountStep(props: StepProps) {
             autocomplete="off"
             aria-label={t.amount}
             placeholder="0"
-            value={draft.amount}
+            value={draft.typed}
             {...onEnter(next)}
-            onInput={(e) => change({ amount: e.currentTarget.value })}
+            onInput={(e) => change({ typed: e.currentTarget.value })}
           />
           <small>USDC</small>
         </label>
@@ -189,7 +195,11 @@ function ReviewStep({ app, state, screen, draft, problem, tries, go }: StepProps
   const { texts, money } = useUi()
   const t = texts.withdraw
   const amount = sends(screen, draft) ?? 0n
-  const action = <Button onClick={() => void app.withdraw(draft)} text={t.submit(money(amount))} />
+  const send = () => {
+    const { all, typed, small, destination } = draft
+    void app.withdraw({ amount: all ? 'all' : typed, small, destination })
+  }
+  const action = <Button onClick={send} text={t.submit(money(amount))} />
   return (
     <Page
       {...{ app, look: 'task', topic: 'withdraw', step: 'review', title: t.review }}

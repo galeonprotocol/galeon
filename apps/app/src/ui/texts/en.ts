@@ -30,7 +30,7 @@ export const en: Texts = {
     home: 'USDC is digital money | meant to always be worth | one dollar. Keep this page open: | if you close or reload it, | the test starts fresh.',
     withdraw:
       'An address is like | an account number. If you use a new one each time, | it is harder to tell | that the withdrawals are yours.',
-    wait: 'Your phone prepares the withdrawal | without showing your information | to anyone. That is why it takes | a few seconds.',
+    wait: 'Your phone prepares the withdrawal | itself, so it takes | a few seconds. The keys to your money | never leave it.',
     questions: [
       {
         question: 'Who can see | my money?',
@@ -40,7 +40,7 @@ export const en: Texts = {
       {
         question: 'What shows | when I withdraw?',
         answer:
-          'The withdrawal comes out into the light: | the amount and the address show, | but not which wallet it left. If few people use it, | or you withdraw exactly what you were paid, | someone may guess.',
+          'The withdrawal comes out into the light: | the amount, the address and the time show, | but not which wallet it left. There are still clues. For example, few people using it, | withdrawing exactly what you were paid, | doing it right away | or repeating the address.',
       },
     ],
     site: 'About Galeon',
@@ -107,6 +107,7 @@ export const en: Texts = {
     prepare: 'Preparing | your withdrawal',
     'prepare again': 'Preparing your withdrawal | again',
     send: 'Sending | your withdrawal',
+    check: 'Checking | your withdrawal',
     part: (part, parts) => `Transfer ${part} of ${parts}.`,
     again: 'Something changed | and it has to be prepared again. It is going well.',
     seconds: 'It takes a few seconds.',
@@ -133,7 +134,7 @@ export const en: Texts = {
     'amount changed': 'Your balance changed. Check the amount | and continue again.',
     'only small': 'What you can withdraw now | is small payments. Add them | to withdraw them.',
     'needs small': 'That amount | needs your small payments. Add them | or type a smaller amount.',
-    address: 'That address | is not complete. Copy it again.',
+    address: 'That address | is not complete | or has a mistake. Copy it again.',
     'own address': 'That address | belongs to this wallet. Use another one.',
     balance: 'You don’t have that much money. Type a smaller amount.',
     waiting: 'Part of your money | is still being checked. Wait | or withdraw less.',

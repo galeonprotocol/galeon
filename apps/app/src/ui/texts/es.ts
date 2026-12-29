@@ -31,7 +31,7 @@ export const es = {
     home: 'USDC es dinero digital | que busca valer | siempre un dólar. Deje esta página abierta: | si la cierra o la recarga, | la prueba empieza de cero.',
     withdraw:
       'Una dirección es como | un número de cuenta. Si usa una nueva cada vez, | es más difícil saber | que los retiros son suyos.',
-    wait: 'Su teléfono prepara el retiro | sin mostrarle su información | a nadie. Por eso tarda | unos segundos.',
+    wait: 'Su teléfono prepara el retiro | él mismo, y por eso tarda | unos segundos. Las claves de su dinero | nunca salen de él.',
     questions: [
       {
         question: '¿Quién puede ver | mi dinero?',
@@ -41,7 +41,7 @@ export const es = {
       {
         question: '¿Qué se ve | cuando retiro?',
         answer:
-          'El retiro sale a la luz: | se ven el monto y la dirección, | pero no de qué billetera salió. Si hay poca gente, | o retira justo lo que le pagaron, | alguien puede adivinarlo.',
+          'El retiro sale a la luz: | se ven el monto, la dirección y la hora, | pero no de qué billetera salió. Aun así quedan pistas. Por ejemplo, que la use poca gente, | retirar justo lo que le pagaron, | hacerlo enseguida | o repetir la dirección.',
       },
     ],
     site: 'Conocer Galeon',
@@ -109,6 +109,7 @@ export const es = {
     prepare: 'Preparando | su retiro',
     'prepare again': 'Preparando su retiro | otra vez',
     send: 'Enviando | su retiro',
+    check: 'Revisando | su retiro',
     part: (part: number, parts: number) => `Envío ${part} de ${parts}.`,
     again: 'Hubo un cambio | y hay que prepararlo de nuevo. Va bien.',
     seconds: 'Son unos segundos.',
@@ -136,7 +137,7 @@ export const es = {
     'only small': 'Lo que puede retirar ahora | son pagos pequeños. Agréguelos | para retirarlos.',
     'needs small':
       'Para ese monto | hacen falta sus pagos pequeños. Agréguelos | o escriba un monto menor.',
-    address: 'Esa dirección | no está completa. Cópiela otra vez.',
+    address: 'Esa dirección | no está completa | o tiene un error. Cópiela otra vez.',
     'own address': 'Esa dirección | es de esta misma billetera. Use otra.',
     balance: 'No tiene tanto dinero. Escriba un monto menor.',
     waiting: 'Una parte de su dinero | todavía está en revisión. Espere | o retire menos.',

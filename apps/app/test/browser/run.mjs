@@ -186,6 +186,9 @@ async function withdrawPart(app) {
   await page.getByLabel(texts.withdraw.part).check()
   await tap(texts.withdraw.next)
   await app.alert(texts.problems.amount.split('. ')[0])
+  await page.getByLabel(texts.withdraw.amount).fill('all')
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems.amount.split('. ')[0])
   await page.getByLabel(texts.withdraw.amount).fill('80')
   await tap(texts.withdraw.nextWith('80'))
   await app.alert(texts.problems.balance.split('. ')[0])
@@ -469,6 +472,8 @@ async function partSent() {
   assert.equal(await page.getByText(texts.stopped.nothingSent.split('. ')[0]).count(), 0)
   await tap(texts.back)
   await page.getByText(texts.home.outdated.split('. ')[0]).waitFor()
+  // Part of the money left, so the balance from before isn't shown at all.
+  assert.equal(await page.getByRole('button', { name: texts.home.showLabel }).count(), 0)
   assert.equal(await page.getByRole('button', { name: texts.home.withdraw }).count(), 0)
   await context.setOffline(false)
   await tap(texts.home.check)

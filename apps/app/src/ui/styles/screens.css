@@ -53,7 +53,11 @@ main > :not(.engraving),
 }
 /* A new button ignores a second tap that was meant for the one before it. */
 .actions > button {
-  animation: settle 0.5s step-end;
+  animation: settle var(--settle, 0.5s) step-end;
+}
+/* The one that sends the money waits longer. */
+[data-step='review'] {
+  --settle: 1s;
 }
 @keyframes settle {
   from {
@@ -256,14 +260,21 @@ main > div:not([class]) {
 }
 
 /* While the keyboard is open, the field and the button need the room of the tools. */
-[data-keyboard] .dock {
+[data-keyboard] .page:has(.field) .dock {
   display: none;
 }
-[data-keyboard] main {
+[data-keyboard] .page:has(.field) main {
   min-height: 0;
 }
 /* On its side there is no room for two areas, so everything scrolls together. */
 @media (max-height: 220px) {
+  .page {
+    overflow: auto;
+  }
+  .body {
+    flex: none;
+    overflow: visible;
+  }
   main {
     flex: none;
     overflow: visible;

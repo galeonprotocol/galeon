@@ -49,15 +49,16 @@ function Wait({ app, screen: { task } }: Props<'wait'>) {
     return () => clearInterval(timer)
   }, [])
   const step = task === 'create' ? task : task.step
-  const usual = task === 'create' ? t.seconds : t.usual
+  const usual = step === 'create' || step === 'check' ? t.seconds : t.usual
   return (
     <Page
-      {...{ app, look: 'wait', topic: 'wait', title: t[step], canExit: false }}
+      {...{ app, look: 'wait', topic: task === 'create' ? 'start' : 'wait', title: t[step] }}
+      canExit={false}
       filled={inkAfter(seconds)}
     >
       <progress class="unseen" aria-label={plain(t[step])} />
       <div role="status">
-        {task !== 'create' && task.parts > 1 && (
+        {task !== 'create' && step !== 'check' && task.parts > 1 && (
           <Text strong text={t.part(task.part, task.parts)} />
         )}
         {step === 'prepare again' && <Text text={t.again} />}
@@ -128,7 +129,7 @@ export function Root({ app, state, leave, ...first }: RootProps) {
   }, [screen.name])
   const used = useRef(new Set<bigint>())
   useEffect(() => {
-    const sent = screen.name === 'stopped' && (screen.sent > 0n || screen.problem === 'unknown')
+    const sent = screen.name === 'stopped' && screen.sent > 0n
     const destination = parseAddress(draft.destination)
     if ((sent || screen.name === 'done') && destination) used.current.add(destination)
   }, [screen])
