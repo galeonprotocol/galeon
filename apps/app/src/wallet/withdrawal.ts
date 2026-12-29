@@ -14,7 +14,9 @@ export interface Progress {
   readonly parts: number
 }
 
-const isStale = (err: unknown): boolean => err instanceof WalletError && err.reason === 'old root'
+/** Refusals that a new proof solves. */
+const STALE = new Set(['old root', 'deadline'])
+const isStale = (err: unknown): boolean => err instanceof WalletError && STALE.has(err.reason)
 
 export class Withdrawal {
   readonly #wallet: WalletSession

@@ -86,7 +86,7 @@ cancelled jobs fail the gate. When adding a job, include it in the gate's `needs
 its required list and its tests.
 
 Line coverage is reported per suite in the job summary, without a percentage
-threshold. Stealth, wallet core, the prover, the circuits and the app have coverage suites. The contracts, the public site and
+threshold. Stealth, wallet core, the prover, the circuits, the app and the relay have coverage suites. The contracts, the public site and
 tooling have none. Keep unmeasured packages separate from scored results.
 
 ## Proof checks

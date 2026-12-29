@@ -36,6 +36,51 @@ adb reverse tcp:4173 tcp:4173
 
 Then open `http://localhost:4173` in Chrome on the phone. Use `localhost` and not the computer's network address, because browsers only isolate secure pages.
 
+### On a test network
+
+The app can talk to a deployed vault instead of the simulated one. That needs the contract's exported ABI in `src/chain/abi.ts`, which doesn't exist yet, so this part has run only against a test double.
+
+`apps/app/network.json` says where the vault is. Git ignores it. With it in place, `build:demo` builds for that network and every screen says "red de pruebas".
+
+```json
+{
+  "chain": 84532,
+  "vault": "0x…",
+  "token": "0x…",
+  "keystore": "0x…",
+  "version": 1,
+  "configId": "0x…",
+  "startBlock": 0,
+  "readTag": "latest",
+  "rpcUrl": "https://…",
+  "logRange": 2000,
+  "approvalsUrl": "/approvals.json",
+  "senderUrl": "/send"
+}
+```
+
+`readTag` is how settled a block must be before the app believes it: `latest`, `safe` or `finalized`. `latest` can still change, so it is for test networks only.
+
+The organisation's side is a script. Its keys are test accounts and come from the environment:
+
+| Variable               | Account                                            |
+| ---------------------- | -------------------------------------------------- |
+| `GALEON_PAYER_KEY`     | Holds the test USDC and pays people                |
+| `GALEON_PUBLISHER_KEY` | Publishes approvals                                |
+| `GALEON_APPROVAL_SEED` | 32 bytes for the key that opens approval envelopes |
+
+```bash
+pnpm --filter @galeon/app organisation last
+pnpm --filter @galeon/app organisation pay 0x… 75
+pnpm --filter @galeon/app organisation approve 0x…
+```
+
+`last` prints the address that registered most recently. Anyone can register, so compare it with the code on the person's phone before paying it. `pay` prints the transaction that `approve` needs. If a payment may have gone through without an answer, the script says so and names the transaction. Look it up before paying again.
+
+`approve` writes the list of approvals to `apps/app/approvals.json`, and `preview` serves it.
+
+A person's wallet can't pay network fees, so the app posts each call to `senderUrl` as `{to, data}` and expects `{tx}` or `{error}`. That service is separate.
+
 ### Isolation
 
 arkworks needs threads, and browsers give threads only to isolated pages. `vite.config.ts` sends `Document-Isolation-Policy: isolate-and-credentialless` with every file. Any other server has to send it too. Android needs Chrome 146 or later. Without isolation the app still works, with snarkjs.
@@ -50,6 +95,7 @@ arkworks needs threads, and browsers give threads only to isolated pages. `vite.
 | `src/app`    | `App`: the state the screens draw and the methods they call. No text and no markup       |
 | `src/wallet` | The open wallet, the choice of notes and a withdrawal from start to finish               |
 | `src/vault`  | What the app needs from a vault, the simulated one and the proof check                   |
+| `src/chain`  | A deployed vault over RPC, and the place where the contract's ABI goes                   |
 | `src/demo`   | The simulated organisation, its approval service and the phone's connection to the vault |
 
 A new design replaces `src/ui`. A contract replaces `simulated-vault.ts` behind the `Vault` interface.
@@ -63,6 +109,9 @@ Vite builds the app into static files, because it has no server and no pages to 
 - Before each send, the app looks in the vault for an earlier one. If the answer is lost, it looks again and sends the same proof, so nothing is paid twice.
 - If it can't look, the only button is "Revisar ahora", because a new withdrawal could pay a second time.
 - If the vault changed while the proof was being made, the app proves again once, with the same note. After a second time it stops and asks.
+- On a network, a call is tried before it is sent, so a refusal costs nothing. Once sent, a withdrawal without a receipt counts as unknown, because it can still land.
+- What the app reads must match the vault's summary at the same block: notes, envelopes, spent notes and registered owners. The summary comes from the same endpoint, so this finds gaps and mistakes. It doesn't replace an endpoint you trust.
+- A withdrawal is done only when the vault shows it, whatever the sender answered. With `readTag` set to `safe` or `finalized` that takes many minutes, and until then the app says it doesn't know.
 - A circuit file with the wrong hash is refused, and the money stays in the balance. The hashes are fixed when the app is built.
 
 ## Tests
@@ -72,4 +121,4 @@ pnpm --filter @galeon/app test:coverage
 pnpm --filter @galeon/app test:browser
 ```
 
-Every proof in both is real. `test:browser` builds the app and goes through its screens in Chrome, with a dropped connection and with an altered key file. The coverage report leaves out `src/ui` and `src/demo/demo.ts`, which only that test runs.
+Every proof in both is real. The tests of `src/chain` put the simulated vault behind JSON-RPC, with an encoding of their own. `test:browser` builds the app and goes through its screens in Chrome, with a dropped connection and with an altered key file. The coverage report leaves out `src/ui` and `src/demo/demo.ts`, which only that test runs.

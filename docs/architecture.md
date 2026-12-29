@@ -11,6 +11,7 @@ galeon/
 ├── apps/
 │   ├── site/                # Public site (exists)
 │   ├── app/                 # Recipient wallet (exists, simulated vault)
+│   ├── relay/               # Sends calls with the gas sponsored (exists)
 │   └── dashboard/           # Organization dashboard (planned)
 ├── packages/
 │   ├── wallet-core/         # Wallet logic (exists)
@@ -36,6 +37,29 @@ galeon/
   sit behind separate interfaces, so a contract or a new design replaces one part.
 - **`apps/dashboard`** will be the tool organizations use to send payouts and
   look after the accounts they manage for recipients.
+- **`apps/relay`** sends people's registrations and withdrawals to the first test
+  vault on Base Sepolia, so nobody needs ETH. Each call goes as an ERC-4337 user
+  operation from one relay account, and Pimlico's paymaster pays the gas. It
+  can't change a withdrawal, because the vault binds the amount and destination
+  into the proof. Anyone may send a call to the vault, so the relay is a
+  convenience and people can go around it. Its
+  [README](../apps/relay/README.md) says what the relay, the bundler and the
+  paymaster can each see.
+
+### Rules for the MVP
+
+- **What we publish runs on a deployed contract.** The app put online talks only to
+  the vault on Base Sepolia. Simulated vaults exist only inside automated tests, so
+  nobody mistakes one for the product. The app on `main` still has its simulated
+  vault, and it isn't published until that is replaced.
+- **One vault at a time.** Each vault is its own crowd, so a second one leaves fewer
+  people to hide among. A new vault opens when the current one is full, when a new
+  version needs it, or when an organization has to keep its funds apart.
+- **One wallet and one phrase per person.** The keys of every vault come from the same
+  12 words, as [record 0001](decisions/0001-2027-architecture.md) decided. The app
+  handles vaults by itself and never asks people about them.
+- **No gas for people.** They never need ETH, and the app never mentions it.
+- **Spanish and English.** The app follows the device's language.
 
 ### Ready for collection and helper flows
 

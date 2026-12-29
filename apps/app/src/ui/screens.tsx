@@ -14,15 +14,21 @@ interface Props<Name extends Screen['name']> {
   readonly screen: Of<Name>
 }
 
+interface PageProps {
+  readonly app: App
+  readonly title: string
+  readonly children: ComponentChildren
+}
+
 /** The part every screen shares: the notice that this is a test, and the title. */
-function Page({ title, children }: { title: string; children: ComponentChildren }) {
+function Page({ app, title, children }: PageProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   // A screen reader starts each screen at its title.
   useEffect(() => heading.current?.focus(), [title])
   return (
     <>
       <header>
-        <p class="simulated">{texts.simulated}</p>
+        <p class="simulated">{app.simulated ? texts.simulated : texts.testNetwork}</p>
       </header>
       <main>
         <h1 ref={heading} tabIndex={-1}>
@@ -42,7 +48,7 @@ const Alert = ({ problem }: { problem: Problem | undefined }) => (
 
 function Start({ app, screen }: Props<'start'>) {
   return (
-    <Page title={texts.start.title}>
+    <Page app={app} title={texts.start.title}>
       <p>{texts.start.body}</p>
       <p class="warning">{texts.start.closing}</p>
       <Alert problem={screen.problem} />
@@ -70,7 +76,7 @@ function Incoming({ state: { wallet, paying } }: { state: AppState }) {
 function Home({ app, state, screen }: Props<'home'>) {
   const problem = screen.problem ?? state.paymentProblem
   return (
-    <Page title={texts.home.title}>
+    <Page app={app} title={texts.home.title}>
       <p class="amount">
         {formatAmount(state.wallet.balance)} {texts.currency}
       </p>
@@ -88,9 +94,16 @@ function Home({ app, state, screen }: Props<'home'>) {
           {texts.home.withdraw}
         </button>
       )}
-      <button type="button" class="second" disabled={state.paying} onClick={() => app.receive()}>
-        {texts.home.receive}
-      </button>
+      {app.simulated ? (
+        <button type="button" class="second" disabled={state.paying} onClick={() => app.receive()}>
+          {texts.home.receive}
+        </button>
+      ) : (
+        <>
+          <p>{texts.home.address}</p>
+          <p class="address">{app.address}</p>
+        </>
+      )}
       <p class="warning">{texts.home.closing}</p>
     </Page>
   )
@@ -137,7 +150,7 @@ function Withdraw({ app, state, form, setForm, screen }: Props<'withdraw'> & For
     void app.withdraw(form)
   }
   return (
-    <Page title={texts.withdraw.title}>
+    <Page app={app} title={texts.withdraw.title}>
       <form onSubmit={submit} noValidate>
         <AmountFields available={state.wallet.available} form={form} change={change} />
         <label class="field">
@@ -167,7 +180,7 @@ function Withdraw({ app, state, form, setForm, screen }: Props<'withdraw'> & For
 const SLOW_AFTER = 8
 
 /** Nobody can say how far a proof is, so the bar only moves and the seconds count. */
-function Wait({ screen: { task } }: Props<'wait'>) {
+function Wait({ app, screen: { task } }: Props<'wait'>) {
   const [seconds, setSeconds] = useState(0)
   useEffect(() => {
     const start = Date.now()
@@ -176,7 +189,7 @@ function Wait({ screen: { task } }: Props<'wait'>) {
   }, [])
   const step = task === 'create' ? task : task.step
   return (
-    <Page title={texts.wait[step]}>
+    <Page app={app} title={texts.wait[step]}>
       <progress aria-label={texts.wait[step]} />
       <p>{texts.wait.seconds(seconds)}</p>
       <div role="status">
@@ -192,11 +205,11 @@ function Stopped({ app, screen }: Props<'stopped'>) {
   const { problem, sent, amount } = screen
   const unknown = problem === 'unknown'
   return (
-    <Page title={unknown ? texts.stopped.unknownTitle : texts.stopped.title}>
+    <Page app={app} title={unknown ? texts.stopped.unknownTitle : texts.stopped.title}>
       <Alert problem={problem} />
       {sent > 0n && <p>{texts.stopped.partSent(formatAmount(sent), formatAmount(amount))}</p>}
       {sent > 0n && <p>{unknown ? texts.stopped.restUnknown : texts.stopped.restKept}</p>}
-      {sent === 0n && !unknown && <p>{texts.stopped.nothingSent}</p>}
+      {sent === 0n && !unknown && problem !== 'spent' && <p>{texts.stopped.nothingSent}</p>}
       <button type="button" onClick={() => app.retry()}>
         {unknown ? texts.stopped.check : texts.stopped.retry}
       </button>
@@ -211,7 +224,7 @@ function Stopped({ app, screen }: Props<'stopped'>) {
 
 function Done({ app, screen }: Props<'done'>) {
   return (
-    <Page title={texts.done.title}>
+    <Page app={app} title={texts.done.title}>
       <p>{texts.done.body(formatAmount(screen.amount))}</p>
       <p class="address">{formatAddress(screen.destination)}</p>
       <button type="button" onClick={() => app.home()}>
