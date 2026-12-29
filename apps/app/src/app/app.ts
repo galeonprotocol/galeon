@@ -37,6 +37,8 @@ export type Screen =
       readonly amount: bigint
       /** It was a public return. */
       readonly inPublic: boolean
+      /** A public return that went out before may still land. */
+      readonly mayLand?: boolean
     }
   | {
       readonly name: 'done'
@@ -99,7 +101,12 @@ export class App {
   /** The first read that is new enough to say the balance is up to date. */
   #newEnough = 0
   #withdrawal:
-    | { readonly run: Withdrawal; readonly destination: bigint; readonly inPublic: boolean }
+    | {
+        readonly run: Withdrawal
+        readonly destination: bigint
+        /** The note of a public return. */
+        readonly note?: bigint
+      }
     | undefined
 
   constructor(
@@ -204,7 +211,7 @@ export class App {
         await this.#refresh(session)
         return refuse('amount changed', offerOf(this.#state.wallet))
       }
-      this.#withdrawal = { run, destination, inPublic: false }
+      this.#withdrawal = { run, destination }
     } catch (err) {
       const problem = problemOf(err)
       if (problem !== 'only small' && problem !== 'needs small') return refuse(problem)
@@ -247,7 +254,7 @@ export class App {
     if (!chosen) return
     this.#show({ name: 'wait', task: { step: 'prepare', part: 1, parts: 1 } })
     const run = Withdrawal.publicReturn(session, { nullifier, amount: chosen.note.value })
-    this.#withdrawal = { run, destination: session.owner, inPublic: true }
+    this.#withdrawal = { run, destination: session.owner, note: nullifier }
     await this.#run()
   }
 
@@ -283,14 +290,20 @@ export class App {
 
   async #run(): Promise<void> {
     if (!this.#withdrawal || !this.#session) return
-    const { run, destination, inPublic } = this.#withdrawal
+    const { run, destination, note } = this.#withdrawal
+    const inPublic = note !== undefined
+    const session = this.#session
     const { amount } = run
     this.#outdate()
     try {
       await run.run((task) => this.#show({ name: 'wait', task }))
     } catch (err) {
-      const problem = problemOf(err)
-      return this.#show({ name: 'stopped', problem, sent: run.sent, amount, inPublic })
+      const why = problemOf(err)
+      // No service sends a public return.
+      const problem = inPublic && why === 'sender' ? 'failed' : why
+      const mayLand = inPublic && session.returning(note)
+      const stopped = { problem, sent: run.sent, amount, inPublic }
+      return this.#show({ name: 'stopped', ...stopped, ...(mayLand && { mayLand }) })
     }
     this.#withdrawal = undefined
     // A read from before this moment may still count the money that just left.

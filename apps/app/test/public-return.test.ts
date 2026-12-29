@@ -248,6 +248,11 @@ describe('nobody pays or signs twice', () => {
     const { wallet } = app.state
     expect(wallet).toMatchObject({ balance: PAID + 20n * USDC, available: 20n * USDC })
     expect(wallet.notes.map((n) => n.returning)).toEqual([true, false])
+    // Waiting for an approval wouldn't help, so it says something else.
+    app.openWithdraw()
+    await app.withdraw({ amount: '50', destination: formatAddress(SHOP) })
+    expect(app.state.screen).toMatchObject({ name: 'withdraw', problem: 'returning' })
+    await app.home()
     // It can be tried again from there, and the first one lands meanwhile.
     await app.openReturn()
     const again = first()
@@ -333,7 +338,9 @@ describe('what stops it', () => {
       accounts.fail(method)
       await app.openReturn()
       await app.returnInPublic(first())
-      expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'offline' })
+      expect(app.state.screen).toEqual({
+        ...{ name: 'stopped', problem: 'offline', sent: 0n, amount: PAID, inPublic: true },
+      })
       await app.home()
       expect(app.state.wallet.notes[0].returning).toBe(false)
     }
@@ -341,8 +348,22 @@ describe('what stops it', () => {
     accounts.price(10n ** 10n)
     await app.openReturn()
     await app.returnInPublic(first())
-    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'no gas' })
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'high price' })
     expect([accounts.sent, vault.paidTo(owner)]).toEqual([[], 0n])
+  })
+
+  it('lets go of the payment when the transaction fails in a block', async () => {
+    const { app, first, accounts, vault, owner } = await opened()
+    accounts.failNext()
+    await app.openReturn()
+    await app.returnInPublic(first())
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'failed' })
+    expect(app.state.screen).not.toHaveProperty('mayLand')
+    await app.home()
+    expect(app.state.wallet.notes[0].returning).toBe(false)
+    await app.openReturn()
+    await app.returnInPublic(first())
+    expect(vault.paidTo(owner)).toBe(PAID)
   })
 
   it('is tried first, so that a refused one costs nothing', async () => {

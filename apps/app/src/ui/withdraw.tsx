@@ -225,6 +225,7 @@ const ABOUT_THE_AMOUNT: readonly Problem[] = [
   'needs small',
   'balance',
   'waiting',
+  'returning',
 ]
 const ABOUT_THE_ADDRESS: readonly Problem[] = ['address', 'own address', 'vault address']
 /** Where the person can fix what the app refused. */

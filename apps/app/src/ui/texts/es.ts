@@ -169,6 +169,8 @@ export const es = {
     'vault address': 'Esa dirección | es del sistema, no de una persona. Use otra.',
     balance: 'No tiene tanto dinero. Escriba un monto menor.',
     waiting: 'Una parte de su dinero | todavía está en revisión. Espere | o retire menos.',
+    returning: 'Una parte de su dinero | salió en público | y falta confirmarla. Retire menos.',
+    'high price': 'Enviarlo | cuesta demasiado ahora. Intente más tarde.',
     offline: 'Se quedó sin internet.',
     unknown: 'Se cortó la conexión | al enviarlo. No haga otro retiro: | primero revisamos este.',
     expired: 'El retiro | no alcanzó a salir a tiempo.',

@@ -19,6 +19,7 @@ export function withAccounts(chain: Chain, chainId: bigint) {
   let losing: 'call' | 'answer' | undefined
   let price = 1_000_000_000n
   let failing: string | undefined
+  let failsInBlock = false
   /** Transactions the node took and no block has yet. */
   let held: string[] | undefined
   const asked: string[] = []
@@ -34,8 +35,13 @@ export function withAccounts(chain: Chain, chainId: bigint) {
     if (balance < gasLimit * maxFeePerGas) throw new ConnectionError()
     nonces.set(from, Number(nonce) + 1)
     balances.set(from, balance - GAS * price)
-    const done = '0x' + (await chain.send({ to: BigInt(to), data, from }))
     const hash = '0x' + tx.hash.replace(/^0x/, '')
+    if (failsInBlock) {
+      failsInBlock = false
+      names.set(hash, { status: '0x0', blockNumber: '0x1' })
+      return hash
+    }
+    const done = '0x' + (await chain.send({ to: BigInt(to), data, from }))
     names.set(hash, await chain.transport('eth_getTransactionReceipt', [done]))
     sent.push(from)
     return hash
@@ -81,6 +87,8 @@ export function withAccounts(chain: Chain, chainId: bigint) {
     asked,
     /** The next request of this kind fails. */
     fail: (method: string) => void (failing = method),
+    /** The next transaction gets into a block and fails there. */
+    failNext: () => void (failsInBlock = true),
     price: (wei: bigint) => void (price = wei),
     /** The node takes transactions, doesn't answer and puts them in no block until `release`. */
     hold: () => void (held = []),

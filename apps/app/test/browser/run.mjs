@@ -588,6 +588,7 @@ async function inPublic() {
   await tap(texts.return.submit('75'))
   await screen(texts.stopped.title)
   await app.alert(texts.problems['no gas'])
+  await page.getByText(texts.stopped.nothingSent.split('. ')[0]).waitFor()
   // The address to send the ETH to is right there.
   await page.getByText(texts.return.yours, { exact: true }).waitFor()
   assert.equal(await page.getByRole('button', { name: texts.return.open }).count(), 0)

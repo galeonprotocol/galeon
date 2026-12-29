@@ -166,6 +166,8 @@ export const en: Texts = {
     'vault address': 'That address | is the system’s, not a person’s. Use another one.',
     balance: 'You don’t have that much money. Type a smaller amount.',
     waiting: 'Part of your money | is still being checked. Wait | or withdraw less.',
+    returning: 'Part of your money | went out in public | and is not confirmed yet. Withdraw less.',
+    'high price': 'Sending it | costs too much right now. Try later.',
     offline: 'You are offline.',
     unknown:
       'The connection dropped | while sending it. Don’t withdraw again: | first we check this one.',

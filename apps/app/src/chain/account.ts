@@ -85,6 +85,7 @@ export class Account implements Sender {
     const { transport, most } = this.options
     if (most === undefined) return
     const balance = big(await transport('eth_getBalance', [this.#own, 'latest']))
-    if (cost > most || cost > balance) throw new NotSent('no gas')
+    if (cost > most) throw new NotSent('high price')
+    if (cost > balance) throw new NotSent('no gas')
   }
 }

@@ -13,6 +13,8 @@ export interface Part {
 /** What choosing needs to know about a note. */
 export type Choice = Pick<Held, 'nullifier' | 'approved' | 'small'> & {
   readonly note: { readonly value: bigint }
+  /** It went out in public, and nobody knows whether it arrived. */
+  readonly returning?: boolean
 }
 
 export type Amount = bigint | 'all'
@@ -31,15 +33,17 @@ export function choose(
   const approved = held
     .filter((h) => h.approved)
     .sort((a, b) => (a.note.value > b.note.value ? -1 : a.note.value < b.note.value ? 1 : 0))
+  const waiting = () =>
+    new WalletError(held.some((h) => h.returning) ? 'returning' : 'waiting for approval')
   const ready = approved.filter((h) => withSmall || !h.small)
   if (amount === 'all') {
-    if (!approved.length) throw new WalletError(held.length ? 'waiting for approval' : 'balance')
+    if (!approved.length) throw held.length ? waiting() : new WalletError('balance')
     if (!ready.length) throw new WalletError('only small payments')
     return ready.map((h) => ({ nullifier: h.nullifier, amount: h.note.value }))
   }
   if (amount <= 0n) throw new WalletError('amount')
   if (amount > total(held)) throw new WalletError('balance')
-  if (amount > total(approved)) throw new WalletError('waiting for approval')
+  if (amount > total(approved)) throw waiting()
   if (!ready.length) throw new WalletError('only small payments')
   if (amount > total(ready)) throw new WalletError('needs small payments')
   const single = ready.findLast((h) => h.note.value >= amount)

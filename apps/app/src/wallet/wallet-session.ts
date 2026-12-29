@@ -31,6 +31,7 @@ import {
   ConnectionError,
   type Receipt,
   type ReturnCall,
+  RevertedError,
   type SignOwnerCall,
   type Vault,
   type VaultHistory,
@@ -274,13 +275,20 @@ export class WalletSession {
     throw failed
   }
 
+  /** Whether a public return of this note may still land. */
+  returning(nullifier: bigint): boolean {
+    return this.#returning.has(nullifier)
+  }
+
   async #sendReturn({ call, nullifier }: PreparedReturn): Promise<void> {
     const earlier = this.#returning.has(nullifier)
     this.#returning.add(nullifier)
     try {
       await this.#vault.publicReturn(call, this.#sign)
     } catch (err) {
-      if (!earlier && neverSent(err)) this.#returning.delete(nullifier)
+      // One that failed in a block took the number of any earlier one, so none can land any more.
+      if (err instanceof RevertedError || (!earlier && neverSent(err)))
+        this.#returning.delete(nullifier)
       throw err
     }
   }

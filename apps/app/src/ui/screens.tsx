@@ -70,7 +70,7 @@ function Wait({ screen: { task } }: Props<'wait'>) {
 }
 
 function Stopped({ app, screen }: Props<'stopped'>) {
-  const { problem, sent, amount, inPublic } = screen
+  const { problem, sent, amount, inPublic, mayLand } = screen
   const { texts, money } = useUi()
   const t = texts.stopped
   const unknown = problem === 'unknown'
@@ -96,7 +96,7 @@ function Stopped({ app, screen }: Props<'stopped'>) {
       ) : (
         <Alert problem={unsure ? undefined : problem} />
       )}
-      {inPublic && problem !== 'spent' && <Text text={texts.return.again} />}
+      {mayLand && problem !== 'spent' && <Text text={texts.return.again} />}
       {problem === 'no gas' && (
         <div class="panel">
           <WholeAddressRow
@@ -110,7 +110,7 @@ function Stopped({ app, screen }: Props<'stopped'>) {
       {sent > 0n && !unsure && problem !== 'spent' && (
         <Text text={unknown ? t.restUnknown : t.restKept} />
       )}
-      {sent === 0n && !unknown && !inPublic && problem !== 'spent' && <Text text={t.nothingSent} />}
+      {sent === 0n && !unknown && !mayLand && problem !== 'spent' && <Text text={t.nothingSent} />}
     </Page>
   )
 }
