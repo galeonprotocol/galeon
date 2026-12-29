@@ -8,7 +8,16 @@ import { createRelayHandler } from '../src/create'
 import { EXAMPLE_ABI, TARGET, join } from './helpers'
 
 const KEY = `0x${'12'.repeat(32)}`
-const FUNCTIONS = [{ name: 'join', once: { key: ['name'] }, callsPerMinute: 5, ethPerDay: '0.01' }]
+const FUNCTIONS = [
+  {
+    name: 'join',
+    once: { key: ['name'] },
+    callsPerMinute: 5,
+    quotesPerDay: 9,
+    callsPerDay: 4,
+    ethPerDay: '0.01',
+  },
+]
 
 const good: Environment = {
   RELAY_CHAIN_ID: '84532',
@@ -27,6 +36,7 @@ const good: Environment = {
   RELAY_MAX_GAS: '8000000',
   RELAY_ETH_PER_DAY: '0.05',
   RELAY_REQUESTS_PER_MINUTE: '60',
+  RELAY_LOOKUPS_PER_DAY: '300',
   RELAY_MAX_DATA_BYTES: '8192',
   RELAY_WAIT_SECONDS: '25',
 }
@@ -37,7 +47,14 @@ describe('the configuration', () => {
       chain: { id: 84532 },
       origins: ['https://app.example', 'http://localhost:5173'],
       functions: [
-        { name: 'join', once: { key: ['name'] }, callsPerMinute: 5, dayWei: parseEther('0.01') },
+        {
+          name: 'join',
+          once: { key: ['name'] },
+          callsPerMinute: 5,
+          quotesPerDay: 9,
+          callsPerDay: 4,
+          dayWei: parseEther('0.01'),
+        },
       ],
       sender: {
         kind: 'pimlico',
@@ -55,6 +72,23 @@ describe('the configuration', () => {
 
   it.each(Object.keys(good))('needs %s', (name) => {
     expect(() => readConfig({ ...good, [name]: ' ' })).toThrow(`${name} is missing`)
+  })
+
+  it('refuses a limit by client above the one for everyone', () => {
+    const env = { ...good, RELAY_CLIENT_HEADER: 'x-real-ip' }
+    expect(() => readConfig({ ...env, RELAY_CLIENT_REQUESTS_PER_MINUTE: '61' })).toThrow('to 60')
+  })
+
+  it('takes the limit by client whole or not at all', () => {
+    const header = 'RELAY_CLIENT_HEADER'
+    const limit = 'RELAY_CLIENT_REQUESTS_PER_MINUTE'
+    expect(readConfig(good).clients).toBeUndefined()
+    const both = readConfig({ ...good, [header]: 'X-Real-IP', [limit]: '20' })
+    expect(both.clients).toEqual({ header: 'x-real-ip', requestsPerMinute: 20 })
+    expect(() => readConfig({ ...good, [header]: 'x-real-ip' })).toThrow(`${limit} is missing`)
+    expect(() => readConfig({ ...good, [limit]: '20' })).toThrow(`${header} is missing`)
+    for (const bad of ['x real ip', 'x-real-ip:', '---', 'Origin', 'content-type', 'set-cookie'])
+      expect(() => readConfig({ ...good, [header]: bad, [limit]: '20' })).toThrow(header)
   })
 
   const rule = (change: object) => JSON.stringify([{ ...FUNCTIONS[0], ...change }])
@@ -77,6 +111,9 @@ describe('the configuration', () => {
     ['RELAY_FUNCTIONS', rule({ extra: 1 })],
     ['RELAY_FUNCTIONS', rule({ callsPerMinute: 0 })],
     ['RELAY_FUNCTIONS', rule({ callsPerMinute: 1.5 })],
+    ['RELAY_FUNCTIONS', rule({ quotesPerDay: undefined })],
+    ['RELAY_FUNCTIONS', rule({ callsPerDay: 0 })],
+    ['RELAY_FUNCTIONS', rule({ callsPerDay: 10 })],
     ['RELAY_FUNCTIONS', rule({ ethPerDay: 0.01 })],
     ['RELAY_FUNCTIONS', rule({ ethPerDay: '0.06' })],
     ['RELAY_FUNCTIONS', JSON.stringify([...FUNCTIONS, ...FUNCTIONS])],
