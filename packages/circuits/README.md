@@ -89,6 +89,7 @@ The committed keys come from the [`Circuit keys`](../../.github/workflows/circui
 1. Run the workflow by hand with `new`, and download its artifact.
 2. Copy the three `.vk.json` files and `manifest.json` to `keys/`, and update their hashes in [`config/proof-artifacts.json`](../../config/proof-artifacts.json).
 3. Build `@galeon/wallet-core` and run `node scripts/write-proofs.mjs .work/keys` in this folder.
+4. Make the proofs of the [shared vectors](../wallet-core/test/vectors/README.md#making-them-again) again.
 
 A vault keeps the keys it was deployed with, so new keys need a new vault. Don't re-run the run in the manifest, because it would make other keys under the same number. Before the 90 days end, run the workflow without `new`: it checks the same files and stores them again. Then put the new run's number in `run`.
 

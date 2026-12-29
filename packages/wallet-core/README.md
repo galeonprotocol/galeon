@@ -4,7 +4,7 @@ Wallet logic for the 2027 Galeon vault: keys from a seed phrase, notes, encrypte
 
 > **Prototype.** The note and envelope format is not final and may change without a migration path. This code has had no security review. The Poseidon constants for BLS12-381 have not been reviewed. Do not use it with real funds.
 
-It is a TypeScript port of the note format script in `research/2027/note-format`, moved to the BLS12-381 scalar field. Its keys differ from that script's, which don't depend on the chain or the vault address. It has no contract ABI, no RPC client and no prover. `test/vectors/calls.mjs` writes independent values for the contexts, running hashes and signature with Foundry's `cast`. `test/vectors/keys.py` does the same for the keys, with Python's standard library and `cast`.
+It is a TypeScript port of the note format script in `research/2027/note-format`, moved to the BLS12-381 scalar field. Its keys differ from that script's, which don't depend on the chain or the vault address. It has no contract ABI, no RPC client and no prover. `test/vectors/calls.mjs` writes independent values for the contexts, running hashes and signature with Foundry's `cast`. `test/vectors/keys.py` does the same for the keys, with Python's standard library and `cast`. The [shared vectors](test/vectors/README.md) next to them are for a vault contract too: hashes, trees, envelopes, contexts, signals, real proofs and calls to refuse.
 
 ## Use
 
