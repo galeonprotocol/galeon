@@ -3,6 +3,7 @@
 pragma solidity 0.8.39;
 
 import {IGaleonVault as V} from "../src/IGaleonVault.sol";
+import {Vm} from "./TreeBase.sol";
 import {VaultModel} from "./VaultModel.sol";
 
 /// @notice Real proofs against the real verifiers: the main line in order, then its four branches. After
@@ -99,6 +100,28 @@ contract MainLineTest is VaultModel {
         vm.warp(timeOf(Id.W1));
         accept(Id.W1);
         refuse(Id.P3, spentError(Id.P3));
+    }
+
+    /// @dev Without a fee, the vault may be the fee recipient, and it is paid nothing. P3 can show it with a
+    /// real proof, because the proof of a public return doesn't cover the fee recipient.
+    function testTheVaultAsRecipientOfNoFee() external {
+        runTo(Id.AP1);
+        vm.warp(timeOf(Id.W1));
+        ReturnCall memory c = returnCall(Id.P3);
+        c.terms.feeRecipient = VAULT;
+        (bool accepted,) = send(OWNER_A, encode(c));
+        require(accepted, "refused");
+        // USDC moved once, from the vault to the owner, and it was the whole value.
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        uint256 transfers;
+        for (uint256 i; i < logs.length; i++) {
+            if (logs[i].emitter == USDC) transfers++;
+        }
+        eq(transfers, 1, "transfers");
+        eq(usdc.balanceOf(OWNER_A), 100e6, "owner A");
+        eq(usdc.balanceOf(VAULT), 50e6, "vault");
+        eq(usdc.balanceOf(FEE_RECIPIENT), 0.01e6, "only the fee of D1");
+        eq(vault.totalOwed(), 50e6, "owed");
     }
 
     function testDepositReachesTheCap() external {

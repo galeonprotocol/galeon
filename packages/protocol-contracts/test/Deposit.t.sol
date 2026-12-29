@@ -106,12 +106,13 @@ contract DepositTest is VaultBase {
         refuse(abi.encodeWithSelector(V.WrongFeeRecipient.selector, address(0)));
         terms.feeRecipient = VAULT;
         refuse(abi.encodeWithSelector(V.WrongFeeRecipient.selector, VAULT));
-        // Without a fee both get to the proof.
-        terms.fee = 0;
-        terms.feeRecipient = address(0);
-        refuse(invalidProof());
-        terms.fee = 0;
-        refuse(invalidProof());
+        // Without a fee nobody is paid, so any recipient gets to the proof: none, someone, or the vault.
+        address[3] memory recipients = [address(0), FEE_RECIPIENT, VAULT];
+        for (uint256 i; i < 3; i++) {
+            terms.fee = 0;
+            terms.feeRecipient = recipients[i];
+            refuse(invalidProof());
+        }
     }
 
     function testRefusesOtherEnvelopeLengths() external {
