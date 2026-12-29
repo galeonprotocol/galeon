@@ -126,6 +126,10 @@ export class UnrulyVault implements Vault {
     return this.#log.find((e): e is KeyEvent => e.kind === 'key' && e.owner === owner)?.pub
   }
 
+  async ether(): Promise<bigint> {
+    return 0n
+  }
+
   /** An approved payment to `owner`, without a proof: these tests are about what goes out. */
   async fund(owner: bigint, value: bigint): Promise<void> {
     const base = { owner, secret: randomField(), token: VAULT.token, value }

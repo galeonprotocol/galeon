@@ -98,7 +98,7 @@ function Stopped({ app, screen }: Props<'stopped'>) {
       )}
       {mayLand && problem !== 'spent' && <Text text={texts.return.again} />}
       {problem === 'no gas' && (
-        <div class="panel">
+        <div class="panel fund">
           <WholeAddressRow
             name={texts.return.yours}
             address={parseAddress(app.address ?? '') ?? 0n}

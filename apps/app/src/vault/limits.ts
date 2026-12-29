@@ -35,6 +35,7 @@ export function withLimits(vault: Vault, { read, send }: Limits): Vault {
     identity: vault.identity,
     history: () => reading(vault.history()),
     viewingKey: (owner) => reading(vault.viewingKey(owner)),
+    ether: (account) => reading(vault.ether(account)),
     register: (owner, sign) => sending(vault.register(owner, sign)),
     withdraw: (call) => sending(vault.withdraw(call)),
     publicReturn: (call, sign) => sending(vault.publicReturn(call, sign)),

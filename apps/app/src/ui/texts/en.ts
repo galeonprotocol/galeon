@@ -31,7 +31,7 @@ export const en: Texts = {
       'An address is like | an account number. If you use a new one each time, | it is harder to tell | that the withdrawals are yours.',
     wait: 'Your phone prepares the withdrawal | itself, so it takes | a few seconds. The keys to your money | never leave it.',
     return:
-      'The check confirms | that the payment can be withdrawn | in private. If you don’t want to wait for it, | you can still take your money out, | but everyone sees that it was yours.',
+      'The check confirms | that the payment can be withdrawn | in private. If you don’t want to wait for it, | you can still take your money out, | but everyone will see, | forever, | that it was yours.',
     questions: [
       {
         question: 'Who can see | my money?',
@@ -64,7 +64,7 @@ export const en: Texts = {
     covered: 'Balance hidden',
     empty: 'No money | has arrived yet',
     emptyHint: 'When a payment arrives, | you will see it here.',
-    reviewing: 'A payment arrived. We are checking it.',
+    reviewing: 'We are checking your payment, | so it can go out in private.',
     returning: 'A withdrawal without privacy | is not confirmed yet.',
     ready: 'You can withdraw | your money now.',
     partReady: 'Part of it | is still being checked.',
@@ -105,7 +105,7 @@ export const en: Texts = {
   },
   return: {
     open: 'Withdraw without privacy',
-    title: 'Withdraw | without privacy',
+    title: (amount) => `Withdraw ${amount} USDC | without privacy`,
     choose: 'Choose the payment',
     waiting: 'Being checked',
     checked: 'Checked',
@@ -114,15 +114,11 @@ export const en: Texts = {
     again:
       'If it did not arrive, | you can try again. It can only go out once, | and always to your address.',
     yours: 'Your address',
-    warning: 'Everyone can see, | forever, | who paid you, how much | and your address.',
+    warning: 'Everyone will see forever | who paid you, how much | and your address.',
     changeWarning:
-      'Everyone can see, | forever, | this amount, your address | and that the withdrawal | it was left from was yours.',
-    leftover: 'Left from a withdrawal. It will show that it was yours.',
-    wait: 'If you wait for the check, | you can withdraw it in private.',
-    to: 'Goes to your own address',
-    stays: 'You can’t move it afterwards. Close the page | and it is lost.',
-    needs: 'Your address needs | a little test ETH, | the coin that pays for sending.',
-    submit: (amount) => `Withdraw ${amount} USDC | without privacy`,
+      'Everyone will see forever | the amount, your address | and that the withdrawal | it was left from | was yours.',
+    stays: 'You can’t move it later. Close the page | and it is lost.',
+    needs: 'To send it, your address | needs a little test ETH.',
     done: 'The money is | in your address, | where everyone can see it. This test | cannot move it, | and when you close the page it is lost.',
   },
   wait: {
@@ -177,7 +173,7 @@ export const en: Texts = {
     spent: 'That money already left | this wallet. Check your balance.',
     sender: 'The service | that sends withdrawals | is not available. Try later.',
     'no gas':
-      'It needs test ETH | to pay for sending. Ask for a little | to be sent to your address, | and try again.',
+      'It needs test ETH | to pay for sending. Ask for a little | for this address | and try again.',
     create: 'The wallet | could not be created. Try again.',
     update:
       'The system changed | and this app is not | up to date yet. For now, | no wallets can be created. Try later.',

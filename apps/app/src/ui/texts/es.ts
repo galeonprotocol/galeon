@@ -32,7 +32,7 @@ export const es = {
       'Una dirección es como | un número de cuenta. Si usa una nueva cada vez, | es más difícil saber | que los retiros son suyos.',
     wait: 'Su teléfono prepara el retiro | él mismo, y por eso tarda | unos segundos. Las claves de su dinero | nunca salen de él.',
     return:
-      'La revisión confirma | que el pago se puede retirar | en privado. Si no quiere esperarla, | puede sacar su dinero igual, | pero todos ven que era suyo.',
+      'La revisión confirma | que el pago se puede retirar | en privado. Si no quiere esperarla, | puede sacar su dinero igual, | pero todos verán, | para siempre, | que era suyo.',
     questions: [
       {
         question: '¿Quién puede ver | mi dinero?',
@@ -65,7 +65,7 @@ export const es = {
     covered: 'Saldo tapado',
     empty: 'Todavía no | le ha llegado dinero',
     emptyHint: 'Cuando llegue un pago, | lo verá aquí.',
-    reviewing: 'Le llegó un pago. Lo estamos revisando.',
+    reviewing: 'Estamos revisando su pago | para que lo retire en privado.',
     returning: 'Falta confirmar | un retiro sin privacidad.',
     ready: 'Ya puede retirar | su dinero.',
     partReady: 'Una parte | todavía está en revisión.',
@@ -107,7 +107,7 @@ export const es = {
   },
   return: {
     open: 'Retirar sin privacidad',
-    title: 'Retirar | sin privacidad',
+    title: (amount: string) => `Retirar ${amount} USDC | sin privacidad`,
     choose: 'Elija el pago',
     waiting: 'En revisión',
     checked: 'Ya revisado',
@@ -116,15 +116,11 @@ export const es = {
     again:
       'Si no llegó, | puede intentarlo otra vez. Solo puede salir una vez, | y siempre a su dirección.',
     yours: 'Su dirección',
-    warning: 'Todos podrán ver, | para siempre, | quién le pagó, cuánto | y su dirección.',
+    warning: 'Todos verán para siempre | quién le pagó, cuánto | y su dirección.',
     changeWarning:
-      'Todos podrán ver, | para siempre, | este monto, su dirección | y que el retiro | del que sobró era suyo.',
-    leftover: 'Sobró de un retiro, y se verá que fue suyo.',
-    wait: 'Si espera la revisión, | puede retirarlo en privado.',
-    to: 'Llega a su propia dirección',
-    stays: 'Después no podrá moverlo. Al cerrar la página, | se pierde.',
-    needs: 'Su dirección necesita | un poco de ETH de prueba, | la moneda que paga el envío.',
-    submit: (amount: string) => `Retirar ${amount} USDC | sin privacidad`,
+      'Todos verán para siempre | el monto, su dirección | y que fue suyo el retiro | del que sobró.',
+    stays: 'Luego no podrá moverlo. Al cerrar la página, | se pierde.',
+    needs: 'Para enviarlo, su dirección | necesita un poco de ETH de prueba.',
     done: 'El dinero está | en su dirección, | a la vista de todos. Esta prueba | no puede moverlo, | y al cerrar la página se pierde.',
   },
   wait: {
@@ -179,7 +175,7 @@ export const es = {
     spent: 'Ese dinero ya salió | de esta billetera. Revise su saldo.',
     sender: 'El servicio | que envía los retiros | no está disponible. Intente más tarde.',
     'no gas':
-      'Falta ETH de prueba | para pagar el envío. Pida que envíen un poco | a su dirección | e intente otra vez.',
+      'Falta ETH de prueba | para pagar el envío. Pida un poco | para esta dirección | e intente otra vez.',
     create: 'No se pudo crear | la billetera. Intente otra vez.',
     update:
       'El sistema cambió | y esta aplicación todavía no | está al día. Por ahora | no se pueden crear billeteras. Intente más tarde.',

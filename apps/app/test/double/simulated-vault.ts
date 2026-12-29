@@ -88,6 +88,11 @@ export class SimulatedVault implements PayingVault {
     return latestKeys(this.#log).find((k) => k.owner === owner)?.pub
   }
 
+  /** Nobody has any here. */
+  async ether(): Promise<bigint> {
+    return 0n
+  }
+
   payeeKey(owner: bigint): Promise<string | undefined> {
     return this.viewingKey(owner)
   }

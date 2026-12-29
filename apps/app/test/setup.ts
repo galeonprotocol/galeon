@@ -66,6 +66,7 @@ export function line(vault: SimulatedVault) {
     history: () => vault.history(),
     register: (owner, sign) => vault.register(owner, sign),
     viewingKey: (owner) => vault.viewingKey(owner),
+    ether: () => vault.ether(),
     withdraw: (call) => sending(() => vault.withdraw(call)),
     publicReturn: (call) => sending(() => vault.publicReturn(call)),
   }

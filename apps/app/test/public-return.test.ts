@@ -52,6 +52,7 @@ async function opened({ gas = true } = {}) {
     identity: connected.identity,
     history: () => connected.history(),
     viewingKey: (owner) => connected.viewingKey(owner),
+    ether: (account) => connected.ether(account),
     register: (owner, sign) => connected.register(owner, sign),
     publicReturn(call, sign) {
       calls.push(call)
@@ -319,6 +320,38 @@ describe('nobody pays or signs twice', () => {
   })
 })
 
+describe('the line about ETH', () => {
+  const shown = async (prepare: (all: Awaited<ReturnType<typeof opened>>) => void) => {
+    const all = await opened({ gas: false })
+    prepare(all)
+    await all.app.openReturn()
+    const { screen } = all.app.state
+    return screen.name === 'return' && !screen.funded
+  }
+
+  it('goes away only when the address is known to have some', async () => {
+    expect(await shown(() => {})).toBe(true)
+    expect(await shown(({ accounts, owner }) => accounts.fund(owner, 1n))).toBe(false)
+  })
+
+  it('stays when the balance cannot be read', async () => {
+    const failed = ({ accounts, owner }: Awaited<ReturnType<typeof opened>>) => {
+      accounts.fund(owner)
+      accounts.fail('eth_getBalance')
+    }
+    expect(await shown(failed)).toBe(true)
+  })
+
+  it('does not bring the screen back once the person left it', async () => {
+    const { app } = await opened()
+    const opening = app.openReturn()
+    expect(app.state.screen).toMatchObject({ name: 'return' })
+    expect(app.state.screen).not.toHaveProperty('funded')
+    await Promise.all([opening, app.home()])
+    expect(app.state.screen.name).toBe('home')
+  })
+})
+
 describe('what stops it', () => {
   it('says the last reason, also after a call was lost, and lets the person leave', async () => {
     const { app, first, accounts, owner } = await opened()
@@ -335,8 +368,8 @@ describe('what stops it', () => {
   it('does not blame a service, or the person, for a node that fails', async () => {
     const { app, first, accounts, owner, vault } = await opened()
     for (const method of ['eth_gasPrice', 'eth_getBalance', 'eth_estimateGas']) {
-      accounts.fail(method)
       await app.openReturn()
+      accounts.fail(method)
       await app.returnInPublic(first())
       expect(app.state.screen).toEqual({
         ...{ name: 'stopped', problem: 'offline', sent: 0n, amount: PAID, inPublic: true },

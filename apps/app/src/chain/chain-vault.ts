@@ -140,6 +140,10 @@ export class ChainVault implements PayingVault {
     return (await this.ownerRecord(owner)).keys?.pub.toLowerCase()
   }
 
+  ether(account: bigint): Promise<bigint> {
+    return this.#options.rpc.balance(account)
+  }
+
   async payeeKey(owner: bigint): Promise<string | undefined> {
     const { history, at } = await this.#read()
     const event = latestKeys(history.log).find((e) => e.owner === owner)

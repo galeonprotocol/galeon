@@ -199,6 +199,13 @@ export class Rpc {
     return out.sort((a, b) => a.blockNumber - b.blockNumber || a.index - b.index)
   }
 
+  /** What an account has, in wei. */
+  async balance(account: bigint): Promise<bigint> {
+    const found = await this.#ask('eth_getBalance', [hexAddress(account), 'latest'])
+    expect(typeof found === 'string' && /^0x[0-9a-f]{1,64}$/i.test(found))
+    return BigInt(found)
+  }
+
   /** `undefined` until the transaction is in a block. */
   async receipt(
     tx: string

@@ -110,6 +110,8 @@ export interface Vault {
    * because nothing else checks it. Whoever pays uses `payeeKey`.
    */
   viewingKey(owner: bigint): Promise<string | undefined>
+  /** What an account has to pay the network with, in wei. */
+  ether(account: bigint): Promise<bigint>
 }
 
 /** What an organisation needs besides. */

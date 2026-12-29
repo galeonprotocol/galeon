@@ -27,7 +27,12 @@ export type Screen =
   /** What the person sees stays as it was when they opened the form. */
   | ({ readonly name: 'withdraw'; readonly problem?: Problem } & Offer)
   /** The payments that can be taken back in the open, for the person to choose one. */
-  | { readonly name: 'return'; readonly notes: WalletView['notes'] }
+  | {
+      readonly name: 'return'
+      readonly notes: WalletView['notes']
+      /** The person's address is known to have some ETH. */
+      readonly funded?: boolean
+    }
   | { readonly name: 'wait'; readonly task: 'create' | Task }
   /** The withdrawal stopped. `sent` of `amount` went out before that. */
   | {
@@ -232,7 +237,7 @@ export class App {
     if (!session) return
     if (screen.name === 'home' && !screen.problem && !outdated) {
       const notes = wallet.notes.filter((n) => !n.approved)
-      if (notes.length) this.#show({ name: 'return', notes })
+      if (notes.length) await this.#offer(session, notes)
     } else if (canReturnInstead(screen)) {
       // Part of the money may be gone, so it is read again before anything is offered.
       this.#show({ name: 'wait', task: { step: 'check', part: 1, parts: 1 } })
@@ -240,9 +245,17 @@ export class App {
       this.#outdate()
       const problem = await this.#refresh(session).then(() => undefined, problemOf)
       const { notes } = this.#state.wallet
-      const empty = problem || !notes.length
-      this.#show(empty ? { name: 'home', problem } : { name: 'return', notes })
+      if (problem || !notes.length) this.#show({ name: 'home', problem })
+      else await this.#offer(session, notes)
     }
+  }
+
+  /** The screen says that ETH is needed until it is known that there is some. */
+  async #offer(session: WalletSession, notes: WalletView['notes']): Promise<void> {
+    this.#show({ name: 'return', notes })
+    const ether = await this.#services.vault.ether(session.owner).catch(() => 0n)
+    const { screen } = this.#state
+    if (ether > 0n && screen.name === 'return') this.#show({ ...screen, funded: true })
   }
 
   /** Takes one of the payments on the screen to the person's own address, for all to see. */

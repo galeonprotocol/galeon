@@ -108,3 +108,25 @@
     appearance: auto;
   }
 }
+
+/* What a return in the open gives up. Its button comes after it, never over it. */
+.warnings {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+}
+.warnings p {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 12px;
+  align-items: center;
+  color: var(--ink);
+}
+.warnings p + p {
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+.page:has(.warnings) main {
+  flex-basis: auto;
+  overflow: visible;
+}
