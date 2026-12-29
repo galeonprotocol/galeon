@@ -160,7 +160,8 @@ export class WalletSession {
    * the deadline of an earlier send of the same part that is still open.
    */
   async prove(part: Part, destination: bigint, until?: bigint): Promise<PreparedWithdrawal> {
-    checkAddress(destination)
+    if (checkAddress(destination) === this.#vault.identity.vault)
+      throw new WalletError('destination')
     const { log, held, time } = await this.#load()
     // The same note every time: proving again with another one could pay twice.
     const input = held.find((h) => h.nullifier === part.nullifier)

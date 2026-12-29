@@ -140,6 +140,7 @@ export const es = {
       'Para ese monto | hacen falta sus pagos pequeños. Agréguelos | o escriba un monto menor.',
     address: 'Esa dirección | no está completa | o tiene un error. Cópiela otra vez.',
     'own address': 'Esa dirección | es de esta misma billetera. Use otra.',
+    'vault address': 'Esa dirección | es del sistema, no de una persona. Use otra.',
     balance: 'No tiene tanto dinero. Escriba un monto menor.',
     waiting: 'Una parte de su dinero | todavía está en revisión. Espere | o retire menos.',
     offline: 'Se quedó sin internet.',

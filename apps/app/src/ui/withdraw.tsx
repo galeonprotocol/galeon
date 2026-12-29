@@ -146,8 +146,8 @@ function DestinationStep({ app, screen, draft, used, problem, tries, change, go 
   }
   const next = () => {
     const destination = parseAddress(draft.destination)
-    if (!destination) return go('destination', 'address')
-    if (destination === parseAddress(app.address ?? '')) return go('destination', 'own address')
+    const wrong = app.destinationProblem(draft.destination)
+    if (!destination || wrong) return go('destination', wrong ?? 'address')
     return used.has(destination) ? setRepeats(true) : go('review')
   }
   // The safe choice takes the place of the button before it, so that a second tap does no harm.
@@ -226,10 +226,11 @@ const ABOUT_THE_AMOUNT: readonly Problem[] = [
   'balance',
   'waiting',
 ]
+const ABOUT_THE_ADDRESS: readonly Problem[] = ['address', 'own address', 'vault address']
 /** Where the person can fix what the app refused. */
 function stepOf(problem: Problem | undefined): Step {
   if (!problem || ABOUT_THE_AMOUNT.includes(problem)) return 'amount'
-  return problem === 'address' || problem === 'own address' ? 'destination' : 'review'
+  return ABOUT_THE_ADDRESS.includes(problem) ? 'destination' : 'review'
 }
 
 export function Withdraw(props: Props) {

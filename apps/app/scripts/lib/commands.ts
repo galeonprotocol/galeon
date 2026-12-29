@@ -65,6 +65,15 @@ async function readSetting<K extends Setting>(
   return decode(await rpc.read({ to: network.identity.vault, data: encode() }))
 }
 
+/** The keys that a seed gives. The vault is deployed with `pub`, in hex. */
+export async function approvalKeys(hex: string) {
+  const seed = Uint8Array.from(Buffer.from(hex.replace(/^0x/, ''), 'hex'))
+  if (seed.length !== 32) throw new Error('the approval seed needs 32 bytes')
+  const keys = await viewingKem.deriveKeyPair(seed)
+  const bytes = new Uint8Array(await viewingKem.serializePublicKey(keys.publicKey))
+  return { keys, pub: Buffer.from(bytes).toString('hex') }
+}
+
 export async function commands(s: Settings) {
   const { network, transport, binding } = s
   const { identity } = network
@@ -92,9 +101,7 @@ export async function commands(s: Settings) {
     renameSync(`${s.approvalsFile}.new`, s.approvalsFile)
     await publishing.publishApprovals(approvalSummary(next))
   }
-  const seed = Uint8Array.from(Buffer.from(s.approvalSeed.replace(/^0x/, ''), 'hex'))
-  if (seed.length !== 32) throw new Error('the approval seed needs 32 bytes')
-  const keys = await viewingKem.deriveKeyPair(seed)
+  const { keys } = await approvalKeys(s.approvalSeed)
   const service = await ApprovalService.start(publishing, approve, [payer.address], keys)
   const organisation = new Organisation(paying, s.prover, service, payer.address)
 

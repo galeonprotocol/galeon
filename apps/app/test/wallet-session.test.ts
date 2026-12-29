@@ -2,7 +2,7 @@
 import { phraseLanguage } from '@galeon/wallet-core'
 import { describe, expect, it, vi } from 'vitest'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
-import { PAYER, SHOP, USDC, prover, refusal, world } from './setup.js'
+import { VAULT, PAYER, SHOP, USDC, prover, refusal, world } from './setup.js'
 
 describe('newPhrase', () => {
   it('makes twelve Spanish words, different each time', () => {
@@ -109,7 +109,7 @@ describe('proving', () => {
     const ana = await wallet()
     await pay(ana.owner, USDC)
     const [part] = await ana.plan('all')
-    for (const to of [0n, 1n << 160n]) {
+    for (const to of [0n, 1n << 160n, VAULT.vault]) {
       expect(await refusal(ana.prove(part, to))).toBe('destination')
     }
   })

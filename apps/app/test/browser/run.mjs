@@ -10,6 +10,7 @@ import { build, preview } from 'vite'
 import { keyFile } from '../../scripts/lib/keys.ts'
 import { en } from '../../src/ui/texts/en.ts'
 import { es } from '../../src/ui/texts/es.ts'
+import { testDeployment } from './deployment.ts'
 import { pay, testNetwork } from './network.ts'
 
 /** The texts as people read them, without the marks for line breaks. */
@@ -299,6 +300,10 @@ async function withdrawRest(app, destination) {
   await tap(texts.home.withdraw)
   await tap(texts.withdraw.nextWith('44,50'))
   await screen(texts.withdraw.destination('44,50'))
+  // The vault refuses its own address, so the app says so before it proves anything.
+  await page.getByRole('textbox').fill(testDeployment.network.vault)
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems['vault address'])
   // The same address again takes a second decision.
   await page.getByRole('textbox').fill(destination)
   await tap(texts.withdraw.next)

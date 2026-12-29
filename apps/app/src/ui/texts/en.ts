@@ -137,6 +137,7 @@ export const en: Texts = {
     'needs small': 'That amount | needs your small payments. Add them | or type a smaller amount.',
     address: 'That address | is not complete | or has a mistake. Copy it again.',
     'own address': 'That address | belongs to this wallet. Use another one.',
+    'vault address': 'That address | is the system’s, not a person’s. Use another one.',
     balance: 'You don’t have that much money. Type a smaller amount.',
     waiting: 'Part of your money | is still being checked. Wait | or withdraw less.',
     offline: 'You are offline.',

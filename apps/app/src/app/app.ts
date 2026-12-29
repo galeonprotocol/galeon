@@ -169,9 +169,8 @@ export class App {
       this.#show({ name: 'withdraw', problem, ...offer })
     const destination = parseAddress(form.destination)
     if (!amount) return refuse('amount')
-    if (!destination) return refuse('address')
-    // It would tie the withdrawal to the address that people pay.
-    if (destination === session.owner) return refuse('own address')
+    const wrong = this.destinationProblem(form.destination)
+    if (!destination || wrong) return refuse(wrong ?? 'address')
     this.#show({ name: 'wait', task: { step: 'prepare', part: 1, parts: 1 } })
     try {
       const run = await Withdrawal.plan(session, amount, destination, form.small)
@@ -189,6 +188,15 @@ export class App {
       return failed ? refuse(failed) : refuse(problem, offerOf(this.#state.wallet))
     }
     await this.#run()
+  }
+
+  /** Why money can't go to this address, if it can't. The zero address isn't one either. */
+  destinationProblem(text: string): Problem | undefined {
+    const destination = parseAddress(text)
+    if (!destination) return 'address'
+    // It would tie the withdrawal to the address that people pay.
+    if (destination === this.#session?.owner) return 'own address'
+    return destination === this.#services.vault.identity.vault ? 'vault address' : undefined
   }
 
   /** How many transfers a withdrawal takes, by the balance on the screen. */

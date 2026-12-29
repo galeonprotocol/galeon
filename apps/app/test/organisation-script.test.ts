@@ -3,11 +3,17 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { inspect } from 'node:util'
-import { Trees, vaultStateOf, viewingKem } from '@galeon/wallet-core'
+import { Trees, vaultStateOf } from '@galeon/wallet-core'
 import { Transaction, addr } from 'micro-eth-signer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Account } from '../scripts/lib/account.js'
-import { approvalsJson, checkNetwork, commands, readApprovals } from '../scripts/lib/commands.js'
+import {
+  approvalKeys,
+  approvalsJson,
+  checkNetwork,
+  commands,
+  readApprovals,
+} from '../scripts/lib/commands.js'
 import { nodeProver } from '../scripts/lib/prover.js'
 import { App } from '../src/app/app.js'
 import { formatAddress } from '../src/app/format.js'
@@ -22,9 +28,8 @@ import { SHOP, USDC, VAULT, prover, refusal, verify } from './setup.js'
 const [payer, publisher] = [1, 2].map(() => addr.random().privateKey)
 const folder = mkdtempSync(join(tmpdir(), 'organisation-'))
 const SEED = new Uint8Array(32).fill(7)
-/** The public half of what the seed gives. The vault keeps it. */
-const { publicKey } = await viewingKem.deriveKeyPair(SEED)
-const approvalsKey = Buffer.from(await viewingKem.serializePublicKey(publicKey)).toString('hex')
+/** The vault is deployed with it. */
+const { pub: approvalsKey } = await approvalKeys(Buffer.from(SEED).toString('hex'))
 const approvalsFile = join(folder, 'approvals.json')
 afterEach(() => rmSync(approvalsFile, { force: true }))
 
@@ -224,6 +229,7 @@ describe('paying from the command line', () => {
     const [one, two] = [await organisation(), await organisation()]
     expect(one.run.approvalKey).toBe(two.run.approvalKey)
     expect(one.run.approvalKey).toMatch(/^[0-9a-f]{64}$/)
+    await expect(approvalKeys('0x12')).rejects.toThrow('32 bytes')
     writeFileSync(approvalsFile, '{"leaves":["x"]}')
     expect(() => readApprovals(approvalsFile)).toThrow('damaged')
     writeFileSync(approvalsFile, '{"leaves":[]}')

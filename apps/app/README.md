@@ -72,6 +72,8 @@ The organisation's side is a script. Its keys are test accounts and come from th
 | `GALEON_PUBLISHER_KEY` | Publishes approvals                                |
 | `GALEON_APPROVAL_SEED` | 32 bytes for the key that opens approval envelopes |
 
+The vault is deployed with the public half of that seed. `organisation key` prints it, before there is a vault.
+
 ```bash
 pnpm --filter @galeon/app organisation last
 pnpm --filter @galeon/app organisation pay 0x… 75

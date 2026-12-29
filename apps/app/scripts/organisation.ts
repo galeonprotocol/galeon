@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pays people from the organisation's side of a test network.
+//   pnpm --filter @galeon/app organisation key
 //   pnpm --filter @galeon/app organisation check
 //   pnpm --filter @galeon/app organisation last
 //   pnpm --filter @galeon/app organisation pay <address> <amount>
 //   pnpm --filter @galeon/app organisation approve <transaction>
-// It uses src/chain/deployment.ts and takes its test keys from the environment. `check` needs none.
+// It uses src/chain/deployment.ts and takes its test keys from the environment. `check` needs none,
+// and `key` needs only the approval seed.
 // See the README.
 import { join } from 'node:path'
 import { formatAddress, parseAddress, parseAmount } from '../src/app/format.js'
 import { deployed, deployment } from '../src/chain/deployment.js'
 import { httpTransport } from '../src/chain/rpc.js'
 import { ConnectionError } from '../src/vault/vault.js'
-import { checkNetwork, commands } from './lib/commands.js'
+import { approvalKeys, checkNetwork, commands } from './lib/commands.js'
 import { nodeProver } from './lib/prover.js'
 
-const usage = 'use: check, last, pay <address> <amount> or approve <transaction>'
+const usage = 'use: key, check, last, pay <address> <amount> or approve <transaction>'
 const root = join(import.meta.dirname, '..')
 const approvalsFile = join(root, 'approvals.json')
 
@@ -25,6 +27,11 @@ function secret(name: string): string {
 }
 
 async function main([command, first, second]: string[]): Promise<void> {
+  if (command === 'key') {
+    // Before there is a vault, because it is deployed with this key.
+    console.log('0x' + (await approvalKeys(secret('GALEON_APPROVAL_SEED'))).pub)
+    return
+  }
   const { network, binding } = deployed(deployment)
   const transport = httpTransport(network.rpcUrl)
   if (command === 'check') {

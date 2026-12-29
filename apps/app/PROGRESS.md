@@ -11,7 +11,7 @@
 - The circuit files download in the background once the wallet is created.
 - The approved design in `src/ui`, for phones and computers, in Spanish and English. It follows the language of the device, and every screen has the switch.
 - One sky behind every screen: the balance is at night, where nobody sees it, and a withdrawal comes out into the day, where the amount and the address show. Help says so in words, and links to the site in its own tab. The engraving keeps one size on a phone and glides from screen to screen.
-- The balance starts covered. A withdrawal goes through amount, address and review. Each screen repeats what is already decided, so there is no step indicator. It refuses the wallet's own address, and asks again before it repeats one that got money since the page opened. Mixed-case addresses must match their ERC-55 checksum.
+- The balance starts covered. A withdrawal goes through amount, address and review. Each screen repeats what is already decided, so there is no step indicator. It refuses the wallet's own address and the vault's, and asks again before it repeats one that got money since the page opened. Mixed-case addresses must match their ERC-55 checksum.
 - Tried on a Galaxy A07 with Chrome 159: three withdrawals took 9.4 to 9.9 seconds with the simulated vault, the sky moves at 90 frames a second, and the field and the main button stay above the keyboard, also with large text.
 - Every wait shows progress. The ink that fills the engraving follows the usual time, not the proof.
 - arkworks on an isolated page, with a run through the real screens in Chrome.
@@ -25,7 +25,7 @@
 ## Not done
 
 - Nothing has run against the contract's own code. `src/chain/deployment.ts` is empty until the test vault has an address, so the app can't be built for publishing.
-- The vault's `paused` and `switchedOff` flags aren't read, so the app doesn't tell the person.
+- The vault's `paused` and `switchedOff` flags aren't read. The first vault never sets them.
 - Making a public return from the app. It only reads those of others.
 - Restore.
 - The app doesn't say so when the approvals list is missing. The money shows as waiting.
