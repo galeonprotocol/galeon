@@ -12,6 +12,7 @@ import {
 import { privateKeyToAccount } from 'viem/accounts'
 import { baseSepolia, foundry } from 'viem/chains'
 import type { FunctionRule } from './calls'
+import type { ClientLimit } from './clients'
 
 export type Environment = Readonly<Record<string, string | undefined>>
 
@@ -33,6 +34,8 @@ export interface Config {
   readonly maxGas: bigint
   readonly dayWei: bigint
   readonly requestsPerMinute: number
+  readonly lookupsPerDay: number
+  readonly clients?: ClientLimit
   readonly maxDataBytes: number
   readonly waitMs: number
 }
@@ -120,15 +123,19 @@ function functionRules(value: string, dayWei: bigint): FunctionRule[] {
   const list: unknown = JSON.parse(value)
   if (!Array.isArray(list) || list.length === 0) throw new Error('not a list')
   const rules = list.map((item: Record<string, unknown>) => {
-    const { name, once, callsPerMinute, ethPerDay, ...rest } = item
+    const { name, once, callsPerMinute, quotesPerDay, callsPerDay, ethPerDay, ...rest } = item
     if (typeof name !== 'string' || Object.keys(rest).length > 0) throw new Error('unexpected')
     return {
       name,
       once: spentArguments(once),
       callsPerMinute: wholeNumber(callsPerMinute, 1, 10_000),
+      quotesPerDay: wholeNumber(quotesPerDay, 1, 1_000_000),
+      callsPerDay: wholeNumber(callsPerDay, 1, 1_000_000),
       dayWei: ether(ethPerDay),
     }
   })
+  // Each paid call needs a quote first.
+  if (rules.some((r) => r.callsPerDay > r.quotesPerDay)) throw new Error('more calls than quotes')
   // Within the total, one function can't use up what another one needs.
   if (rules.reduce((sum, r) => sum + r.dayWei, 0n) > dayWei) throw new Error('above the total')
   if (new Set(rules.map((r) => r.name)).size !== rules.length) throw new Error('repeated')
@@ -150,6 +157,27 @@ function senderConfig(read: ReturnType<typeof reader>, chain: Chain): SenderConf
   }
 }
 
+/** Optional. One of the two settings without the other is a mistake. */
+function clientLimit(
+  env: Environment,
+  read: ReturnType<typeof reader>,
+  shared: number
+): ClientLimit | undefined {
+  const names = ['RELAY_CLIENT_HEADER', 'RELAY_CLIENT_REQUESTS_PER_MINUTE'] as const
+  if (names.every((name) => !env[name]?.trim())) return undefined
+  // Those say nothing about the client, so everyone would share one limit.
+  const others = ['origin', 'content-type', 'set-cookie']
+  return {
+    header: read.check(names[0], 'must be the name of a header with an address', (v) => {
+      if (!/^[a-z][a-z0-9-]*$/i.test(v) || others.includes(v.toLowerCase()))
+        throw new Error('not a header')
+      return v.toLowerCase()
+    }),
+    // More than everyone's limit together would do nothing.
+    requestsPerMinute: read.integer(names[1], 1, shared),
+  }
+}
+
 function storeConfig(read: ReturnType<typeof reader>): StoreConfig {
   const kind = read.text('RELAY_STORE')
   if (kind === 'memory') return { kind }
@@ -159,6 +187,8 @@ function storeConfig(read: ReturnType<typeof reader>): StoreConfig {
 
 export function readConfig(env: Environment): Config {
   const read = reader(env)
+  const requestsPerMinute = read.integer('RELAY_REQUESTS_PER_MINUTE', 1, 100_000)
+  const clients = clientLimit(env, read, requestsPerMinute)
   const chain = read.check('RELAY_CHAIN_ID', 'must be 84532 (Base Sepolia) or 31337', (v) => {
     const known = CHAINS[v]
     if (!known) throw new Error('unknown')
@@ -179,7 +209,7 @@ export function readConfig(env: Environment): Config {
     }),
     functions: read.check(
       'RELAY_FUNCTIONS',
-      'must be a JSON list of { name, once, callsPerMinute, ethPerDay }, with once such as { "nullifier": ["path"] } or { "key": ["path"] }, and ethPerDay adding up to RELAY_ETH_PER_DAY at most',
+      'must be a JSON list of { name, once, callsPerMinute, quotesPerDay, callsPerDay, ethPerDay }, with once such as { "nullifier": ["path"] } or { "key": ["path"] }, no more callsPerDay than quotesPerDay, and ethPerDay adding up to RELAY_ETH_PER_DAY at most',
       (v) => functionRules(v, dayWei)
     ),
     origins: read.check('RELAY_ORIGINS', 'must be origins separated by commas', (v) =>
@@ -193,7 +223,9 @@ export function readConfig(env: Environment): Config {
     store: storeConfig(read),
     maxGas: BigInt(read.integer('RELAY_MAX_GAS', 100_000, 100_000_000)),
     dayWei,
-    requestsPerMinute: read.integer('RELAY_REQUESTS_PER_MINUTE', 1, 100_000),
+    requestsPerMinute,
+    lookupsPerDay: read.integer('RELAY_LOOKUPS_PER_DAY', 0, 1_000_000),
+    ...(clients && { clients }),
     maxDataBytes: read.integer('RELAY_MAX_DATA_BYTES', 4, 131_072),
     waitMs: read.integer('RELAY_WAIT_SECONDS', 0, 60) * 1000,
   }
