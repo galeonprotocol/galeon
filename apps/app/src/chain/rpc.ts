@@ -17,6 +17,8 @@ export interface Call {
   readonly to: bigint
   /** Hex with `0x`. */
   readonly data: string
+  /** Account that makes the call, if the contract may ask who it is. */
+  readonly from?: bigint
 }
 
 /** The contract refused. `data` is its error, still encoded. */
@@ -163,7 +165,8 @@ export class Rpc {
   /** Reads at a block, which must still be in the chain, or at the latest one. */
   async call(call: Call, block?: Pick<Block, 'hash'>): Promise<string> {
     const at = block ? { blockHash: '0x' + block.hash, requireCanonical: true } : 'latest'
-    const tx = { to: hexAddress(call.to), data: call.data }
+    const from = call.from === undefined ? {} : { from: hexAddress(call.from) }
+    const tx = { ...from, to: hexAddress(call.to), data: call.data }
     return hex(await this.transport('eth_call', [tx, at]))
   }
 

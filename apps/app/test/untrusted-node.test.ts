@@ -27,7 +27,7 @@ async function network() {
     const real = () => chain.transport(...to)
     return bend ? bend(real, ...to) : real()
   }, 100)
-  const honest = chain.connect()
+  const honest = chain.connect({ sender: chain.as(PAYER) })
   const approvals = await ApprovalService.start(honest, chain.approve, [PAYER])
   const organisation = new Organisation(honest, prover, approvals, PAYER)
   const ana = await WalletSession.create(chain.connect({ rpc }), prover, newPhrase())
@@ -251,7 +251,12 @@ describe('the key a payment is sealed to', () => {
     const other = await WalletSession.create(chain.connect(), prover, newPhrase())
     const theirs = await chain.connect().viewingKey(other.owner)
     const asked: unknown[] = []
-    const paying = new Organisation(chain.connect({ rpc }), prover, approvals, PAYER)
+    const paying = new Organisation(
+      chain.connect({ rpc, sender: chain.as(PAYER) }),
+      prover,
+      approvals,
+      PAYER
+    )
     for (const swap of [{ pub: theirs }, { nkh: 5n }, { auth: 5n }]) {
       through(async (real, method, params) => {
         const answer = await real()
@@ -277,7 +282,7 @@ describe('the key a payment is sealed to', () => {
     const { chain, rpc, approvals, ana, through } = await network()
     const settled = { ...chain.network, readTag: 'finalized' as const }
     const paying = new Organisation(
-      chain.connect({ rpc, network: settled }),
+      chain.connect({ rpc, network: settled, sender: chain.as(PAYER) }),
       prover,
       approvals,
       PAYER

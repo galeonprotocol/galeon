@@ -37,14 +37,21 @@ function logsOf(e: WalletEvent): (VaultLog | null)[] {
   return [note, { kind: 'withdrawal', nullifiers: [e.nullifier], amountOut: e.amountOut }]
 }
 
-export function chainOver(vault: SimulatedVault, list?: () => readonly bigint[]) {
+/** The only account that may publish approvals here. */
+export const PUBLISHER = 0x9b11cn
+
+export function chainOver(
+  vault: SimulatedVault,
+  list?: () => readonly bigint[],
+  publisher = PUBLISHER
+) {
   const leaves: bigint[] = []
   const published = () => list?.() ?? leaves
   const receipts = new Map<string, unknown>()
   const seen: string[] = []
   const log = async () => (await vault.history()).log
 
-  async function run(on: SimulatedVault, { data }: Pick<Call, 'data'>) {
+  async function run(on: SimulatedVault, { data, from }: Pick<Call, 'data' | 'from'>) {
     const { name, args } = unpack(data)
     if (name === 'register') {
       return on.registerSigned(args as RegisterArgs, args as RegisterArgs)
@@ -53,13 +60,18 @@ export function chainOver(vault: SimulatedVault, list?: () => readonly bigint[])
       const { amountOut, envelopes, ...rest } = args as WithdrawArgs
       return on.withdraw({ ...rest, amount: amountOut, envelope: envelopes[0] })
     }
+    // The vault takes a payment only from who pays it, and approvals only from their publisher.
+    if (from !== (name === 'deposit' ? args.funder : publisher)) throw new WalletError('caller')
     if (name === 'deposit') return on.deposit(args as DepositCall)
     const { root, size } = approvalSummary(published())
     if (args.root !== root || args.size !== size) throw new WalletError('approvals')
     return on.approve(published().at(-1) as bigint)
   }
 
-  async function read(data: string, block: 'latest' | { readonly blockHash: string }) {
+  async function read(
+    { data, from }: { data: string; from?: string },
+    block: 'latest' | { readonly blockHash: string }
+  ) {
     const { name, args } = unpack(data)
     const whole = await log()
     const last = block === 'latest' ? whole.length : await numberOf(block.blockHash)
@@ -72,9 +84,11 @@ export function chainOver(vault: SimulatedVault, list?: () => readonly bigint[])
       })
     }
     if (name !== 'summary') {
-      await run(vault.copy(), { data }).catch((err: WalletError) => {
-        throw new CallRefused(pack(err.reason))
-      })
+      await run(vault.copy(), { data, from: from === undefined ? from : BigInt(from) }).catch(
+        (err: WalletError) => {
+          throw new CallRefused(pack(err.reason))
+        }
+      )
       return '0x'
     }
     const at = all
@@ -110,7 +124,7 @@ export function chainOver(vault: SimulatedVault, list?: () => readonly bigint[])
       const at = name === 'latest' ? time : (log[n - 1]?.time ?? 0n)
       return { number: number(n), hash: hashAt(log, n), timestamp: number(Number(at)) }
     }
-    if (method === 'eth_call') return read((params[0] as Call).data, params[1] as 'latest')
+    if (method === 'eth_call') return read(params[0] as { data: string }, params[1] as 'latest')
     if (method === 'eth_getTransactionReceipt') return receipts.get(params[0] as string) ?? null
     if (method !== 'eth_getLogs') throw new Error(method)
     const { address, fromBlock, toBlock } = params[0] as Record<string, string>
@@ -141,6 +155,12 @@ export function chainOver(vault: SimulatedVault, list?: () => readonly bigint[])
     }
   }
 
+  /** An account that signs its own transactions. */
+  const as = (address: bigint) => ({
+    address,
+    send: (call: Call) => send({ ...call, from: address }),
+  })
+
   const network = {
     identity: vault.identity,
     keystore: vault.identity.vault,
@@ -160,7 +180,7 @@ export function chainOver(vault: SimulatedVault, list?: () => readonly bigint[])
   /** Approves through the chain, as the service's own command does. */
   const approve = async (leaf: bigint) => {
     leaves.push(leaf)
-    await connect().publishApprovals(approvalSummary(leaves))
+    await connect({ sender: as(publisher) }).publishApprovals(approvalSummary(leaves))
   }
-  return { connect, transport, send, approve, leaves, seen, network }
+  return { connect, transport, send, as, approve, leaves, seen, network }
 }
