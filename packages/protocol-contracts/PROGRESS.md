@@ -19,18 +19,20 @@
 - Before each proof, a check that enough gas is left for the verifier. With less, the call gets `NotEnoughGas`, and the same proof works with more gas. A test measures what each verifier needs with real proofs, and fails if the vault's number is below it or far above it.
 - Real calls with many gas limits, from far too low to enough. None gets `InvalidProof`, and no refused call changes anything.
 - Tests for a USDC that blocks an address or pauses, and a chain without the BLS12-381 operations.
-- The suite with only the Yul optimizer off, `pnpm test:no-yul`: 207 of the 230 tests, all passed. It leaves out the 23 gas snapshot tests. The hash contracts and verifiers keep their stored code, which was built with the normal settings.
+- The suite with only the Yul optimizer off, `pnpm test:no-yul`: 221 of the 244 tests, all passed. It leaves out the 23 gas snapshot tests. The hash contracts and verifiers keep their stored code, which was built with the normal settings.
+- Vaults with another `configId`, publisher, cap, token and deployment block. The tests fail if the vault ignores one of them.
+- The roots in the middle of both trees, the order of the stored variables, signatures with a high `s`, and the order of the checks in a public return.
+- The limits of this test vault, listed in the README.
 - A deployment script for local chains. It simulates by default, sends only to anvil on 127.0.0.1, and compares the code of every contract, every setting and the token with what they should be.
 - A bundle without contract source that starts a copy of Base Sepolia, or an empty chain, with the vault on it.
 - By hand on a copy of Base Sepolia: the BLS12-381 operations work, and the verifiers accept their real proofs. With the code of its USDC, the main line runs with real proofs, and a deposit costs 8,676 more gas, or 12,643 with a fee.
 - That USDC blocks and pauses transfers in the same cases as the one in the tests, with other error texts. While paused it also refuses `approve`.
 - On 28 December 2026, the vault with the app, wallet and relay on a local copy of Base Sepolia: registration, deposits, approvals, withdrawals, a restore from the recovery phrase, a private payment, and public returns with and without a fee. The proofs were made in Node for that chain, vault and token.
 - That test used the code of pull requests #98, #105 and #109, a file that connects the app to the ABI, and a change in how the app tries a call.
-- A CI job, `Test Contracts`, with Foundry and Solidity pinned by SHA-256. It runs the format check, both suites, the checks of the ABI and the generated files, and the local chain tests. The CI gate requires it.
+- A CI job, `Test Contracts`, with Foundry and Solidity pinned by SHA-256. It runs the format check, both suites, the checks of the ABI and the generated files, and the local chain tests. The CI gate requires it. The contract tests now run on GitHub too.
 
 ## Not done
 
-- The CI job hasn't run on GitHub yet.
 - CI doesn't test the copy of Base Sepolia, because it needs a public network.
 - No test with the app in a browser or on a phone, or with a paymaster.
 - No test in this branch repeats the run with the app, wallet and relay.
@@ -41,4 +43,3 @@
 ## Next
 
 - The same path in a browser and on a phone, and with a paymaster. The app also needs the file that connects it to the ABI and the change in how it tries a call.
-- The first run of the CI job, before the pull request with the vault is merged.

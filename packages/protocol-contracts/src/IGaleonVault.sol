@@ -30,6 +30,17 @@ pragma solidity 0.8.39;
 /// The vault fills in the token, its own address, the chain ID, `configId` and the proof context, so
 /// no call takes them.
 ///
+/// Owners. An owner signs with plain ECDSA, and the vault never asks the owner's code (ERC-1271). So a
+/// contract without a key of its own can't register or own a note that can be spent. It can still fund a
+/// deposit, receive a withdrawal or a fee, and be the approvals publisher.
+///
+/// Places. There is room for 4,194,304 notes, 262,144 owners and 262,144 deposits, and no place is ever
+/// freed. Once the notes are full, only registrations, approvals and public returns still work.
+///
+/// Gas. Clients should estimate the gas of each call. The vault's own minimums are fixed, so a later rise
+/// in the prices of curve operations can make them too low, and a call with too little gas can then get
+/// `InvalidProof`.
+///
 /// Event order. In every transaction, `NoteAdded` comes before the `Deposit` or `Withdrawal` that made
 /// the note. The app stops reading a vault that breaks this order.
 interface IGaleonVault {
@@ -127,6 +138,8 @@ interface IGaleonVault {
     // ---------------------------------------------------------------------------------------------
 
     /// @notice Registers an owner's keys for good. Anyone may send it.
+    /// @dev The nullifying key must never change, in a later vault either: another key gives the same note a
+    /// second nullifier, so it could be spent twice.
     /// @param viewingKey Any 32 bytes except zero. It may be at or above `r`.
     /// @param signature The owner's EIP-712 `Register` signature: r, s, v in 65 bytes.
     function register(
@@ -153,12 +166,17 @@ interface IGaleonVault {
     /// @dev Root and size are both zero, which means nothing is approved, or both above zero. If only
     /// one is zero, it reverts with `ApprovedRootSizeMismatch`, which is checked after
     /// `NotBelowFieldSize` and before `TooManyApprovals`.
+    ///
+    /// The vault can't check that the root and size match real deposits. The publisher can stop every
+    /// withdrawal and private payment, but can't move funds or stop deposits and public returns. A small
+    /// approved set makes a withdrawal easy to link to its deposit. After another root is published,
+    /// withdrawals already on their way need a new proof.
     /// @param size How many approved labels the root covers, at most 262,144.
     function publishApprovals(uint256 root, uint256 size) external;
 
     /// @notice Spends one note and adds one. Pays out, or stays private when `amountOut` is zero.
     /// @dev For a private payment, destination, fee and fee recipient must be zero too. The nullifier is
-    /// checked before any root.
+    /// checked before any root. The fee may equal `amountOut`, and then the destination gets nothing.
     /// @param nullifier Can be spent once, so it makes the call single-use.
     /// @param commitment The new note.
     /// @param envelopes Exactly one, of 314 bytes.
@@ -177,6 +195,9 @@ interface IGaleonVault {
     /// numbers and the fee, the checks run in this order: nullifier, commitment, then the caller or the
     /// deadline and signature, then the keystore root, then the proof. Withdrawals and public returns share
     /// one set of spent nullifiers.
+    ///
+    /// It can only pay the owner. An owner that USDC blocks can't use it, and if the deposit isn't approved
+    /// there is no other way out. Its event shows the owner, the commitment and the label together.
     /// @param nullifier Can be spent once, so it makes the call single-use.
     /// @param signature The owner's EIP-712 `PublicReturn` signature in 65 bytes, or empty.
     function publicReturn(

@@ -55,13 +55,13 @@ pnpm local:export cache/bundle --usdc <address of USDC on Base Sepolia>
 pnpm local:test # starts and stops its own local chains
 ```
 
-`abi:export` writes the same bytes to `packages/vault-abi`, for people who don't open this folder. `abi:check` fails if
-that copy is missing or differs by one byte. It also fails if the vault has a call or an error that the interface doesn't have, except the two
-below. `forge test` and `abi:check` both fail if an entry is added or removed, or if a name, type, order,
-`indexed`, return type or mutability changes. The test only says that something changed. `abi:check`
-shows the line. A JSON ABI doesn't list the members of an enum, so `abi:check` can't see them. Only the
-test covers them: it pins the last member of each enum, which catches an added one, and its samples
-catch a change in their order.
+`abi:export` writes the same bytes to `packages/vault-abi`, for people who don't open this folder.
+`abi:check` fails if that copy is missing or differs by one byte. It also fails if the vault has a call or
+an error that the interface doesn't have, except the two below. `forge test` and `abi:check` both fail if
+an entry is added or removed, or if a name, type, order, `indexed`, return type or mutability changes.
+The test only says that something changed. `abi:check` shows the line. A JSON ABI doesn't list the members
+of an enum, so `abi:check` can't see them. Only the test covers them: it pins the last member of each
+enum, which catches an added one, and its samples catch a change in their order.
 
 The tests read only files of this folder and what Foundry has just built in `out/`. `test/VaultBase.sol`
 fixes one chain, time, set of accounts and vault address for all vault tests, because real proofs are
@@ -147,9 +147,45 @@ only the tests that use `vault-proofs.json` check it. The repository-wide `lint`
   with `NotEnoughGas`. The constructor can't notice a verifier made from
   another key, a contract that is right for that one question only, one whose behaviour can change later,
   a wrong token, or a chain without the BLS12-381 operations. So whoever deploys the vault should also
-  compare the code of all five contracts, whose addresses anyone can read from the vault (`depositVerifier`,
-  `withdrawalVerifier`, `publicReturnVerifier`, `hash2` and `hash3`), and the token's address, and try a deposit, a withdrawal and a
-  public return with a second owner before sharing the address.
+  compare the code of all five contracts, whose addresses anyone can read from the vault
+  (`depositVerifier`, `withdrawalVerifier`, `publicReturnVerifier`, `hash2` and `hash3`), and the token's
+  address, and try a deposit, a withdrawal and a public return with a second owner before sharing the
+  address.
+
+## Limits of this test vault
+
+- **Approvals publisher.** It can publish any root below `r` with a size from 1 to 262,144, or zero for
+  both, and it counts at once. The vault can't check that the root covers real deposits. So the publisher
+  can stop every withdrawal and private payment. It can't move funds, add notes, or stop registrations,
+  deposits or public returns.
+- **Small approved sets.** A withdrawal proves that its deposit is in the approved set. The fewer deposits
+  the set has, the easier the withdrawal is to link to one of them. With one, the link is certain.
+- **Approvals updates.** Only the current approved root works. When another one is published, withdrawals
+  and private payments already on their way are refused and need a new proof. Publishing the same root again
+  changes nothing for them.
+- **Places.** There are 4,194,304 places for notes, and each deposit, withdrawal and private payment takes
+  one. There are 262,144 for owners and 262,144 for deposits. No place is ever freed, by a public return
+  either, and anyone can use them up. Once the notes are full, withdrawals stop too, and a public return is
+  the only way out.
+- **Blocked owners.** A public return pays only the owner. If USDC blocks the owner's address, it reverts,
+  with a signature and a fee too. A withdrawal can pay another address, but only if the deposit is
+  approved. So an owner who is blocked and whose deposit isn't approved has no way out.
+- **What a public return shows.** Its event has the owner, the commitment and the label together, with the
+  value. The commitment shows which transaction made the note. All notes that come from one deposit have
+  its label, so their public returns can be linked to each other.
+- **Fees of withdrawals.** The fee may equal the amount, and then the destination gets nothing. The proof
+  covers both, so only whoever made the proof can choose this.
+- **Signatures.** An owner must be able to make a plain ECDSA signature: 65 bytes, with a low `s`. The
+  vault never asks a contract whether it agrees (ERC-1271), so a contract without a key of its own can't
+  register or own a note that can be spent. It can still fund a deposit, receive a withdrawal or a fee,
+  and be the approvals publisher. An account that has both a key and code can be an owner.
+- **Gas.** Clients should estimate the gas of each call, and not rely on the vault's fixed minimums. If the
+  prices of curve operations rise, these can be too low, and a call with too little gas can then get
+  `InvalidProof` for a good proof.
+- **Nullifying key.** An owner's nullifying key must never change. The nullifier of a note is made from it,
+  so with another key the same note would have a second nullifier and could be spent twice. This vault
+  stores the key's hash once and has no call that changes it. A later vault must keep this rule for the
+  same notes.
 
 ## Start with an isolated checkout
 
