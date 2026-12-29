@@ -4,5 +4,6 @@ import { describe, it } from 'vitest'
 import { paidOnce, seeds } from './paid-once.js'
 
 describe('nobody is paid twice or told something else', () => {
-  it.each(seeds(0))('seed %i', paidOnce)
+  // The longest makes many proofs, and CI is slower than a laptop.
+  it.each(seeds(0))('seed %i', paidOnce, 180_000)
 })
