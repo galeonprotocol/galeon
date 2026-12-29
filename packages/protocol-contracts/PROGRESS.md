@@ -15,13 +15,17 @@
 - Valid proofs that must still be refused: sent twice, changed, for another chain or vault, or while USDC misbehaves. After each refusal, every storage slot it wrote is compared.
 - Random sequences of real and changed calls, compared with a model after each step and rebuilt from the events.
 - The gas of every operation, normal and worst case, in `snapshots/`, and the size of every call. A test fails if one changes.
+- The constructor tests both hash contracts and the three verifiers, and a wrong one stops the deployment. The README lists what it can't notice.
+- Tests for a USDC that blocks an address or pauses, and a chain without the BLS12-381 operations.
 
 ## Not done
 
 - CI doesn't install Foundry, so the contract tests and the ABI checks run by hand.
 - No test with the real USDC contract, or on a copy of Base Sepolia.
 - No test with the wallet, prover and relay together.
-- No security review.
+- Not audited. The generated hash code has had no review, and the proof keys are for test money only.
+- No deployment script, and no check of the five contracts' code at deployment.
+- The whole test suite hasn't run without the Yul optimizer. The real calls give the same results with and without it.
 
 ## Next
 
