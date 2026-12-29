@@ -117,5 +117,5 @@ cast send <vault> "setCap(uint256)" 5000000000 --unlocked --from <settings admin
 
 In a record, `addresses` has every contract, `release` the number of the vault's code, and `codeHashes` the
 Keccak-256 of the code at each address. The hash of `vault` is the same for every vault, because it is only the
-proxy. The hash of `vaultCode` depends on the fixed values and on the other addresses. For a copied USDC it is the hash of the proxy
+proxy. The hash of `vaultCode` depends on the fixed values, on its own address and on the other addresses. For a copied USDC it is the hash of the proxy
 only. Start reading events at `deploymentBlock`.

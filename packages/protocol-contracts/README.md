@@ -160,8 +160,8 @@ only the tests that use `vault-proofs.json` check it. The repository-wide `lint`
 | Approvals encryption key | Never zero. It only applies to later deposits. The vault can't open a record, so it accepts one that is sealed to the old key. Keep every old private key, or such a deposit can only leave through a public return |
 
 No value of these settings by itself blocks a withdrawal or a public return. The same value again is allowed. Each change has an event
-with the old and the new value, and creating the vault sends the same events for the first values, so the
-events alone give the whole history of settings, admins and code.
+with the old and the new value, and creating the vault sends the same events for the first values. While the
+running code is honest, the events alone give the whole history of settings, admins and code.
 
 ### What never changes
 
@@ -172,7 +172,7 @@ contracts and `settingsMax`. An upgrade can't change the chain or the address, a
   `FixedValueChanged`.
 - New code without a higher release number is refused with `ReleaseNotHigher`.
 - After the switch, the vault reads all of them again through its own address. The release number must still be
-  higher, and the same one as before the switch.
+  higher, and the new code must give the same one directly and through the vault.
 - Before and after the switch, the vault also reads the deployment block, the summary, the total owed, the settings,
   the admins and `hiddenValues()`: the signing domain, the number of deposits, and one test record for each map of
   roots, owners, notes and spent notes. If one differs, for example because a variable has moved or two maps have
@@ -193,7 +193,7 @@ says nothing about what runs.
 1. Read `implementation()` and `release()` from the vault. Then read the proxy's own storage, which doesn't
    depend on what the code says: `cast implementation <vault>`. Both addresses must be the same.
 2. Build the release from its source, and compare the code at that address with it. The compiler leaves places
-   for the fixed values, so fill them in first. For a vault on a local chain, in a bundle that you exported from that
+   for the fixed values and for the address of the code itself, so fill them in first. For a vault on a local chain, in a bundle that you exported from that
    source, `node deploy.mjs --settings settings.plain.json --check` fills them in and compares the code.
 3. Watch `CodeReleased`, or the proxy's `Upgraded`. An upgrade from this release sends both, and it counts at once.
    Dishonest new code could change the code again without an event, so also read the proxy's storage regularly, as
@@ -209,6 +209,7 @@ The upgrade can't notice everything:
 - a change to any record other than the test ones, such as one owner, note, spent note or past root, or to the fields
   inside a record;
 - a new map, because it has no test record;
+- a map and the approvals encryption key in each other's place, if the key has the value of that map's test record;
 - anything that a dishonest upgrade admin wants to hide.
 
 So a person checks each release by hand:
