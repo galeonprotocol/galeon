@@ -23,5 +23,14 @@ fs_permissions = [
   { access = "read", path = "./test/vectors" },
 ]
 
+# The same settings with only the Yul optimizer off, to see that no result depends on it. It takes the rest
+# from the default profile, and has its own output so that it doesn't replace the normal build. The gas is
+# different, so nothing is compared with the snapshots. `pnpm test:no-yul` runs it.
+[profile.no-yul]
+out = "cache/no-yul/out"
+cache_path = "cache/no-yul/cache"
+optimizer_details = { yul = false }
+gas_snapshot_check = false
+
 [fmt]
 line_length = 100
