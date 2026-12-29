@@ -62,7 +62,7 @@ contract TestUsdc {
         return _transfer(from, to, amount);
     }
 
-    function _transfer(address from, address to, uint256 amount) private returns (bool) {
+    function _transfer(address from, address to, uint256 amount) internal virtual returns (bool) {
         Mode current = mode;
         if (skip != 0) {
             skip--;

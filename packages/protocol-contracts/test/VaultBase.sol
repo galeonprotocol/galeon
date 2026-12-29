@@ -103,7 +103,7 @@ abstract contract VaultBase is TreeBase {
         settings.publicReturnVerifier =
             IPublicReturnVerifier(deployCode(verifierCode("publicReturn")));
         vm.prank(DEPLOYER);
-        usdc = new TestUsdc();
+        usdc = newUsdc();
         settings.token = address(usdc);
         settings.cap = CAP;
         settings.version = 1;
@@ -125,6 +125,11 @@ abstract contract VaultBase is TreeBase {
     function deployCode(bytes memory code) internal returns (address) {
         vm.prank(DEPLOYER);
         return deploy(code);
+    }
+
+    /// @dev A test of what USDC itself refuses puts another one here, at the same address.
+    function newUsdc() internal virtual returns (TestUsdc) {
+        return new TestUsdc();
     }
 
     /// @dev A test of limits puts the harness here instead. It gets the same address, so real proofs fit.
