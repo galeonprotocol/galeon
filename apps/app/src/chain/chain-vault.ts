@@ -92,6 +92,7 @@ export class ChainVault implements PayingVault {
 
   async register(owner: bigint, sign: SignKeys): Promise<Receipt> {
     const { rpc, binding, network } = this.#options
+    await this.checkRelease()
     const [{ time }, { nonce }] = await Promise.all([rpc.block('latest'), this.ownerRecord(owner)])
     const terms = { keystore: network.keystore, nonce, deadline: time + SIGNATURE_TIME }
     const signed = await sign(terms)
@@ -138,7 +139,7 @@ export class ChainVault implements PayingVault {
 
   /**
    * Stops unless this app knows the code that runs at the vault now. The code can be replaced, so
-   * new money waits until the app is updated. Everything else goes on.
+   * new people and new money wait until the app is updated. Everything else goes on.
    */
   async checkRelease(): Promise<void> {
     const { rpc, binding } = this.#options

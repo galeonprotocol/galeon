@@ -40,7 +40,7 @@ pnpm --filter @galeon/app organisation check
 
 It checks the chain, the vault's summary, its events and an owner record, and compares the token, the keystore, the version, `configId` and the start block with what the vault says. It can't check the approvals and sender addresses, or whether the vault takes the app's calls. The first payment and withdrawal do that. `pay` also stops if the approval seed isn't the one the vault uses now.
 
-The code behind a vault can be replaced. The vault says which release runs, and `src/chain/galeon-vault.ts` lists the ones this app was made for. With any other, `check` and `pay` stop with `unknown release`, and reading and withdrawing go on. The release is asked just before the payment goes out, so an upgrade that lands in between isn't noticed.
+The code behind a vault can be replaced. The vault says which release runs, and `src/chain/galeon-vault.ts` lists the ones this app was made for. With any other, nobody can create a wallet, and `check` and `pay` stop with `unknown release`. Reading and withdrawing go on. The release is asked just before a payment or a registration goes out, so an upgrade that lands in between isn't noticed.
 
 `readTag` is how settled a block must be before the app believes it: `latest`, `safe` or `finalized`. `latest` can still change, so it is for test networks only. The node also has to answer for `finalized`, and take `eth_call` at a block hash.
 

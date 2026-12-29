@@ -123,7 +123,10 @@ export class App {
     } catch (err) {
       const problem = problemOf(err)
       // Nothing is lost: the next try makes another wallet.
-      this.#show({ name: 'start', problem: problem === 'offline' ? problem : 'create' })
+      this.#show({
+        name: 'start',
+        problem: ['offline', 'update'].includes(problem) ? problem : 'create',
+      })
     }
   }
 

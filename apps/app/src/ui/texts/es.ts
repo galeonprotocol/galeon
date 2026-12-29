@@ -152,6 +152,8 @@ export const es = {
     spent: 'Ese dinero ya salió | de esta billetera. Revise su saldo.',
     sender: 'El servicio | que envía los retiros | no está disponible. Intente más tarde.',
     create: 'No se pudo crear | la billetera. Intente otra vez.',
+    update:
+      'El sistema cambió | y esta aplicación todavía no | está al día. Por ahora | no se pueden crear billeteras. Intente más tarde.',
     failed: 'Algo falló | en este teléfono. Intente otra vez.',
   } satisfies Record<Problem, string>,
 }

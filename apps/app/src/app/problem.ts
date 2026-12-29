@@ -40,6 +40,8 @@ export type Problem =
   | 'sender'
   /** The wallet couldn't be registered, or nobody knows whether it was. */
   | 'create'
+  /** The vault runs code that this app wasn't made for, so nobody new can join. */
+  | 'update'
   | 'failed'
 
 const REASONS: Readonly<Record<string, Problem>> = {
@@ -53,6 +55,7 @@ const REASONS: Readonly<Record<string, Problem>> = {
   expired: 'expired',
   'old root': 'changed',
   deadline: 'changed',
+  'unknown release': 'update',
   'artifact download': 'download',
   'artifact hash': 'file',
 }

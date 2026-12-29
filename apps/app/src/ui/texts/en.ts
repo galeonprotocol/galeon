@@ -150,6 +150,8 @@ export const en: Texts = {
     spent: 'That money already left | this wallet. Check your balance.',
     sender: 'The service | that sends withdrawals | is not available. Try later.',
     create: 'The wallet | could not be created. Try again.',
+    update:
+      'The system changed | and this app is not | up to date yet. For now, | no wallets can be created. Try later.',
     failed: 'Something failed | on this phone. Try again.',
   },
 }

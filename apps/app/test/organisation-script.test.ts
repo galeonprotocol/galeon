@@ -225,7 +225,7 @@ describe('paying from the command line', () => {
     expect(from).toEqual([])
   })
 
-  it('makes no payment to code it does not know, and the rest goes on', async () => {
+  it('takes no payment and no new person to code it does not know, and the rest goes on', async () => {
     const { vault, chain, run, allowed } = await organisation()
     const app = new App({ vault: chain.connect(), prover }, () => {})
     await app.create()
@@ -237,6 +237,9 @@ describe('paying from the command line', () => {
     expect(allowed()).toBe(75n * USDC)
     // The vault's own call stops too, whoever makes it.
     expect(await refusal(chain.connect().deposit({} as never))).toBe('unknown release')
+    const late = new App({ vault: chain.connect(), prover }, () => {})
+    await late.create()
+    expect(late.state.screen).toEqual({ name: 'start', problem: 'update' })
     expect((await vault.history()).log).toHaveLength(before)
 
     expect(await run.approve(tx)).toBe(true)
