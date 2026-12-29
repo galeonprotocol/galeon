@@ -3,6 +3,7 @@
 ## Done
 
 - arkworks prover in Rust and WebAssembly for snarkjs keys on BLS12-381, with threads.
+- The same prover as a program, for the app's tests.
 - snarkjs fallback behind the same interface, chosen by page isolation and used when arkworks breaks.
 - Pinned hashes for circuit files, checked input, and a check of every proof before it leaves.
 - Circuit files can be downloaded before the first proof, and stay until the page closes. A download that stalls for 30 seconds is tried once more, and a slow one that keeps moving has no time limit.
