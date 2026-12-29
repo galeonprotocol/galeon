@@ -116,6 +116,41 @@ contract VaultTreesTest is TreeBase {
         trees.addNote(1);
     }
 
+    function testStateMiddle() external {
+        middle(STATE, ".lastPlace.state.leftSiblings", 21);
+    }
+
+    function testKeystoreMiddle() external {
+        middle(KEYSTORE, ".lastPlace.keystore.leftSiblings", 17);
+    }
+
+    /// @dev The insert that fills the left half, and the two after it. The full subtrees come from the
+    /// wallet library, and the paths are hashed here. Left nodes that no insert has written hold junk.
+    function middle(V.Tree tree, string memory key, uint256 levels) internal {
+        uint256[] memory full = this.readNumbers("test/vectors/trees.json", key);
+        eq(full.length, levels + 1, "siblings");
+        uint256[] memory left = new uint256[](levels + 1);
+        for (uint256 i; i < levels; i++) {
+            left[i] = full[i];
+        }
+        left[levels] = random(3, 3);
+        uint256 root = full[0];
+        for (uint256 i = 1; i < levels; i++) {
+            root = hash2.poseidon([full[i], root]);
+        }
+        trees.setTree(tree, root, 2 ** levels - 1, left);
+
+        uint256 half = add(tree, 5);
+        for (uint256 i; i < levels; i++) {
+            half = hash2.poseidon([full[i], half]);
+        }
+        checkTree(tree, half, 2 ** levels);
+        uint256 leaf = add(tree, 6);
+        checkTree(tree, hash2.poseidon([half, leaf]), 2 ** levels + 1);
+        uint256 next = add(tree, 7);
+        checkTree(tree, hash2.poseidon([half, hash2.poseidon([leaf, next])]), 2 ** levels + 2);
+    }
+
     /// @dev Checks the shared siblings and starting root by definition before storing them.
     function placeLast(
         V.Tree tree,
