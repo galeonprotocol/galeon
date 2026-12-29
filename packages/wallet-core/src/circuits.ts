@@ -96,7 +96,8 @@ export function transactInputs(
   const amountOut = n.value - out.value
   check(amountOut >= 0n, 'value')
   const leaf = outputLeaves(log).filter((x) => x.cm === cm)
-  check(leaf.length === 1, 'input leaf')
+  // The same note can be in the tree twice. Either place will do, and only one can be spent.
+  check(leaf.length > 0, 'input leaf')
   const trees = treesOf(log)
   const s = merklePath(trees.state, stateLeaf(leaf[0]), DEPTH.state)
   const a = merklePath(trees.asp, H(n.label), DEPTH.asp)

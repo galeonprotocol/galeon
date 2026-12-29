@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   type OpenJob,
   type OpenRequest,
   type OpenResponse,
   type OpenWorker,
   type EnvelopeOpener,
+  type X25519,
   answerOpen,
   checkHeader,
   ENVELOPE_KEM,
@@ -98,6 +99,53 @@ describe('envelope openers', () => {
     }
     const pool = workerOpener({ spawn: broken, size: 2, backend: 'noble' })
     await expect(pool.openAll(s.rotated.view, jobs)).rejects.toThrow('worker failed')
+  })
+})
+
+describe('an engine that breaks', () => {
+  // Every encoding of the points of small order: the five values, their other form where it
+  // still fits, and all of them with the bit X25519 ignores.
+  const P = 2n ** 255n - 19n
+  const EIGHT = [
+    325606250916557431795983626356110631294008115727848805560023387167927233504n,
+    39382357235489614581723060781553021112529911719440698176882885853963445705823n,
+  ]
+  const small = [0n, 1n, P - 1n, ...EIGHT, P, P + 1n].flatMap((x) => [x, x + 2n ** 255n])
+  const wire = (x: bigint) =>
+    Uint8Array.from({ length: 32 }, (_, i) => Number((x >> BigInt(8 * i)) & 0xffn))
+
+  it('is told apart from a key no envelope may carry', async () => {
+    const secret = new Uint8Array(32).fill(7)
+    for (const x of [nobleX25519, await loadSodiumX25519()]) {
+      for (const u of small) expect(x.shared(secret, wire(u)), `${x.name} ${u}`).toBeNull()
+      expect(x.shared(secret, wire(9n))).toHaveLength(32)
+      expect(() => x.shared(new Uint8Array(5), wire(9n))).toThrow()
+    }
+  })
+
+  it('stops the scan halfway instead of hiding the rest of the money', async () => {
+    const libsodium = (await import('libsodium-wrappers')).default
+    const real = libsodium.crypto_scalarmult
+    const mult = vi.spyOn(libsodium, 'crypto_scalarmult')
+    let calls = 0
+    mult.mockImplementation(((...args: Parameters<typeof real>) => {
+      if (++calls > 5) throw new WebAssembly.RuntimeError('unreachable')
+      return real(...args)
+    }) as typeof real)
+    try {
+      const opener = localOpener(await loadSodiumX25519())
+      await expect(scan(s.rotated, s.chain.log, { opener })).rejects.toThrow('unreachable')
+    } finally {
+      mult.mockRestore()
+    }
+  })
+
+  it('is not taken for an envelope of someone else by the cipher either', async () => {
+    const short: X25519 = { ...nobleX25519, shared: () => new Uint8Array(32) }
+    const opener = localOpener(short)
+    const job = { ...jobs[0], ct: 'not bytes' as unknown as Uint8Array }
+    await expect(opener.openAll(s.rotated.view, [job])).rejects.toThrow()
+    expect(await opener.openAll(s.rotated.view, [jobs[0]])).toEqual([null])
   })
 })
 

@@ -4,7 +4,7 @@
 import { fromHex, toHex, utf8ToBytes } from './bytes.js'
 import { keccak, taggedHash } from './calls.js'
 import { check } from './errors.js'
-import { type WalletEvent, operations, spends } from './events.js'
+import { type WalletEvent, operations, spentNullifiers } from './events.js'
 import { type Canonical, same } from './transcript.js'
 import { type Trees, rootOf } from './trees.js'
 
@@ -68,7 +68,7 @@ export function vaultStateOf(trees: Trees, log: readonly WalletEvent[]): VaultSt
     keystore: treeState(trees.keystore),
     asp: treeState(trees.asp),
     state: treeState(trees.state),
-    nullifiers: spentHash(spends(log).map((e) => e.nullifier)),
+    nullifiers: spentHash(spentNullifiers(log)),
     deliveries: deliveredHash(log),
   }
 }

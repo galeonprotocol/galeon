@@ -13,7 +13,8 @@ async function keyHistory(): Promise<KeyEvent[]> {
   return chain.log as KeyEvent[]
 }
 
-describe('limits', () => {
+// Every rotation stretches the phrase again, which is slow on purpose.
+describe('limits', { timeout: 30_000 }, () => {
   it('keeps the script limits', () => {
     expect(BOUNDS).toEqual({ owner: 3, program: 15, rotation: 15 })
   })
@@ -51,8 +52,25 @@ describe('limits', () => {
 
   it('rejects a rotation past the limit', async () => {
     const history = await keyHistory()
-    const overrun = [...history, history[history.length - 1]]
+    const past = { ...history[history.length - 1], auth: 5n }
+    const overrun = [...history, past]
     expect(await rejection(() => recover(PHRASE, CONFIG, overrun))).toBe('search limit reached')
+  })
+
+  it('recovers keys that were registered more than once', async () => {
+    const [first] = await keyHistory()
+    const twice = await recover(PHRASE, CONFIG, [first, first])
+    expect(twice.map((k) => [k.index, k.rotation])).toEqual([[0, 0]])
+    const next = await deriveKeys(PHRASE, CONFIG, { rotation: 1 })
+    const rotated = { ...first, ...next.registration }
+    for (const [log, rotation] of [
+      [[first, first, rotated], 1],
+      [[first, rotated, rotated], 1],
+      [[first, rotated, first], 0],
+      [Array(BOUNDS.rotation + 5).fill(first), 0],
+    ] as const) {
+      expect((await recover(PHRASE, CONFIG, log))[0].rotation).toBe(rotation)
+    }
   })
 
   it('rejects a registration that does not match the derived keys', async () => {

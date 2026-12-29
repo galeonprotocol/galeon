@@ -2,18 +2,30 @@
 // What the recipient app does, without any screen. Screens draw `state` and call these methods,
 // so they can be replaced without touching this file.
 import type { Prover } from '@galeon/wallet-core'
+import { LIMITS, type Limits, withLimits } from '../vault/limits.js'
 import type { Vault } from '../vault/vault.js'
 import { WalletSession, type WalletView, newPhrase } from '../wallet/wallet-session.js'
+import { SMALL_PAYMENT } from '../wallet/settings.js'
 import { type Progress, Withdrawal } from '../wallet/withdrawal.js'
 import { formatAddress, parseAddress, parseAmount } from './format.js'
 import { type Problem, problemOf } from './problem.js'
+
+/** What "all" sends, and the small payments the person can add to it. */
+export interface Offer {
+  readonly all: bigint
+  readonly small: bigint
+}
+
+/** `check` asks the vault what became of a withdrawal whose answer was lost. */
+export type Task = Omit<Progress, 'step'> & { readonly step: Progress['step'] | 'check' }
 
 export type Screen =
   | { readonly name: 'start'; readonly problem?: Problem }
   /** With a `problem`, the balance couldn't be read again and may be old. */
   | { readonly name: 'home'; readonly problem?: Problem }
-  | { readonly name: 'withdraw'; readonly problem?: Problem }
-  | { readonly name: 'wait'; readonly task: 'create' | Progress }
+  /** What the person sees stays as it was when they opened the form. */
+  | ({ readonly name: 'withdraw'; readonly problem?: Problem } & Offer)
+  | { readonly name: 'wait'; readonly task: 'create' | Task }
   /** The withdrawal stopped. `sent` of `amount` went out before that. */
   | {
       readonly name: 'stopped'
@@ -26,6 +38,8 @@ export type Screen =
 export interface AppState {
   readonly screen: Screen
   readonly wallet: WalletView
+  /** The balance is from before something the person did, and hasn't been read again yet. */
+  readonly outdated: boolean
   /** A test payment was asked for and isn't approved yet. */
   readonly paying: boolean
   /** Why the last test payment couldn't be followed to the end. */
@@ -34,6 +48,8 @@ export interface AppState {
 
 export interface WithdrawForm {
   readonly amount: 'all' | string
+  /** Lets the withdrawal use the small payments too. */
+  readonly small?: boolean
   readonly destination: string
 }
 
@@ -41,6 +57,8 @@ export interface WithdrawForm {
 export interface Services {
   readonly vault: Vault
   readonly prover: Prover
+  /** Downloads what a withdrawal needs, so that it doesn't have to wait for it. */
+  prepare?(): Promise<void>
   /**
    * Asks the simulated organisation for a payment. Resolves once it is in the vault, waiting for
    * approval. On a network nobody can: payments come from outside.
@@ -49,20 +67,32 @@ export interface Services {
 }
 
 export const TEST_PAYMENT = 75_000_000n
-const EMPTY: WalletView = { balance: 0n, available: 0n, payments: [] }
+const EMPTY: WalletView = { balance: 0n, available: 0n, small: 0n, payments: [], setAside: 0 }
+
+const offerOf = ({ available, small }: WalletView): Offer => ({ all: available - small, small })
 
 export class App {
+  /** Received payments below this stay out of withdrawals until the person adds them. */
+  readonly smallPayment: bigint
   readonly #services: Services
   readonly #changed: (state: AppState) => void
-  #state: AppState = { screen: { name: 'start' }, wallet: EMPTY, paying: false }
+  #state: AppState = { screen: { name: 'start' }, wallet: EMPTY, outdated: false, paying: false }
   #session: WalletSession | undefined
   #checking = false
   #asked = 0
   #shown = 0
+  /** The first read that is new enough to say the balance is up to date. */
+  #newEnough = 0
   #withdrawal: { readonly run: Withdrawal; readonly destination: bigint } | undefined
 
-  constructor(services: Services, changed: (state: AppState) => void) {
-    this.#services = services
+  constructor(
+    services: Services,
+    changed: (state: AppState) => void,
+    limits: Limits = LIMITS,
+    smallPayment = SMALL_PAYMENT
+  ) {
+    this.smallPayment = smallPayment
+    this.#services = { ...services, vault: withLimits(services.vault, limits) }
     this.#changed = changed
   }
 
@@ -91,7 +121,11 @@ export class App {
     this.#show({ name: 'wait', task: 'create' })
     try {
       const { vault, prover } = this.#services
-      this.#session = await WalletSession.create(vault, prover, newPhrase())
+      this.#session = await WalletSession.create(vault, prover, newPhrase(), {
+        smallPayment: this.smallPayment,
+      })
+      // Nobody waits for this. If it fails, the withdrawal downloads what is missing.
+      this.#services.prepare?.().catch(() => {})
       this.#show({ name: 'home' })
     } catch (err) {
       const problem = problemOf(err)
@@ -123,9 +157,10 @@ export class App {
     if (!this.#session || screen.name === 'wait') return
     if (screen.name === 'stopped' && screen.problem === 'unknown') return
     this.#withdrawal = undefined
+    this.#outdate()
     this.#set({ screen: { name: 'home' }, paymentProblem: undefined })
     await this.#refresh(this.#session).catch((err: unknown) => {
-      if (this.#state.screen.name === 'home') {
+      if (this.#state.screen.name === 'home' && this.#state.outdated) {
         this.#show({ name: 'home', problem: problemOf(err) })
       }
     })
@@ -143,43 +178,67 @@ export class App {
   }
 
   openWithdraw(): void {
-    const { screen, wallet } = this.#state
-    if (screen.name !== 'home' || screen.problem || wallet.available === 0n) return
-    this.#show({ name: 'withdraw' })
+    const { screen, wallet, outdated } = this.#state
+    if (screen.name !== 'home' || screen.problem || outdated || wallet.available === 0n) return
+    this.#show({ name: 'withdraw', ...offerOf(wallet) })
   }
 
   async withdraw(form: WithdrawForm): Promise<void> {
     const session = this.#session
-    if (!session || this.#state.screen.name !== 'withdraw') return
+    const { screen } = this.#state
+    if (!session || screen.name !== 'withdraw') return
+    const { all, small } = screen
     const amount = form.amount === 'all' ? 'all' : parseAmount(form.amount)
+    const refuse = (problem: Problem, offer: Offer = { all, small }) =>
+      this.#show({ name: 'withdraw', problem, ...offer })
     const destination = parseAddress(form.destination)
-    if (!amount) return this.#show({ name: 'withdraw', problem: 'amount' })
-    if (!destination) return this.#show({ name: 'withdraw', problem: 'address' })
+    if (!amount) return refuse('amount')
+    if (!destination) return refuse('address')
+    // It would tie the withdrawal to the address that people pay.
+    if (destination === session.owner) return refuse('own address')
     this.#show({ name: 'wait', task: { step: 'prepare', part: 1, parts: 1 } })
     try {
-      const run = await Withdrawal.plan(session, amount, destination)
+      const run = await Withdrawal.plan(session, amount, destination, form.small)
+      // "All" is the amount the person saw. If it is another one now, they decide again.
+      if (amount === 'all' && run.amount !== (form.small ? all + small : all)) {
+        await this.#refresh(session)
+        return refuse('amount changed', offerOf(this.#state.wallet))
+      }
       this.#withdrawal = { run, destination }
     } catch (err) {
-      return this.#show({ name: 'withdraw', problem: problemOf(err) })
+      const problem = problemOf(err)
+      if (problem !== 'only small' && problem !== 'needs small') return refuse(problem)
+      // The form offers to add them, so it has to know about all of them.
+      const failed = await this.#refresh(session).then(() => undefined, problemOf)
+      return failed ? refuse(failed) : refuse(problem, offerOf(this.#state.wallet))
     }
     await this.#run()
   }
 
   /** Carries on with a withdrawal that stopped, from where it was. */
   async retry(): Promise<void> {
-    if (this.#state.screen.name === 'stopped') await this.#run()
+    const { screen } = this.#state
+    if (screen.name !== 'stopped') return
+    // Before anything is awaited: a second tap would run the same withdrawal twice and count what
+    // went out twice.
+    const step = screen.problem === 'unknown' ? 'check' : 'prepare'
+    this.#show({ name: 'wait', task: { step, part: 1, parts: 1 } })
+    await this.#run()
   }
 
   async #run(): Promise<void> {
     if (!this.#withdrawal || !this.#session) return
     const { run, destination } = this.#withdrawal
     const { amount } = run
+    this.#outdate()
     try {
       await run.run((task) => this.#show({ name: 'wait', task }))
     } catch (err) {
       return this.#show({ name: 'stopped', problem: problemOf(err), sent: run.sent, amount })
     }
     this.#withdrawal = undefined
+    // A read from before this moment may still count the money that just left.
+    this.#outdate()
     this.#show({ name: 'done', amount, destination })
     // The money is out. If this fails, going home reads the balance again.
     await this.#refresh(this.#session).catch(() => {})
@@ -191,7 +250,13 @@ export class App {
     const wallet = await session.view()
     if (turn < this.#shown) return
     this.#shown = turn
-    this.#set({ wallet })
+    this.#set({ wallet, outdated: this.#state.outdated && turn < this.#newEnough })
+  }
+
+  /** From here on, only a read that starts later counts. */
+  #outdate(): void {
+    this.#newEnough = this.#asked + 1
+    this.#set({ outdated: true })
   }
 
   #show(screen: Screen): void {

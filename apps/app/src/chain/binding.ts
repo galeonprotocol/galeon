@@ -47,6 +47,8 @@ export type VaultLog =
       readonly nullifiers: readonly bigint[]
       readonly amountOut: bigint
     }
+  /** A public exit: the owner took a note out in the open. */
+  | { readonly kind: 'exit'; readonly nullifier: bigint }
   | { readonly kind: 'keys'; readonly keys: Registration }
 
 export interface RegisterArgs extends RegistrationTerms {

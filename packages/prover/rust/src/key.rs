@@ -77,7 +77,10 @@ impl Key {
         if !w[0].is_one() {
             return Err("witness doesn't start with one");
         }
-        let proof = create_proof(&self.key, &self.matrices, self.inputs, &w, random()?, random()?)?;
+        let proof = {
+            let (r, s) = (random(getrandom::fill)?, random(getrandom::fill)?);
+            create_proof(&self.key, &self.matrices, self.inputs, &w, r, s)?
+        };
         let public = w[1..self.inputs].to_vec();
         let checked = Scheme::verify_proof(&self.verifier, &proof, &public);
         if !matches!(checked, Ok(true)) {
@@ -101,9 +104,9 @@ fn matrices(mut r: Reader, domain: usize, signals: usize) -> Result<[Matrix<Fr>;
 }
 
 /// Blinding factor. 64 bytes keep the reduction's bias below 2^-256.
-fn random() -> Result<Fr> {
+fn random<E>(fill: impl Fn(&mut [u8]) -> std::result::Result<(), E>) -> Result<Fr> {
     let mut bytes = [0u8; 64];
-    getrandom::fill(&mut bytes).map_err(|_| "no source of randomness")?;
+    fill(&mut bytes).map_err(|_| "no source of randomness")?;
     Ok(Fr::from_le_bytes_mod_order(&bytes))
 }
 
@@ -156,6 +159,27 @@ mod tests {
         let key = Key::read(ZKEY).unwrap();
         let (one, two) = (key.prove(WTNS).unwrap().0, key.prove(WTNS).unwrap().0);
         assert!(one.a != two.a && one.b != two.b && one.c != two.c);
+    }
+
+    #[test]
+    fn makes_no_blinding_without_randomness() {
+        assert_eq!(random(|_| Err(())), Err("no source of randomness"));
+        // Filled only in part before it failed: what is there must not be used either.
+        let partly = |bytes: &mut [u8]| {
+            bytes[..8].fill(1);
+            Err(())
+        };
+        assert_eq!(random(partly), Err("no source of randomness"));
+    }
+
+    #[test]
+    fn takes_64_bytes_for_each_blinding() {
+        let count = |bytes: &mut [u8]| {
+            bytes.iter_mut().zip(1..).for_each(|(b, i)| *b = i);
+            Ok::<_, ()>(())
+        };
+        let all: Vec<u8> = (1..=64).collect();
+        assert_eq!(random(count), Ok(Fr::from_le_bytes_mod_order(&all)));
     }
 
     #[test]

@@ -38,7 +38,7 @@ export function walletEvents(vault: VaultIdentity, logs: readonly PlacedLog[]): 
 }
 
 /**
- * Registrations have no time of their own, and nothing reads it. `final` holds because the
+ * Registrations and exits have no time of their own, and nothing reads it. `final` holds because the
  * vault is read only up to the block the network file asks for.
  */
 const position = (vault: VaultIdentity, raw: RawLog, time: bigint): EventPosition => ({
@@ -60,6 +60,10 @@ function eventOf(
   notes: readonly NoteLog[]
 ): WalletEvent {
   if (log.kind === 'keys') return { ...at, kind: 'key', ...log.keys }
+  if (log.kind === 'exit') {
+    if (notes.length) throw new WalletError('output count')
+    return { ...at, kind: 'exit', nullifier: log.nullifier }
+  }
   const [note] = notes
   if (notes.length !== 1) throw new WalletError('output count')
   const outputs = [{ cm: note.commitment, time: note.time, leaf: note.leaf }]

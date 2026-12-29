@@ -42,6 +42,19 @@ describe('addresses', () => {
     }
   })
 
+  it('notices a mistyped character by its capitals', () => {
+    // The examples of ERC-55.
+    const good = [
+      '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed',
+      '0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359',
+      '0xdbF03B407c01E7cD3CBea99509d93f8DDDC8C6FB',
+      '0xD1220A0cf47c7B9Be7A2E6BA89F429762e7b9aDb',
+    ]
+    for (const text of good) expect(parseAddress(text)).toBe(BigInt(text))
+    expect(parseAddress(good[0].replace('6053', '6054'))).toBeUndefined()
+    expect(parseAddress(good[0].replace('aA', 'AA'))).toBeUndefined()
+  })
+
   it('makes a different test address each time', () => {
     expect(parseAddress(formatAddress(testAddress()))).toBeDefined()
     expect(testAddress()).not.toBe(testAddress())
