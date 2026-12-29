@@ -2,10 +2,10 @@
 // What the recipient app does, without any screen. Screens draw `state` and call these methods,
 // so they can be replaced without touching this file.
 import type { Prover } from '@galeon/wallet-core'
-import type { Demo } from '../demo/demo.js'
+import type { Vault } from '../vault/vault.js'
 import { WalletSession, type WalletView, newPhrase } from '../wallet/wallet-session.js'
 import { type Progress, Withdrawal } from '../wallet/withdrawal.js'
-import { parseAddress, parseAmount } from './format.js'
+import { formatAddress, parseAddress, parseAmount } from './format.js'
 import { type Problem, problemOf } from './problem.js'
 
 export type Screen =
@@ -37,9 +37,15 @@ export interface WithdrawForm {
   readonly destination: string
 }
 
-/** What the app needs from the outside. The demo gives it a simulated vault and payer. */
-export interface Services extends Pick<Demo, 'vault' | 'pay'> {
+/** What the app needs from the outside. */
+export interface Services {
+  readonly vault: Vault
   readonly prover: Prover
+  /**
+   * Asks the simulated organisation for a payment. Resolves once it is in the vault, waiting for
+   * approval. On a network nobody can: payments come from outside.
+   */
+  pay?(owner: bigint, value: bigint): Promise<{ readonly approved: Promise<void> }>
 }
 
 export const TEST_PAYMENT = 75_000_000n
@@ -50,6 +56,7 @@ export class App {
   readonly #changed: (state: AppState) => void
   #state: AppState = { screen: { name: 'start' }, wallet: EMPTY, paying: false }
   #session: WalletSession | undefined
+  #checking = false
   #asked = 0
   #shown = 0
   #withdrawal: { readonly run: Withdrawal; readonly destination: bigint } | undefined
@@ -57,6 +64,16 @@ export class App {
   constructor(services: Services, changed: (state: AppState) => void) {
     this.#services = services
     this.#changed = changed
+  }
+
+  /** Whether the vault is simulated or on a test network. Every screen says which. */
+  get simulated(): boolean {
+    return this.#services.pay !== undefined
+  }
+
+  /** What someone needs to pay this person. */
+  get address(): string | undefined {
+    return this.#session && formatAddress(this.#session.owner)
   }
 
   get state(): AppState {
@@ -77,17 +94,20 @@ export class App {
       this.#session = await WalletSession.create(vault, prover, newPhrase())
       this.#show({ name: 'home' })
     } catch (err) {
-      this.#show({ name: 'start', problem: problemOf(err) })
+      const problem = problemOf(err)
+      // Nothing is lost: the next try makes another wallet.
+      this.#show({ name: 'start', problem: problem === 'offline' ? problem : 'create' })
     }
   }
 
   /** Asks the simulated organisation for a payment and follows it until it is approved. */
   async receive(): Promise<void> {
     const session = this.#session
-    if (!session || this.#state.paying) return
+    const { pay } = this.#services
+    if (!session || !pay || this.#state.paying) return
     this.#set({ paying: true, paymentProblem: undefined })
     try {
-      const { approved } = await this.#services.pay(session.owner, TEST_PAYMENT)
+      const { approved } = await pay(session.owner, TEST_PAYMENT)
       await this.#refresh(session)
       await approved
       await this.#refresh(session)
@@ -109,6 +129,17 @@ export class App {
         this.#show({ name: 'home', problem: problemOf(err) })
       }
     })
+  }
+
+  /** Looks for news while the person waits at home. Meant to be called every few seconds. */
+  async check(): Promise<void> {
+    const session = this.#session
+    if (!session || this.#checking || this.#state.screen.name !== 'home') return
+    this.#checking = true
+    const problem = await this.#refresh(session).then(() => undefined, problemOf)
+    this.#checking = false
+    const { screen } = this.#state
+    if (screen.name === 'home' && screen.problem !== problem) this.#show({ name: 'home', problem })
   }
 
   openWithdraw(): void {

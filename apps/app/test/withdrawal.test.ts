@@ -103,7 +103,7 @@ describe('without a connection', () => {
     wire.cutAfter()
     expect(await unanswered(run())).toBe(true)
     wire.restore()
-    const read = vi.spyOn(vault, 'read').mockRejectedValueOnce(new WalletError('final state'))
+    const read = vi.spyOn(vault, 'history').mockRejectedValueOnce(new WalletError('final state'))
     expect(await unanswered(run())).toBe(true)
     read.mockRestore()
     await run()

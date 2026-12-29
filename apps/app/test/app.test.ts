@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { ProverError } from '@galeon/prover'
-import type { Prover } from '@galeon/wallet-core'
+import { type Prover, WalletError } from '@galeon/wallet-core'
 import { describe, expect, it } from 'vitest'
 import { App, type AppState, type Services, TEST_PAYMENT } from '../src/app/app.js'
 import { formatAddress } from '../src/app/format.js'
 import { problemOf } from '../src/app/problem.js'
+import { NotSent } from '../src/chain/sender.js'
+import { ConnectionError } from '../src/vault/vault.js'
 import { SHOP, line, watched, world } from './setup.js'
 
 const ALL = { amount: 'all', destination: formatAddress(SHOP) } as const
@@ -18,8 +20,8 @@ async function opened(change: Partial<Services> = {}) {
     vault: wire.vault,
     prover: watch.prover,
     pay: async (owner, value) => {
-      const height = await all.organisation.pay(owner, value)
-      return { approved: approval.then(async () => void (await all.approvals.review(height))) }
+      const tx = await all.organisation.pay(owner, value)
+      return { approved: approval.then(async () => void (await all.approvals.review(tx))) }
     },
     ...change,
   }
@@ -54,7 +56,7 @@ describe('the journey', () => {
     const { app, seen, approve } = await opened()
     await app.create()
     const payment = app.receive()
-    await expect.poll(() => app.state.wallet.balance).toBe(TEST_PAYMENT)
+    await expect.poll(() => app.state.wallet.balance, { timeout: 20_000 }).toBe(TEST_PAYMENT)
     expect(app.state).toMatchObject({ paying: true, wallet: { available: 0n } })
     app.openWithdraw()
     expect(app.state.screen.name).toBe('home')
@@ -101,6 +103,17 @@ describe('problems', () => {
     await app.create()
     expect(app.state.screen).toEqual({ name: 'start', problem: 'offline' })
     expect(app.open).toBe(false)
+  })
+
+  it('has its own message for a wallet that may or may not be registered', async () => {
+    const lost = async () => {
+      throw new ConnectionError(true)
+    }
+    const { vault } = await opened()
+    const services = { prover: watched().prover, vault: { ...line(vault).vault, register: lost } }
+    const other = new App(services, () => {})
+    await other.create()
+    expect(other.state.screen).toEqual({ name: 'start', problem: 'create' })
   })
 
   it('says so when a payment or the balance cannot be read', async () => {
@@ -160,6 +173,8 @@ describe('problems', () => {
 
   it('has a message for errors it does not know', () => {
     expect(problemOf(new Error('x'))).toBe('failed')
+    expect(problemOf(new NotSent('busy'))).toBe('sender')
+    expect(problemOf(new WalletError('spent'))).toBe('spent')
     expect(problemOf(new ProverError('timeout'))).toBe('failed')
     expect(problemOf(new ProverError('artifact download'))).toBe('download')
   })

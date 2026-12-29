@@ -9,10 +9,10 @@
 - A test open through the chosen opener before each scan.
 - Envelope format version 2 with a KEM id: X25519 HPKE implemented, hybrid X25519 + ML-KEM and seed-key self-notes reserved and rejected (#75).
 - A prover for the `Prover` interface, in `packages/prover`.
+- The contexts of deposits and withdrawals, the running hashes of spent notes and deliveries, and the owner's registration signature, checked against values from Foundry's `cast`.
 
 ## Next
 
 - Hybrid X25519 + ML-KEM envelopes and seed-key self-notes, on the reserved KEM ids.
-- An event source for the vault, once its interface is agreed.
+- The public return event.
 - Inputs for `transact_1x5`.
-- A running hash of deliveries (leaf index, commitment, envelope hash) in the final-state check, once the vault's summary read call defines it (#27).

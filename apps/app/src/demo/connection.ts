@@ -13,10 +13,10 @@ export function overConnection(vault: Vault, online: () => boolean): Vault {
     return result[0].value
   }
   return {
-    config: vault.config,
-    read: (from, to) => call(() => vault.read(from, to)),
-    tip: () => call(() => vault.tip()),
-    register: (keys) => call(() => vault.register(keys)),
+    identity: vault.identity,
+    history: () => call(() => vault.history()),
+    register: (owner, sign) => call(() => vault.register(owner, sign)),
+    viewingKey: (owner) => call(() => vault.viewingKey(owner)),
     withdraw: (args) => call(() => vault.withdraw(args)),
   }
 }

@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What comes from outside: the configuration, the node's answers and the approvals list.
+import { MODULUS } from '@galeon/wallet-core'
+import { describe, expect, it, vi } from 'vitest'
+import { approvalSummary, httpApprovals, parseApprovals } from '../src/chain/approvals.js'
+import type { VaultLog } from '../src/chain/binding.js'
+import { walletEvents } from '../src/chain/events.js'
+import { NETWORK_FIELDS, parseNetwork } from '../src/chain/network.js'
+import { CallRefused, type RawLog, Rpc, httpTransport } from '../src/chain/rpc.js'
+import { NotSent, httpSender } from '../src/chain/sender.js'
+import { ConnectionError } from '../src/vault/vault.js'
+import { VAULT, refusal } from './setup.js'
+
+const reply = (body: unknown, ok = true) =>
+  vi.fn(async () => ({ ok, json: async () => body }) as Response) as unknown as typeof fetch
+const broken = vi.fn(async () => {
+  throw new TypeError('offline')
+}) as unknown as typeof fetch
+
+describe('the network file', () => {
+  const file = {
+    chain: 84532,
+    vault: '0x' + '11'.repeat(20),
+    token: '0x' + '22'.repeat(20),
+    keystore: '0x' + '33'.repeat(20),
+    version: 1,
+    configId: '0x' + 'AB'.repeat(32),
+    startBlock: 100,
+    readTag: 'latest',
+    rpcUrl: 'https://example.org',
+    logRange: 2000,
+    approvalsUrl: '/approvals.json',
+    senderUrl: 'http://localhost:4174/',
+  }
+
+  it('is read whole', () => {
+    expect(parseNetwork(file)).toMatchObject({
+      identity: { chain: 84532n, version: 1n, configId: 'ab'.repeat(32) },
+      keystore: BigInt(file.keystore),
+      startBlock: 100,
+      logRange: 2000,
+    })
+  })
+
+  it('puts nothing else in the app', () => {
+    expect([...NETWORK_FIELDS].sort()).toEqual(Object.keys(file).sort())
+  })
+
+  it('is refused if anything is missing or malformed', async () => {
+    const cases: [object, string][] = [
+      ...Object.keys(file).map((k): [object, string] => [{ [k]: undefined }, `network ${k}`]),
+      [{ vault: '0x11' }, 'network vault'],
+      [{ chain: 1.5 }, 'network chain'],
+      [{ rpcUrl: 'http://example.org' }, 'network rpcUrl'],
+      [{ readTag: 'pending' }, 'network readTag'],
+      [{ configId: 'ab'.repeat(32) }, 'network configId'],
+    ]
+    for (const [change, reason] of cases) {
+      const read = async () => parseNetwork({ ...file, ...change })
+      expect(await refusal(read())).toBe(reason)
+    }
+    expect(await refusal((async () => parseNetwork(null))())).toBe('network chain')
+  })
+})
+
+describe('the node', () => {
+  it('tells a refusal from a failure', async () => {
+    const ask = (fetcher: typeof fetch) => httpTransport('/', fetcher)('eth_call', [])
+    expect(await ask(reply({ result: '0x' }))).toBe('0x')
+    await expect(ask(reply({ error: { data: '0xabcd' } }))).rejects.toEqual(
+      new CallRefused('0xabcd')
+    )
+    for (const f of [broken, reply({}), reply(null), reply({ error: { code: -32005 } })]) {
+      await expect(ask(f)).rejects.toThrow(ConnectionError)
+    }
+  })
+
+  const word = '0x' + '0a'.repeat(32)
+  const log = {
+    address: '0x' + '5'.padStart(40, '0'),
+    topics: [word],
+    data: '0x',
+    blockNumber: '0x5',
+    blockHash: word,
+    transactionHash: word,
+    logIndex: '0x0',
+  }
+
+  it('asks for logs in pieces and puts them in order', async () => {
+    const asked: unknown[] = []
+    const rpc = new Rpc(async (_, [range]) => {
+      const { fromBlock, toBlock } = range as Record<string, string>
+      asked.push([Number(fromBlock), Number(toBlock)])
+      const at = (blockNumber: string, logIndex: string) => ({ ...log, blockNumber, logIndex })
+      return [at(toBlock, '0x2'), at(toBlock, '0x1'), at(fromBlock, '0x3')]
+    }, 10)
+    const found = await rpc.logs(5n, 1, 25)
+    expect(asked).toEqual([
+      [1, 10],
+      [11, 20],
+      [21, 25],
+    ])
+    expect(found.map((l) => [l.blockNumber, l.index]).slice(0, 4)).toEqual([
+      [1, 3],
+      [10, 1],
+      [10, 2],
+      [11, 3],
+    ])
+  })
+
+  it('takes no malformed answer', async () => {
+    const answers = (x: unknown) => new Rpc(async () => x, 10)
+    for (const change of [
+      { address: '0x' + '6'.padStart(40, '0') },
+      { blockNumber: '0x99' },
+      { blockNumber: 5 },
+      { transactionHash: '0x12' },
+      { topics: undefined },
+      { data: 'zz' },
+      { removed: true },
+    ]) {
+      await expect(answers([{ ...log, ...change }]).logs(5n, 1, 9)).rejects.toThrow(ConnectionError)
+    }
+    await expect(answers({}).logs(5n, 1, 9)).rejects.toThrow(ConnectionError)
+    await expect(answers(null).block('latest')).rejects.toThrow(ConnectionError)
+    await expect(answers('0x1').call({ to: 5n, data: '0x' })).rejects.toThrow(ConnectionError)
+    await expect(answers({ status: null }).receipt('ab')).rejects.toThrow(ConnectionError)
+    expect(await answers(null).receipt('ab')).toBeUndefined()
+  })
+})
+
+describe('a sender', () => {
+  it('returns the transaction or admits it does not know', async () => {
+    const tx = '0x' + 'AB'.repeat(32)
+    const send = (f: typeof fetch) =>
+      httpSender('/', new Set(['busy']), f).send({ to: 5n, data: '0x01' })
+    const good = reply({ tx })
+    expect(await send(good)).toBe('ab'.repeat(32))
+    const [, { body }] = vi.mocked(good).mock.calls[0] as unknown as [string, { body: string }]
+    expect(JSON.parse(body)).toEqual({ to: '0x' + '5'.padStart(40, '0'), data: '0x01' })
+    for (const f of [broken, reply({ tx: '0x12' }), reply({}), reply(null)]) {
+      await expect(send(f)).rejects.toMatchObject({ unanswered: true })
+    }
+    await expect(send(reply({ error: 'odd' }, false))).rejects.toMatchObject({ unanswered: true })
+    await expect(send(reply({ error: 'busy' }, false))).rejects.toEqual(new NotSent('busy'))
+  })
+})
+
+describe('the approvals list', () => {
+  it('is all valid or empty', async () => {
+    expect(parseApprovals({ leaves: ['1', '2'] })).toEqual([1n, 2n])
+    for (const bad of [null, {}, { leaves: 'x' }, { leaves: [1] }, { leaves: ['1', '-2'] }]) {
+      expect(parseApprovals(bad)).toEqual([])
+    }
+    expect(parseApprovals({ leaves: [String(MODULUS)] })).toEqual([])
+    expect(await httpApprovals('/', reply({ leaves: ['7'] }))()).toEqual([7n])
+    expect(await httpApprovals('/', reply({ leaves: ['7'] }, false))()).toEqual([])
+    expect(await httpApprovals('/', broken)()).toEqual([])
+  })
+
+  it('has the root of its only leaf, and none when empty', () => {
+    expect(approvalSummary([7n])).toEqual({ root: 7n, size: 1 })
+    expect(approvalSummary([])).toEqual({ root: 0n, size: 0 })
+  })
+})
+
+describe('events', () => {
+  const raw = (tx: string, index: number): RawLog => ({
+    ...{ address: '', topics: [], data: '', blockNumber: 1, blockHash: 'aa'.repeat(32) },
+    tx,
+    index,
+  })
+  const note: VaultLog = { kind: 'note', leaf: 0, commitment: 9n, time: 3n, envelope: '02' }
+  const deposit: VaultLog = {
+    ...{ kind: 'deposit', commitment: 9n, funder: 1n, value: 2n, aspEnvelope: '02' },
+  }
+  const spend = (nullifiers: bigint[]): VaultLog => ({
+    kind: 'withdrawal',
+    nullifiers,
+    amountOut: 1n,
+  })
+
+  it('refuses logs that do not add up to one operation each', async () => {
+    const cases: [[string, VaultLog][], string][] = [
+      [[['a', note]], 'unclaimed note'],
+      [
+        [
+          ['a', note],
+          ['b', deposit],
+        ],
+        'unclaimed note',
+      ],
+      [[['a', deposit]], 'output count'],
+      [
+        [
+          ['a', { ...note, commitment: 8n }],
+          ['a', deposit],
+        ],
+        'output count',
+      ],
+      [
+        [
+          ['a', note],
+          ['a', note],
+          ['a', deposit],
+        ],
+        'output count',
+      ],
+      [
+        [
+          ['a', note],
+          ['a', spend([1n, 2n])],
+        ],
+        'shape',
+      ],
+    ]
+    for (const [logs, reason] of cases) {
+      const placed = logs.map(([tx, log], i) => ({ raw: raw(tx, i), log }))
+      expect(await refusal((async () => walletEvents(VAULT, placed))())).toBe(reason)
+    }
+    const two = [note, spend([1n]), { ...note, leaf: 1 }, spend([2n])]
+    const placed = two.map((log, i) => ({ raw: raw('a', i), log }))
+    expect(walletEvents(VAULT, placed)).toHaveLength(2)
+  })
+})

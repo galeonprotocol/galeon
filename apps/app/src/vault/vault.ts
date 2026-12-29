@@ -1,30 +1,51 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What the app needs from a vault. The simulated vault implements it now; a contract will later.
+// What the app needs from a vault, whether it is a contract or the simulated one.
 import {
-  type EventSource,
+  type DepositTerms,
   type Proof,
   type Registration,
-  type VaultConfig,
+  type RegistrationTerms,
+  type VaultIdentity,
   type VaultState,
-  H,
-  MODULUS,
+  type WalletEvent,
+  type WithdrawTerms,
   WalletError,
-  digest,
 } from '@galeon/wallet-core'
 
-/** A withdrawal as it is sent: the proof, where the money goes and the change envelope. */
+/** A withdrawal as it is sent. The vault builds everything else the proof is bound to. */
 export interface WithdrawCall {
   readonly proof: Proof
   /** Account that receives `amount`, as an integer (20 bytes). */
   readonly destination: bigint
   readonly amount: bigint
+  /** Block time from which the vault refuses the call. */
+  readonly deadline: bigint
   /** Envelope of the change note, sealed to its owner. */
   readonly envelope: string
 }
 
+export interface DepositCall extends DepositTerms {
+  readonly proof: Proof
+}
+
+/** The keys a wallet registers, with the owner's signature. */
+export interface SignedRegistration {
+  readonly keys: Registration
+  readonly signature: string
+}
+export type SignKeys = (terms: RegistrationTerms) => Promise<SignedRegistration>
+
 export interface Receipt {
   readonly tx: string
   readonly height: number
+}
+
+/** Everything the vault published, and its own account of where that leaves it. */
+export interface VaultHistory {
+  readonly log: readonly WalletEvent[]
+  readonly state: VaultState
+  /** Block time of the last block read. */
+  readonly time: bigint
 }
 
 /**
@@ -33,18 +54,32 @@ export interface Receipt {
  */
 export class ConnectionError extends Error {
   override readonly name = 'ConnectionError'
-  constructor(readonly unanswered = false) {
+  constructor(
+    readonly unanswered = false,
+    /** The transaction that may have gone through, if its hash is known. */
+    readonly tx?: string
+  ) {
     super(unanswered ? 'no answer' : 'no connection')
   }
 }
 
 /** Calls the vault refuses throw a `WalletError`. Without a connection, a `ConnectionError`. */
-export interface Vault extends EventSource {
-  readonly config: VaultConfig
-  /** Height of the last event and the vault's state there. */
-  tip(): Promise<{ readonly height: number; readonly state: VaultState }>
-  register(keys: Registration): Promise<Receipt>
+export interface Vault {
+  readonly identity: VaultIdentity
+  history(): Promise<VaultHistory>
+  /** Registers the keys of `owner`, which signs what the vault asks for. */
+  register(owner: bigint, sign: SignKeys): Promise<Receipt>
   withdraw(call: WithdrawCall): Promise<Receipt>
+  /**
+   * The viewing key the vault keeps for `owner`. Payments are sealed to it, so it never comes
+   * from an event: a wrong key would give the money to someone else.
+   */
+  viewingKey(owner: bigint): Promise<string | undefined>
+}
+
+/** What an organisation needs besides. */
+export interface PayingVault extends Vault {
+  deposit(call: DepositCall): Promise<Receipt>
 }
 
 /** Largest account address, plus one. */
@@ -55,29 +90,15 @@ export function checkAddress(x: bigint): bigint {
   return x
 }
 
-/** Both contexts bind the envelopes too, so whoever relays a call can't swap them for rubbish. */
-const bind = (c: VaultConfig, kind: bigint, who: bigint, amount: bigint, envelopes: string[]) => {
-  const sealed = BigInt('0x' + digest(envelopes)) % MODULUS
-  return H(H(c.chain, c.vault, c.version), checkAddress(who), amount, H(kind, sealed))
-}
-
-/**
- * Binds a withdrawal proof to this vault and to everything else in the call. Only for the
- * simulated vault: the contract defines its own encoding.
- */
-export const withdrawContext = (
-  c: VaultConfig,
-  call: Pick<WithdrawCall, 'destination' | 'amount' | 'envelope'>
-): bigint => bind(c, 2n, call.destination, call.amount, [call.envelope])
-
-export interface DepositCall {
-  readonly proof: Proof
-  readonly funder: bigint
-  readonly value: bigint
-  readonly envelope: string
-  readonly aspEnvelope: string
-}
-
-/** Binds a deposit proof to this vault, the account that pays and both envelopes. */
-export const depositContext = (c: VaultConfig, call: Omit<DepositCall, 'proof'>): bigint =>
-  bind(c, 1n, call.funder, call.value, [call.envelope, call.aspEnvelope])
+/** No fee, no adapter and no quote: the first vault accepts nothing else for the last two. */
+export const withdrawTerms = (call: Omit<WithdrawCall, 'proof'>): WithdrawTerms => ({
+  shape: [1, 1],
+  destination: checkAddress(call.destination),
+  amountOut: call.amount,
+  fee: 0n,
+  feeRecipient: 0n,
+  adapter: 0n,
+  quoteId: '00'.repeat(32),
+  deadline: call.deadline,
+  envelopes: [call.envelope],
+})

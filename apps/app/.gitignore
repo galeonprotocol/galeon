@@ -1,3 +1,7 @@
 # Throwaway proving keys and the built prover, made locally. Never committed.
 public/circuits/
 public/arkworks/
+
+# The test network in use, and the approvals made there.
+network.json
+approvals.json

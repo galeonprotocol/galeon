@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import {
   type ProgressStore,
   type RestoreProgress,
+  type TransactEvent,
   type VaultState,
   type WalletEvent,
   MemoryProgressStore,
@@ -38,7 +39,7 @@ describe('final-state check', () => {
       { ...vault, asp: { ...vault.asp, size: vault.asp.size - 1 } },
       { ...vault, state: { ...vault.state, size: vault.state.size + 1 } },
       { ...vault, nullifiers: { ...vault.nullifiers, running: 'ff'.repeat(32) } },
-      { ...vault, commitments: { ...vault.commitments, running: '00'.repeat(32) } },
+      { ...vault, deliveries: { ...vault.deliveries, running: '00'.repeat(32) } },
       { ...vault, nullifiers: { ...vault.nullifiers, count: vault.nullifiers.count + 1 } },
     ]
     for (const state of bad) expect(await rejection(() => finalCheck(state))).toBe('final state')
@@ -61,6 +62,48 @@ describe('final-state check', () => {
       const copy = structuredClone(log)
       const e = copy[i] as WalletEvent & { publicSignals: string[] }
       e.publicSignals = e.publicSignals.map((x, k) => (k === j ? '1' : x))
+      expect(await rejection(() => finalCheck(vault, copy))).toBe('public signals')
+    }
+  })
+})
+
+describe('events read from a vault', () => {
+  /** What a vault publishes: no proof signals and no context. */
+  const published = () =>
+    log.map((e) => {
+      const copy: Record<string, unknown> = { ...e }
+      delete copy.publicSignals
+      delete copy.context
+      return copy as unknown as WalletEvent
+    })
+
+  it('passes the final-state check, and only that one', async () => {
+    const { trees } = await finalCheck(vault, published())
+    expect(vaultStateOf(trees, log)).toEqual(vault)
+    expect(await rejection(() => validateHistory(CONFIG, published()))).toBe('public signals')
+  })
+
+  it('still catches a changed envelope, commitment or nullifier', async () => {
+    const i = log.findIndex((e) => e.kind === 'transact_1x1')
+    const spend = published()[i] as TransactEvent
+    const [envelope] = spend.envelopes
+    const other = envelope.endsWith('00') ? '11' : '00'
+    for (const change of [
+      { envelopes: [envelope.slice(0, -2) + other] },
+      { outputs: [{ ...spend.outputs[0], cm: 5n }] },
+      { nullifier: 5n },
+    ]) {
+      const copy = published()
+      copy[i] = { ...spend, ...change }
+      expect(await rejection(() => finalCheck(vault, copy))).toBe('final state')
+    }
+  })
+
+  it('does not accept half of the proof data', async () => {
+    const i = log.findIndex((e) => e.kind === 'transact_1x1')
+    for (const missing of ['publicSignals', 'context']) {
+      const copy = structuredClone(log)
+      delete (copy[i] as unknown as Record<string, unknown>)[missing]
       expect(await rejection(() => finalCheck(vault, copy))).toBe('public signals')
     }
   })

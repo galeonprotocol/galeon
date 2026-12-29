@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Optional end-of-history check: compares the rebuilt trees and running hashes with values
 // read from the vault, instead of rechecking the roots in every past proof.
+import { fromHex, toHex, utf8ToBytes } from './bytes.js'
+import { keccak, taggedHash } from './calls.js'
 import { check } from './errors.js'
-import { type WalletEvent, outputLeaves, spends } from './events.js'
-import { type Canonical, digest, same } from './transcript.js'
+import { type WalletEvent, operations, spends } from './events.js'
+import { type Canonical, same } from './transcript.js'
 import { type Trees, rootOf } from './trees.js'
 
 export interface TreeState {
@@ -24,16 +26,38 @@ export interface VaultState {
   readonly state: TreeState
   /** Over the nullifiers of every spend, in order. */
   readonly nullifiers: RunningHash
-  /** Over the commitment of every output, in order. */
-  readonly commitments: RunningHash
+  /** Over the leaf index, commitment and envelope hash of every output, in order. */
+  readonly deliveries: RunningHash
 }
 
-export const RUNNING_START = '00'.repeat(32)
+const START = new Uint8Array(32)
 
-export function runningHash(values: readonly bigint[]): RunningHash {
-  let h = RUNNING_START
-  for (const x of values) h = digest([h, x])
-  return { count: values.length, running: h }
+/** The vault's running hash of spent nullifiers. */
+export function spentHash(nullifiers: readonly bigint[]): RunningHash {
+  let h: Uint8Array = START
+  for (const x of nullifiers) h = taggedHash('spent', h, x)
+  return { count: nullifiers.length, running: toHex(h) }
+}
+
+/**
+ * A vault stores bytes, so text that isn't hex can only come from a bad source. It gets a hash
+ * that no longer matches the vault, instead of an error that would name one envelope.
+ */
+const envelopeHash = (text: string): Uint8Array =>
+  keccak(/^([0-9a-f]{2})*$/i.test(text) ? fromHex(text) : utf8ToBytes(text))
+
+/** The vault's running hash of outputs. It catches an envelope that is missing or altered. */
+export function deliveredHash(log: readonly WalletEvent[]): RunningHash {
+  let h: Uint8Array = START
+  let count = 0
+  for (const e of operations(log)) {
+    e.outputs.forEach(({ leaf, cm }, slot) => {
+      check(typeof e.envelopes[slot] === 'string', 'output count')
+      h = taggedHash('delivered', h, BigInt(leaf), cm, envelopeHash(e.envelopes[slot]))
+      count++
+    })
+  }
+  return { count, running: toHex(h) }
 }
 
 const treeState = (t: Trees['state']): TreeState => ({ size: t.size, root: rootOf(t) })
@@ -44,8 +68,8 @@ export function vaultStateOf(trees: Trees, log: readonly WalletEvent[]): VaultSt
     keystore: treeState(trees.keystore),
     asp: treeState(trees.asp),
     state: treeState(trees.state),
-    nullifiers: runningHash(spends(log).map((e) => e.nullifier)),
-    commitments: runningHash(outputLeaves(log).map((o) => o.cm)),
+    nullifiers: spentHash(spends(log).map((e) => e.nullifier)),
+    deliveries: deliveredHash(log),
   }
 }
 
@@ -55,7 +79,7 @@ const transcript = (s: VaultState): Canonical => ({
   asp: { ...s.asp },
   state: { ...s.state },
   nullifiers: { ...s.nullifiers },
-  commitments: { ...s.commitments },
+  deliveries: { ...s.deliveries },
 })
 
 /** Throws `final state` unless the trees and running hashes of `log` match `expected`. */
