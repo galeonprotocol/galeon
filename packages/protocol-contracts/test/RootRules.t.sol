@@ -343,6 +343,19 @@ contract RootRulesTest is TreeBase {
         trees.requireApprovedRoot(state);
     }
 
+    /// @dev Zero is the root before the first leaf, but it never gets a time like a replaced root.
+    function testZeroIsNeverStoredAsReplaced() external {
+        addNote(1);
+        addKeys(1);
+        trees.setApprovedRoot(11, 1);
+        trees.setApprovedRoot(0, 0);
+        trees.setApprovedRoot(12, 1);
+        for (uint256 i; i < 3; i++) {
+            eq(trees.storedTime(V.Tree(i), 0), 0, "time of zero");
+        }
+        eq(trees.storedTime(V.Tree.Approved, 11), block.timestamp, "time of a real root");
+    }
+
     function refuseZeroAndUnknown() internal {
         for (uint256 i; i < 2; i++) {
             uint256 root = i * 99;

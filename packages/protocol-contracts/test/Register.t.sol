@@ -323,23 +323,44 @@ contract RegisterTest is VaultBase {
         VaultHarness target = newHarness();
         Bindings.Registration memory m = message();
         m.keystore = address(target);
-        bytes memory answer = target.callInside(
-            abi.encodeCall(
-                target.register,
-                (
-                    m.owner,
-                    m.nullifyingKeyHash,
-                    m.authDigest,
-                    m.viewingKey,
-                    m.nonce,
-                    m.deadline,
-                    signed(A, m)
-                )
+        bytes memory data = abi.encodeCall(
+            target.register,
+            (
+                m.owner,
+                m.nullifyingKeyHash,
+                m.authDigest,
+                m.viewingKey,
+                m.nonce,
+                m.deadline,
+                signed(A, m)
             )
         );
+        this.insideThenAfter(target, data);
+        require(target.ownerRecord(OWNER_A).registered, "stored");
+    }
+
+    /// @dev Foundry runs each direct call of a test as its own transaction, which would release the guard
+    /// by itself. Everything in here is one transaction.
+    function insideThenAfter(VaultHarness target, bytes calldata data) external {
+        bytes memory answer = target.callInside(data);
         require(bytes4(answer) == GaleonVault.ReentrantCall.selector, "ran inside");
-        // It works again once the operation around it has ended, in the same transaction.
-        send(m, signed(A, m));
+        // It works again once the operation around it has ended.
+        (bool accepted,) = address(target).call(data);
+        require(accepted, "still locked");
+    }
+
+    /// @dev The field size comes before every other check, so the answer is the same whatever else is
+    /// wrong.
+    function testFieldSizeComesFirst() external {
+        for (uint256 i; i < 4; i++) {
+            Bindings.Registration memory m = message();
+            m.viewingKey = 0;
+            if (i == 0) m.nullifyingKeyHash = FIELD_SIZE;
+            if (i == 1) m.authDigest = FIELD_SIZE;
+            if (i == 2) m.nonce = FIELD_SIZE;
+            if (i == 3) m.deadline = FIELD_SIZE;
+            refuse(m, abi.encodeWithSelector(V.NotBelowFieldSize.selector, FIELD_SIZE));
+        }
     }
 
     function testHarnessOnlyDeploysLocally() external {

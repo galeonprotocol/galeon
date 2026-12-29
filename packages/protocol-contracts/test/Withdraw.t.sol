@@ -118,6 +118,17 @@ contract WithdrawTest is VaultBase {
         }
     }
 
+    /// @dev Also before the final answer that the note is spent.
+    function testFieldSizeOfARootComesBeforeSpent() external {
+        target.setSpent(NULLIFIER);
+        roots.state = FIELD_SIZE;
+        refuse(V.NotBelowFieldSize.selector, FIELD_SIZE);
+        roots.keystore = FIELD_SIZE;
+        refuse(V.NotBelowFieldSize.selector, FIELD_SIZE);
+        roots.approved = FIELD_SIZE;
+        refuse(V.NotBelowFieldSize.selector, FIELD_SIZE);
+    }
+
     function testRefusesLargeAmounts() external {
         uint256[2] memory values = [uint256(1 << 128), FIELD_SIZE - 1];
         for (uint256 i; i < 2; i++) {
@@ -227,6 +238,14 @@ contract WithdrawTest is VaultBase {
             terms.deadline = START;
             refuse(V.NullifierAlreadySpent.selector, NULLIFIER);
         }
+    }
+
+    /// @dev A used commitment is final too.
+    function testUsedComesBeforeTimeAndRoots() external {
+        target.setIssued(COMMITMENT);
+        roots.state = 77;
+        terms.deadline = START;
+        refuse(V.CommitmentAlreadyUsed.selector, COMMITMENT);
     }
 
     function testRefusesAtTheDeadline() external {

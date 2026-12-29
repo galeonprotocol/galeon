@@ -105,6 +105,13 @@ contract PublicReturnTest is VaultBase {
         }
     }
 
+    /// @dev Also before the final answer that the note is spent.
+    function testFieldSizeOfTheRootComesBeforeSpent() external {
+        target.setSpent(NULLIFIER);
+        terms.keystoreRoot = FIELD_SIZE;
+        refuse(V.NotBelowFieldSize.selector, FIELD_SIZE);
+    }
+
     function testRefusesLargeAmounts() external {
         uint256[2] memory values = [uint256(1 << 128), FIELD_SIZE - 1];
         for (uint256 i; i < 2; i++) {

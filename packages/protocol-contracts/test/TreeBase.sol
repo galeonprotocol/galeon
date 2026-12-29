@@ -136,6 +136,10 @@ contract TreeHarness is VaultTrees {
         return _rootRecord(tree, root);
     }
 
+    function storedTime(V.Tree tree, uint256 root) external view returns (uint256) {
+        return replacedAt[tree][root];
+    }
+
     function summary(V.Tree tree) external view returns (uint256 root, uint256 size) {
         if (tree == V.Tree.Approved) return (approvedRoot, approvedSize);
         LeanTree.Data storage data = tree == V.Tree.State ? stateTree : keystoreTree;
