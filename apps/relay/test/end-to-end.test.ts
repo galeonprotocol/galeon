@@ -24,6 +24,7 @@ import { createFundedSender } from '../src/funded-sender'
 import type { Handler } from '../src/handler'
 import { createSponsoredSender } from '../src/sponsored-sender'
 import { type LocalChain, startLocalChain } from './local-chain'
+import { startMeteredProxy } from './metered-proxy'
 
 const ORIGIN = 'https://app.example'
 let chain: LocalChain
@@ -46,6 +47,8 @@ function configFor(overrides: Partial<Config> = {}): Config {
         name: 'permit',
         once: { thing: ['deadline'] },
         callsPerMinute: 100,
+        quotesPerDay: 1_000,
+        callsPerDay: 1_000,
         dayWei: parseEther('1'),
       },
     ],
@@ -56,6 +59,7 @@ function configFor(overrides: Partial<Config> = {}): Config {
     maxGas: 2_000_000n,
     dayWei: parseEther('1'),
     requestsPerMinute: 1_000,
+    lookupsPerDay: 100_000,
     maxDataBytes: 1_000,
     waitMs: 20_000,
     ...overrides,
@@ -185,10 +189,19 @@ describe('with a paymaster', () => {
         name: 'permit',
         once: { thing: ['deadline'] },
         callsPerMinute: 9,
+        quotesPerDay: 1_000,
+        callsPerDay: 1_000,
         dayWei: parseEther('0.5'),
       },
       // It would never revert, so only the shared value can stop it.
-      { name: 'approve', once: { thing: ['value'] }, callsPerMinute: 9, dayWei: parseEther('0.5') },
+      {
+        name: 'approve',
+        once: { thing: ['value'] },
+        callsPerMinute: 9,
+        quotesPerDay: 1_000,
+        callsPerDay: 1_000,
+        dayWei: parseEther('0.5'),
+      },
     ]
     const config = configFor({ functions })
     const relay = privateKeyToAccount(config.privateKey).address
@@ -213,7 +226,14 @@ describe('with a paymaster', () => {
 
   it('pays again for a call that reverted in its block, and not after it works', async () => {
     const functions = [
-      { name: 'transfer', once: { thing: ['value'] }, callsPerMinute: 9, dayWei: parseEther('1') },
+      {
+        name: 'transfer',
+        once: { thing: ['value'] },
+        callsPerMinute: 9,
+        quotesPerDay: 1_000,
+        callsPerDay: 1_000,
+        dayWei: parseEther('1'),
+      },
     ]
     const config = configFor({ functions })
     const relay = privateKeyToAccount(config.privateKey).address
@@ -280,7 +300,14 @@ describe('with a paymaster', () => {
     const altered = await alice.permit(5n, 6n)
     const good = await alice.permit(5n)
     const functions = [
-      { name: 'permit', once: { thing: ['deadline'] }, callsPerMinute: 9, dayWei: 10n ** 9n },
+      {
+        name: 'permit',
+        once: { thing: ['deadline'] },
+        callsPerMinute: 9,
+        quotesPerDay: 1_000,
+        callsPerDay: 1_000,
+        dayWei: 10n ** 9n,
+      },
     ]
     for (const [overrides, data, error] of [
       [{}, altered, 'would_revert'],
@@ -315,6 +342,76 @@ describe('with a paymaster', () => {
     // A bundler that goes away between the start and a call.
     const quote = sender.quote(await person().permit(1n), `0x${'44'.repeat(32)}`, 0n)
     await expect(quote).rejects.toMatchObject({ code: 'unavailable', source: 'bundler' })
+  }, 60_000)
+
+  it('spends no more metered requests than its settings allow', async () => {
+    const proxy = await startMeteredProxy(chain.bundlerUrl)
+    try {
+      const sender = { kind: 'pimlico', bundlerUrl: proxy.url, policyId: 'sp_local' } as const
+      const functions = [
+        {
+          name: 'permit',
+          once: { thing: ['deadline'] },
+          callsPerMinute: 100,
+          quotesPerDay: 3,
+          callsPerDay: 1,
+          dayWei: parseEther('1'),
+        },
+      ]
+      const config = configFor({ sender, functions, lookupsPerDay: 5 })
+      const call = async () => ({ to: chain.target, data: await person().permit(1n) })
+
+      const small = createRelayHandler({ ...config, maxGas: 150_000n })
+      const refused = await call()
+      for (let i = 0; i < 5; i++)
+        expect(await post(small, refused)).toMatchObject({ error: 'too_much_gas' })
+      // One quote, and one credit for the check at start.
+      expect(proxy.credits()).toBe(410 + 1)
+      for (let i = 0; i < 4; i++) await post(small, await call())
+      expect(proxy.credits()).toBe(2 * 410)
+
+      const handler = createRelayHandler(config)
+      const done = await post(handler, await call())
+      expect(done).toMatchObject({ status: 'done' })
+      const paid = proxy.credits() - 1
+      expect(paid).toBeGreaterThanOrEqual(1_210 + 10)
+      expect(paid).toBeLessThanOrEqual(1_210 + 5 * 10)
+      for (let i = 0; i < 10; i++)
+        expect(await post(handler, { id: done.id! }, '/status')).toEqual(done)
+      expect(await post(handler, await call())).toMatchObject({ error: 'daily_limit' })
+      expect(paid + proxy.credits()).toBe(1_210 + 5 * 10)
+    } finally {
+      proxy.stop()
+    }
+  }, 60_000)
+
+  it('asks a metered question once, even when its answer is lost', async () => {
+    const proxy = await startMeteredProxy(chain.bundlerUrl)
+    try {
+      const sender = { kind: 'pimlico', bundlerUrl: proxy.url, policyId: 'sp_local' } as const
+      const handler = createRelayHandler(configFor({ sender, waitMs: 0 }), () => {})
+      const call = async () => ({ to: chain.target, data: await person().permit(1n) })
+      const answered = await post(handler, await call())
+      for (const [method, answer] of [
+        ['pimlico_getUserOperationGasPrice', 'unavailable'],
+        ['pm_getPaymasterStubData', 'unavailable'],
+        ['eth_estimateUserOperationGas', 'unavailable'],
+        ['pm_getPaymasterData', 'unavailable'],
+        ['eth_sendUserOperation', undefined],
+      ] as const) {
+        proxy.credits()
+        proxy.lost.add(method)
+        expect((await post(handler, await call())).error).toBe(answer)
+        expect(proxy.methods.filter((m) => m === method)).toHaveLength(1)
+        proxy.lost.clear()
+      }
+      proxy.credits()
+      proxy.lost.add('eth_getUserOperationReceipt')
+      await post(handler, { id: answered.id! }, '/status')
+      expect(proxy.methods).toEqual(['eth_getUserOperationReceipt'])
+    } finally {
+      proxy.stop()
+    }
   }, 60_000)
 
   it('learns from the bundler that a call reverts, if the chain changed after the simulation', async () => {
