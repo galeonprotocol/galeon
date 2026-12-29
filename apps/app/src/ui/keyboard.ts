@@ -7,20 +7,24 @@ const KEYBOARD = 120
 
 /** Marks the page while the keyboard is open, for the styles, and keeps the field in sight. */
 export function followKeyboard(): () => void {
-  let height = innerHeight
+  const { dataset } = document.documentElement
+  let [width, full] = [innerWidth, innerHeight]
   const resized = () => {
     const field = document.activeElement
     const typing = !!field?.matches('.field input, .field textarea')
+    const turned = innerWidth !== width
+    // The height without a keyboard. Some keyboards open little by little, so it is kept.
+    if (turned || innerHeight > full || (!typing && !dataset.keyboard)) full = innerHeight
+    width = innerWidth
+    const isOpen = full - innerHeight > KEYBOARD
     // The mark stays until the page grows back. Any sooner, the button would move under a tap.
-    if (typing && height - innerHeight > KEYBOARD)
-      document.documentElement.dataset.keyboard = 'open'
-    if (innerHeight > height) delete document.documentElement.dataset.keyboard
-    height = innerHeight
+    if (typing && isOpen) dataset.keyboard = 'open'
+    if (!isOpen) delete dataset.keyboard
     if (typing) field?.scrollIntoView({ block: 'nearest' })
   }
   addEventListener('resize', resized)
   return () => {
     removeEventListener('resize', resized)
-    delete document.documentElement.dataset.keyboard
+    delete dataset.keyboard
   }
 }

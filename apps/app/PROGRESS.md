@@ -26,7 +26,7 @@
 - The app doesn't say so when the approvals list is missing. The money shows as waiting.
 - A withdrawal of several payments goes to one address, so those transfers can be linked.
 - The service that sends people's calls and pays their fees. The codes that promise a call wasn't sent are still to be agreed with it.
-- Addresses are checked for length only, not for their checksum.
+- An address written all in one case has no checksum, so only its length is checked.
 - The app can't tell whether an address belongs to another wallet of the same person. It only knows its own and the ones used since the page opened.
 - The language and the covered balance aren't remembered, because nothing is stored.
 - Several accounts for one person, a dark mode and the screen with the recovery phrase.

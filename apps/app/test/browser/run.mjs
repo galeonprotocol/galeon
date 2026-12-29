@@ -196,7 +196,11 @@ async function withdrawPart(app) {
   await page.getByText(texts.usdc('44,50')).waitFor()
   // The keyboard takes half of the screen, and the button has to stay above it.
   const { width, height } = page.viewportSize()
-  await page.setViewportSize({ width, height: 341 })
+  for (const left of [height - 100, height - 200, 341]) {
+    await page.setViewportSize({ width, height: left }) // some keyboards open little by little
+    await page.waitForTimeout(50)
+  }
+  assert.equal(await page.getByRole('navigation').isVisible(), false, 'the tools make room')
   const button = page.getByRole('button', { name: texts.withdraw.nextWith('30,50') })
   await page.waitForTimeout(100)
   const { y, height: tall } = await button.boundingBox()
