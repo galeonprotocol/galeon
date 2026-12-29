@@ -22,7 +22,7 @@ interface RelayCode {
   startLocalChain(): Promise<LocalChain>
   readConfig(env: Record<string, string>): object
   createRelayHandler(config: object, log: (line: string) => void): Handler
-  createNodeServer(handler: Handler): Server
+  createNodeServer(handler: Handler): { readonly server: Server }
 }
 
 const ORIGIN = 'https://app.example'
@@ -32,7 +32,8 @@ const word = (x: bigint) => x.toString(16).padStart(64, '0')
 
 /** What the relay may pay for, on the published token of its local chain. */
 const FUNCTIONS = ['approve', 'transfer'].map((name) => ({
-  ...{ name, once: { nullifier: ['value'] }, callsPerMinute: 1000, ethPerDay: '1' },
+  ...{ name, once: { nullifier: ['value'] }, callsPerMinute: 1000 },
+  ...{ quotesPerDay: 1000, callsPerDay: 1000, ethPerDay: '1' },
 }))
 
 export async function startRelays() {
@@ -58,13 +59,13 @@ export async function startRelays() {
         ...{ RELAY_FUNCTIONS: JSON.stringify(FUNCTIONS), RELAY_ORIGINS: ORIGIN },
         ...{ RELAY_SENDER: 'pimlico', PIMLICO_API_KEY: 'local', PIMLICO_POLICY_ID: 'sp_local' },
         ...{ RELAY_STORE: 'memory', RELAY_MAX_GAS: '2000000', RELAY_ETH_PER_DAY: '10' },
-        ...{ RELAY_REQUESTS_PER_MINUTE: '1000', RELAY_MAX_DATA_BYTES: '200' },
-        RELAY_WAIT_SECONDS: String(wait),
+        ...{ RELAY_REQUESTS_PER_MINUTE: '1000', RELAY_LOOKUPS_PER_DAY: '1000' },
+        ...{ RELAY_MAX_DATA_BYTES: '200', RELAY_WAIT_SECONDS: String(wait) },
       }),
       // The one setting that can't come from the environment: the local bundler's address.
       sender: { kind: 'pimlico', bundlerUrl: chain.bundlerUrl, policyId: 'sp_local' },
     }
-    const server = code.createNodeServer(code.createRelayHandler(config, () => {}))
+    const { server } = code.createNodeServer(code.createRelayHandler(config, () => {}))
     servers.push(server)
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
     const account = BigInt(addr.fromPrivateKey(key))
