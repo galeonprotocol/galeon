@@ -5,8 +5,9 @@
 //
 //   node scripts/export-bundle.mjs <new folder> [--usdc <address>] [--build <folder>]
 //
-// It has the ABIs, the creation code of every contract with its hashes, and the files of local/. It builds
-// in cache/local-chain unless told otherwise, so it doesn't touch the normal out/.
+// It has the ABIs, the creation code of every contract with its hashes, the configuration file behind
+// configId, and the files of local/. It builds in cache/local-chain unless told otherwise, so it doesn't
+// touch the normal out/.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, createPrivateKey, createPublicKey } from 'node:crypto'
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -170,4 +171,5 @@ write('TestUsdc.abi.json', usdc.abi)
 write('settings.plain.json', checkSettings(settings))
 if (forkSettings) write('settings.fork.json', forkSettings)
 for (const name of COPIED) cpSync(join(root, 'local', name), join(folder, name))
+cpSync(join(root, 'test/vectors/config.json'), join(folder, 'config.json'))
 console.log('Bundle written:', Object.keys(contracts).length, 'contracts')

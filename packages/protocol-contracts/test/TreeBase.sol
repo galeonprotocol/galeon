@@ -54,6 +54,11 @@ interface Vm {
     function stopAndReturnStateDiff() external returns (AccountAccess[] memory);
     function load(address target, bytes32 slot) external view returns (bytes32);
     function readFile(string calldata path) external view returns (string memory);
+    function readFileBinary(string calldata path) external view returns (bytes memory);
+    function parseJsonStringArray(string calldata json, string calldata key)
+        external
+        pure
+        returns (string[] memory);
     function parseJsonBytes(string calldata json, string calldata key)
         external
         pure

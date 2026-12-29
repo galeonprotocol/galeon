@@ -5,7 +5,7 @@
 // only in a new folder of cache/. Run it with `pnpm local:test`.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
@@ -190,6 +190,39 @@ test('it refuses wrong, missing and unknown settings', async () => {
     assert.throws(() => checkSettings({ ...settings, ...wrong }), /Wrong or missing/)
   }
   await assert.rejects(deploy(URL_, { ...settings, chainId: 8453 }, contracts), /for chain 8453/)
+})
+
+test('it only deploys the configId that it calculates from config.json', async () => {
+  const other = { ...settings, configId: '0x' + '11'.repeat(32) }
+  assert.throws(() => checkSettings(other), /Refused: configId is 0x11/)
+  await assert.rejects(makePlan(URL_, other, contracts), /Refused: configId/)
+  await assert.rejects(deploy(URL_, other, contracts), /Refused: configId/)
+
+  // The bundle uses its own copy of the file. One more byte is another configuration.
+  const file = join(folder, 'config.json')
+  const bytes = readFileSync(file)
+  assert.deepEqual(bytes, readFileSync(join(root, 'test/vectors/config.json')))
+  const wrong = join(work, 'other-settings.json')
+  writeFileSync(wrong, JSON.stringify(other))
+  const right = join(folder, 'settings.plain.json')
+  const out = join(work, 'refused.json')
+  try {
+    for (const option of ['--send', '--check']) {
+      assert.throws(() => cli('--settings', wrong, '--out', out, option), /Refused: configId/)
+    }
+    writeFileSync(file, Buffer.concat([bytes, Buffer.from('\n')]))
+    assert.throws(() => cli('--settings', right, '--out', out, '--send'), /Refused: configId/)
+
+    // As in the workspace, ../test/vectors/config.json comes first, and the wrong file doesn't count.
+    mkdirSync(join(work, 'test/vectors'), { recursive: true })
+    writeFileSync(join(work, 'test/vectors/config.json'), bytes)
+    assert.match(cli('--settings', right, '--out', out), /Nothing was sent/)
+  } finally {
+    writeFileSync(file, bytes)
+    rmSync(join(work, 'test'), { recursive: true, force: true })
+  }
+  assert.equal(existsSync(out), false)
+  assert.equal(await nonce(), 0)
 })
 
 test('the simulation notices other code before anything is sent', async () => {

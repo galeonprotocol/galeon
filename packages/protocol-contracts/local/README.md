@@ -96,9 +96,13 @@ with `--out`. Stop anvil with Ctrl+C. `local.mjs` doesn't manage a chain started
 | `GaleonVault.abi.json`                      | The vault's calls, events and errors                                                 |
 | `TestUsdc.abi.json`                         | The test USDC. Anyone can mint. It has no `name`, no permit and no ERC-3009          |
 | `contracts.json`                            | Creation code and deployed code of every contract, with their hashes                 |
+| `config.json`                               | What `configId` stands for: the Keccak-256 of this file                              |
 | `settings.fork.json`, `settings.plain.json` | The settings, public values only. `token` is an address, or `test` for the test USDC |
 | `local.mjs`, `deploy.mjs`, `chain.mjs`      | The commands above                                                                   |
 | `run/`                                      | Made by `up`: the record, the log and the process of the running chain               |
+
+Deploying, simulating and checking refuse any `configId` in the settings that isn't the hash of the `config.json`
+that came with this folder. They can't notice when both are changed together.
 
 In a record, `addresses` has every contract, and `codeHashes` the Keccak-256 of the code at each address. The
 vault's hash depends on its settings, its block and the other addresses. For a copied USDC it is the hash of the proxy

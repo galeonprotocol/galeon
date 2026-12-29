@@ -53,6 +53,25 @@ const FORMAT = {
   approvalsEncryptionKey: (value) => WORD.test(value) && BigInt(value) !== 0n,
 }
 
+/**
+ * The configuration file is with the test values in the workspace, and next to this one in a bundle. The
+ * workspace comes first, so a stray `local/config.json` never counts.
+ */
+const CONFIG_FILES = [join(here, '../test/vectors/config.json'), join(here, 'config.json')]
+
+/**
+ * Refuses any `configId` that isn't the Keccak-256 of the exact bytes of the configuration file. It can't
+ * notice when the file and the setting are changed together.
+ */
+function requireConfigId({ configId }) {
+  const path = CONFIG_FILES.find(existsSync)
+  if (!path) throw new Error('The configuration file config.json is missing')
+  const found = keccak('0x' + readFileSync(path).toString('hex'))
+  if (!same(configId, found)) {
+    throw new Error(`Refused: configId is ${configId}, and the hash of config.json is ${found}`)
+  }
+}
+
 /** Refuses a missing, wrong or unknown setting. An unknown one could be something private. */
 export function checkSettings(settings) {
   for (const name of Object.keys(settings)) {
@@ -61,6 +80,7 @@ export function checkSettings(settings) {
   for (const [name, isRight] of Object.entries(FORMAT)) {
     if (!isRight(settings[name])) throw new Error('Wrong or missing setting: ' + name)
   }
+  requireConfigId(settings)
   return settings
 }
 
@@ -88,6 +108,7 @@ const constructorWords = (settings, at) =>
 
 /** What gets created, in order, and at which address. */
 export async function makePlan(url, settings, contracts) {
+  requireConfigId(settings) // also when nobody called checkSettings
   const chainId = Number(await rpc(url, 'eth_chainId'))
   if (chainId !== settings.chainId) {
     throw new Error(`The settings are for chain ${settings.chainId}, and the node is on ${chainId}`)

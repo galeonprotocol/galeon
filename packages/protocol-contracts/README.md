@@ -14,6 +14,7 @@ keys are for test money only.
 | `test/`                     | Tests, and in `test/vectors/` the values of the wallet library to match                |
 | `abi/GaleonVault.json`      | The interface as a JSON ABI, for the app and the relay. Never edit it by hand          |
 | `abi/entries.txt`           | The reviewed list: one readable line per entry of the ABI. Edited by hand only         |
+| `test/vectors/config.json`  | What `configId` stands for: the Keccak-256 of its exact bytes. Never edit or format it |
 | `test/VaultAbi.t.sol`       | Pins the hash of the compiler's ABI, and the bytes of a sample of each entry           |
 | `scripts/export-abi.mjs`    | Writes the JSON ABI and its copy in `packages/vault-abi`, or checks both               |
 | `scripts/abi-vectors.mjs`   | Makes the hashes in the ABI test with ethers, or checks them                           |
@@ -63,10 +64,19 @@ The test only says that something changed. `abi:check` shows the line. A JSON AB
 of an enum, so `abi:check` can't see them. Only the test covers them: it pins the last member of each
 enum, which catches an added one, and its samples catch a change in their order.
 
-The tests read only files of this folder and what Foundry has just built in `out/`. `test/VaultBase.sol`
-fixes one chain, time, set of accounts and vault address for all vault tests, because real proofs are
-made for them. `test:no-yul` builds in `cache/no-yul/`, but its ABI test still reads `out/`, so it needs a
-normal build first. It uses the stored code of the hash contracts and verifiers.
+The Solidity tests read only files of this folder and what Foundry has just built in `out/`.
+`local/config.test.mjs` also reads the keys in `packages/circuits/keys`.
+
+`configId` is the Keccak-256 of `test/vectors/config.json`. The tests compare that file with the code: tree
+depths, envelope length, verification keys and signal order. The vault can't check what `configId` stands
+for, so the deployment script refuses any `configId` that isn't the hash of the `config.json` it comes with.
+It looks for `../test/vectors/config.json` first, which is the file in this workspace, and then for the one
+next to it, which is the copy in an exported bundle. It can't notice when that file and the setting are
+changed together.
+
+`test/VaultBase.sol` fixes one chain, time, set of accounts and vault address for all vault tests, because
+real proofs are made for them. `test:no-yul` builds in `cache/no-yul/`, but its ABI test still reads
+`out/`, so it needs a normal build first. It uses the stored code of the hash contracts and verifiers.
 
 Two harnesses can set the size of a tree, a counter or a record, to reach limits that would take too many
 calls. They skip no check, and refuse to deploy outside Foundry's local chain.
