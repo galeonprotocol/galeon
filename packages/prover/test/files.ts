@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { type ServerResponse, createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { RustModule } from '../src/engines.js'
 
@@ -42,16 +42,23 @@ export function changed(bytes: Uint8Array, at: number): Uint8Array {
   return out
 }
 
+/** Sends a file however it likes. `turn` counts the requests for it, from 1. */
+export type Send = (res: ServerResponse, file: Uint8Array, turn: number) => void
+
 /** Serves files by name and counts requests. */
-export async function serve(files: Record<string, Uint8Array>) {
+export async function serve(
+  files: Record<string, Uint8Array>,
+  send: Send = (res, file) => void res.end(file)
+) {
   const seen: string[] = []
   const server = createServer((req, res) => {
     const name = (req.url ?? '').slice(1)
     seen.push(name)
-    if (files[name]) res.end(files[name])
+    const turn = seen.filter((x) => x === name).length
+    if (files[name]) send(res, files[name], turn)
     else res.writeHead(404).end()
   })
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`
-  return { base, seen, close: () => server.close() }
+  return { base, seen, close: () => server.close().closeAllConnections() }
 }

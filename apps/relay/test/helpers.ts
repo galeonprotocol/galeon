@@ -27,18 +27,36 @@ export const TARGET = '0x00000000000000000000000000000000000000aa'
 export const RECIPIENT = '0x00000000000000000000000000000000000000bb'
 
 export const RULES: readonly FunctionRule[] = [
-  { name: 'useTicket', once: { ticket: ['ticket'] }, callsPerMinute: 100, dayWei: parseEther('1') },
-  { name: 'join', once: { name: ['name'] }, callsPerMinute: 2, dayWei: parseEther('0.1') },
+  {
+    name: 'useTicket',
+    once: { ticket: ['ticket'] },
+    callsPerMinute: 100,
+    quotesPerDay: 1_000,
+    callsPerDay: 1_000,
+    dayWei: parseEther('1'),
+  },
+  {
+    name: 'join',
+    once: { name: ['name'] },
+    callsPerMinute: 2,
+    quotesPerDay: 1_000,
+    callsPerDay: 1_000,
+    dayWei: parseEther('0.1'),
+  },
   {
     name: 'useTwo',
     once: { ticket: ['tickets.0', 'tickets.1'] },
     callsPerMinute: 100,
+    quotesPerDay: 1_000,
+    callsPerDay: 1_000,
     dayWei: parseEther('1'),
   },
   {
     name: 'returnTicket',
     once: { ticket: ['ticket'] },
     callsPerMinute: 100,
+    quotesPerDay: 1_000,
+    callsPerDay: 1_000,
     dayWei: parseEther('1'),
   },
 ]
@@ -81,6 +99,8 @@ export class TestSender implements Sender {
   readonly address = '0x00000000000000000000000000000000000000cc'
   readonly broadcasts: Sent[] = []
   signed = 0
+  quotes = 0
+  lookups = 0
   readonly signedIds: Hex[] = []
   gas = 100_000n
   maxCost = parseEther('0.01')
@@ -104,6 +124,7 @@ export class TestSender implements Sender {
   }
 
   async quote(data: Hex, channel: Hex, sequence: bigint) {
+    this.quotes += 1
     return {
       gas: this.gas,
       maxCost: this.maxCost,
@@ -145,6 +166,7 @@ export class TestSender implements Sender {
   }
 
   async outcome(id: Hex) {
+    this.lookups += 1
     return this.remembers ? this.#outcomes.get(id) : undefined
   }
 
@@ -160,10 +182,18 @@ export class TestSender implements Sender {
   }
 }
 
+const withCaps = (rules: readonly FunctionRule[], quotesPerDay: number, callsPerDay: number) =>
+  rules.map((rule) => ({ ...rule, quotesPerDay, callsPerDay }))
+
+/** The same calls with small daily caps. */
+export const cappedFilter = (quotesPerDay: number, callsPerDay: number) =>
+  createCallFilter(TARGET, EXAMPLE_ABI, withCaps(RULES, quotesPerDay, callsPerDay), 1_000)
+
 export function setup(
   overrides: Partial<Omit<RelayOptions, 'sender'>> & {
     sender?: TestSender
     requestsPerMinute?: number
+    lookupsPerDay?: number
   } = {}
 ) {
   const clock = { now: Date.UTC(2027, 0, 7, 12) }
@@ -172,7 +202,11 @@ export function setup(
   const sender = overrides.sender ?? new TestSender()
   const limits = new Limits(
     store,
-    { dayWei: parseEther('1'), requestsPerMinute: overrides.requestsPerMinute ?? 1_000 },
+    {
+      dayWei: parseEther('1'),
+      requestsPerMinute: overrides.requestsPerMinute ?? 1_000,
+      lookupsPerDay: overrides.lookupsPerDay ?? 100_000,
+    },
     now
   )
   const relay = new Relay({

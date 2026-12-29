@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import {
   type EventSource,
   type Snapshot,
+  type TransactEvent,
   type WalletEvent,
   MemoryEventSource,
   Trees,
@@ -135,6 +136,18 @@ describe('scan', () => {
     const nf = nullifier(s.rotated.nk, commitment(first))
     expect(spends(log)[0].nullifier).toBe(nf)
     expect(nullifier(s.others[0].nk, commitment(first))).not.toBe(nf)
+  })
+
+  it('counts a note paid out to five people as spent', async () => {
+    const [ngo] = s.others
+    const { rows, spent } = summarize(ngo, log, (await scan(ngo, log)).found)
+    const payroll = log.find((e) => e.kind === 'transact_1x5') as TransactEvent
+    expect(spends(log)).toContain(payroll)
+    expect(spent).toContain(payroll.nullifier)
+    expect(rows.map((r) => [r.note.value, r.spent])).toEqual([
+      [5n * UNIT, true],
+      [UNIT, false],
+    ])
   })
 
   it('keeps a note whose deposit is missing, as unverified', async () => {

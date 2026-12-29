@@ -38,16 +38,30 @@ describe('history', () => {
     expect(await reason(swapped)).toBe('noncanonical event')
   })
 
+  it('takes two events of one block only in their order', async () => {
+    const [first, second] = log
+    const place = (index: number) => ({ ...second, height: first.height, tx: first.tx, index })
+    const rest = log.slice(2)
+    const at = (index: number) => [{ ...first, index: 4 }, place(index), ...rest] as WalletEvent[]
+    expect(() => validateHistory(CONFIG, at(5))).not.toThrow()
+    expect(await reason(at(3))).toBe('noncanonical event')
+    expect(await reason(at(4))).toBe('noncanonical event')
+  })
+
+  it('holds a deposit to the value and commitment of its proof', async () => {
+    const value = edit('deposit', (e) => ({ value: (field(e, 'value') as bigint) + 1n }))
+    expect(await reason(value)).toBe('public signals')
+    const other = edit('deposit', (e) => ({
+      outputs: (field(e, 'outputs') as object[]).map((o) => ({ ...o, cm: 5n })),
+    }))
+    // Nothing after it, because the roots of later proofs would show it too.
+    const end = other.findIndex((e) => e.kind === 'deposit') + 1
+    expect(await reason(other.slice(0, end))).toBe('public signals')
+  })
+
   it('rejects a duplicate transaction', async () => {
     const copy = edit('receipt', () => ({ tx: log[0].tx, index: log[0].index }))
     expect(await reason(copy)).toBe('duplicate transaction')
-  })
-
-  it('rejects a key record that replaces the nullifying or viewing key', async () => {
-    const rotation = log.filter((e) => e.kind === 'key').length - 1
-    expect(await reason(edit('key', () => ({ nkh: 1n }), rotation))).toBe('key replacement')
-    const pub = 'ab'.repeat(32)
-    expect(await reason(edit('key', () => ({ pub }), rotation))).toBe('key replacement')
   })
 
   it('rejects public signals that do not match the replayed trees', async () => {
@@ -89,8 +103,9 @@ describe('history', () => {
     ).not.toThrow()
   })
 
-  it('rejects a deposit with no value or another token', async () => {
-    expect(await reason(edit('deposit', () => ({ value: 0n })))).toBe('deposit intent')
+  it('rejects a deposit with a false value or another token', async () => {
+    expect(await reason(edit('deposit', () => ({ value: -1n })))).toBe('deposit intent')
+    expect(await reason(edit('deposit', () => ({ value: 0n })))).toBe('public signals')
     expect(await reason(edit('deposit', () => ({ token: 1n })))).toBe('deposit intent')
     expect(await reason(edit('deposit', () => ({ funder: 1n << 160n })))).toBe('deposit intent')
     expect(await reason(edit('deposit', () => ({ funder: -1n })))).toBe('deposit intent')

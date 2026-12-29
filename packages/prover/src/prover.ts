@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The page's side: picks the engine, talks to the worker and falls back when an engine breaks.
 import type { CircuitInput, CircuitName, Prover } from '@galeon/wallet-core'
+import { Downloads } from './downloads.js'
 import {
   type Artifacts,
   type CircuitFiles,
@@ -30,19 +31,27 @@ export interface ProverOptions {
   readonly threads?: number
   /** Longest wait for a proof once its files are here. Defaults to 90 seconds. */
   readonly timeoutMs?: number
+  /** Longest wait for new data while a circuit file downloads. Defaults to 30 seconds. */
+  readonly stallMs?: number
   readonly createWorker?: () => ProvingWorker
 }
 
 export interface BrowserProver extends Prover {
   prove(circuit: CircuitName, input: CircuitInput): Promise<Groth16Result>
+  /**
+   * Downloads a circuit's files ahead of its first proof and keeps them until `close`. A proof
+   * waits for a download in progress and fails if it does. After that, a proof downloads them.
+   */
+  load(circuit: CircuitName): Promise<void>
   /** The engine in use. It changes to snarkjs if arkworks breaks. */
   readonly engine: EngineName
   /** Stops the worker. A proof in progress fails with `closed`. */
   close(): void
 }
 
-// A key can be tens of megabytes, so a slow connection gets time.
-const DOWNLOAD_LIMIT_MS = 15 * 60_000
+const STALL_MS = 30_000
+// A worker also starts its engine before the files arrive, and that has a limit of its own.
+const START_MS = 30_000
 
 const defaultWorker = () =>
   new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }) as ProvingWorker
@@ -70,9 +79,13 @@ class WorkerProver implements BrowserProver {
   private queue: Promise<unknown> = Promise.resolve()
   private stop?: (err: ProverError) => void
   private closed = false
+  private readonly stallMs: number
+  private readonly downloads: Downloads
 
   constructor(private readonly options: ProverOptions) {
     this.engine = chooseEngine(options.arkworksUrl)
+    this.stallMs = options.stallMs ?? STALL_MS
+    this.downloads = new Downloads(this.stallMs)
   }
 
   prove(circuit: CircuitName, input: CircuitInput): Promise<Groth16Result> {
@@ -82,19 +95,46 @@ class WorkerProver implements BrowserProver {
     return result
   }
 
+  async load(circuit: CircuitName): Promise<void> {
+    if (this.closed) throw new ProverError('closed')
+    await this.downloads.load(circuit, this.files(circuit))
+  }
+
   close(): void {
     this.closed = true
+    void this.downloads.close()
     this.reset(new ProverError('closed'))
   }
 
-  private async run(circuit: CircuitName, input: CircuitInput): Promise<Groth16Result> {
+  private files(circuit: CircuitName): CircuitFiles {
     const files = this.options.artifacts[circuit]
     if (!files) throw new ProverError('circuit unavailable')
+    return absoluteFiles(files)
+  }
+
+  private async run(circuit: CircuitName, input: CircuitInput): Promise<Groth16Result> {
+    const files = this.files(circuit)
+    const kept = await this.downloads.find(circuit).catch((err: unknown) => {
+      throw this.closed ? new ProverError('closed') : err
+    })
+    if (!kept) return this.make(files, input)
+    try {
+      return await this.make(kept, input)
+    } catch (err) {
+      if (!(err instanceof ProverError) || !err.code.startsWith('artifact')) throw err
+      // The browser may drop what it kept when memory runs out.
+      this.downloads.forget(circuit, kept)
+      return this.make(files, input)
+    }
+  }
+
+  private async make(files: CircuitFiles, input: CircuitInput): Promise<Groth16Result> {
     const { arkworksUrl } = this.options
     const message = {
       arkworksUrl: arkworksUrl && absolute(arkworksUrl),
       threads: this.options.threads ?? defaultThreads(),
-      files: absoluteFiles(files),
+      stallMs: this.stallMs,
+      files,
       input,
     }
     const { engine } = this
@@ -112,7 +152,8 @@ class WorkerProver implements BrowserProver {
     return new Promise((resolve, reject) => {
       const timeoutMs = this.options.timeoutMs ?? 90_000
       const limit = (ms: number, err: ProverError) => setTimeout(() => this.reset(err), ms)
-      let timer = limit(DOWNLOAD_LIMIT_MS, new ProverError('artifact download'))
+      const silent = () => limit(START_MS + this.stallMs, new ProverError('artifact download'))
+      let timer = silent()
       const finish = () => {
         clearTimeout(timer)
         this.stop = undefined
@@ -125,7 +166,10 @@ class WorkerProver implements BrowserProver {
       if (!worker) return this.reset(new ProverError('engine', true))
       worker.onerror = () => this.reset(new ProverError('engine', true))
       worker.onmessage = ({ data }) => {
-        if ('proving' in data) {
+        if ('loading' in data) {
+          clearTimeout(timer)
+          timer = silent()
+        } else if ('proving' in data) {
           clearTimeout(timer)
           timer = limit(timeoutMs, new ProverError('timeout', true))
         } else if (data.ok) {

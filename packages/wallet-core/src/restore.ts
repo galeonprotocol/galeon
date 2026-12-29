@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { type VaultConfig, vaultConfig } from './config.js'
-import { check } from './errors.js'
+import { WalletError, check } from './errors.js'
 import { type EventSource, type KeyEvent, type WalletEvent } from './events.js'
 import type { VaultState } from './final-state.js'
 import { type Snapshot, type VerifyOptions, reconcile } from './history.js'
@@ -19,9 +19,24 @@ import {
 import { remember } from './trees.js'
 
 /**
- * Finds every owner index of the phrase that registered a key, at its latest rotation.
- * The latest registration must match the derived keys exactly.
+ * The keys behind an owner's latest registration. Each registration is normally one rotation more,
+ * but the same keys can be registered twice, so this steps back until they match exactly.
  */
+async function latestRotation(
+  records: readonly KeyEvent[],
+  derive: (rotation: number) => Promise<WalletKeys>
+): Promise<WalletKeys> {
+  const last = records[records.length - 1]
+  const expected = records.length - 1
+  for (let rotation = Math.min(expected, BOUNDS.rotation); rotation >= 0; rotation--) {
+    const keys = await derive(rotation)
+    const r = keys.registration
+    if (last.auth === r.auth && last.nkh === r.nkh && last.pub === r.pub) return keys
+  }
+  throw new WalletError(expected > BOUNDS.rotation ? 'search limit reached' : 'key digest')
+}
+
+/** Finds every owner index of the phrase that registered a key, at its latest rotation. */
 export async function recover(
   phrase: string,
   config: VaultConfig,
@@ -34,13 +49,8 @@ export async function recover(
     const candidate = await deriveKeys(phrase, config, { index, language })
     const records = keyEvents.filter((e) => e.owner === candidate.owner)
     if (!records.length) continue
-    const rotation = records.length - 1
-    const keys = await deriveKeys(phrase, config, { index, rotation, language })
-    const last = records[records.length - 1]
-    const r = keys.registration
-    const ok = last.auth === r.auth && last.nkh === r.nkh && last.pub === r.pub
-    check(ok, 'key digest')
-    found.push(keys)
+    const derive = (rotation: number) => deriveKeys(phrase, config, { index, rotation, language })
+    found.push(await latestRotation(records, derive))
   }
   check(found.length > 0, 'search limit reached')
   return found

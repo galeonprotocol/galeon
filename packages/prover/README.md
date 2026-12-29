@@ -36,7 +36,8 @@ The app has three things to set up:
 - Proving runs in a worker, one proof at a time, and keeps the last circuit's key in memory.
 - Both engines check each proof against the key's own verification key before returning it. `proveRequest` then compares the public signals.
 - If arkworks fails to start, crashes or takes longer than `timeoutMs` (90 seconds, counted once the files are here), the same proof is made again with snarkjs, which the prover keeps using. A crash inside one of arkworks' threads shows up as that timeout.
-- A download may take 15 minutes. After that the proof fails and the engine stays.
+- `load(circuit)` downloads a circuit's files ahead of the first proof. They stay until the page closes or `close()` is called, about 29 MB for `transact_1x1`. A proof waits for a download in progress and fails if it does. If the download had failed before, the proof downloads the files itself.
+- A download has no time limit while data keeps coming. After `stallMs` without any (30 seconds) or an error, the file is tried once more from the start. If that fails too, so does the proof, and the engine stays.
 - Errors are `ProverError` with a fixed `code`. Circuit errors can quote private inputs, so they are never passed on.
 - The witness is not logged or stored. It isn't wiped from the worker's memory either; `close()` ends the worker.
 
@@ -80,11 +81,14 @@ Needs [rustup](https://rustup.rs), `wasm-bindgen-cli` 0.2.130 and Chrome. `rust/
 ```bash
 pnpm --filter @galeon/wallet-core build
 pnpm --filter @galeon/prover build:wasm
+pnpm --filter @galeon/prover build:native
 pnpm --filter @galeon/prover build
 pnpm --filter @galeon/prover test:keys
 pnpm --filter @galeon/prover test:rust
 pnpm --filter @galeon/prover test:coverage
 pnpm --filter @galeon/prover test:browser
 ```
+
+`build:native` compiles the same prover as a program for this computer. Only tests use it, because it makes a proof on one core in about a third of the time WebAssembly takes.
 
 `test:keys` makes throwaway keys for the two small circuits in `test/circuit`. To repeat the table, put `<name>.wasm`, `<name>.zkey` and `<name>.input.json` in a folder and run `node test/browser/run.mjs <name> <folder> <threads>`.

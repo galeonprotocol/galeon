@@ -3,14 +3,18 @@
 import { LeanIMT } from '@zk-kit/lean-imt'
 import { check } from './errors.js'
 import { type KeyEvent, type OutputLeaf, type WalletEvent, isOperation } from './events.js'
-import { H, NOTE_TAG } from './field.js'
+import { H, MODULUS, NOTE_TAG } from './field.js'
 
 /** Maximum depths of the circuits' trees. */
 export const DEPTH = Object.freeze({ keystore: 18, state: 22, asp: 18 })
 
 export const stateLeaf = (o: Pick<OutputLeaf, 'cm' | 'time'>): bigint => H(NOTE_TAG, o.cm, o.time)
+/**
+ * A key number above the field size counts as what is left after it, so that one such record doesn't
+ * stop every wallet. The vault's root still decides.
+ */
 export const keyLeaf = (k: Pick<KeyEvent, 'owner' | 'nkh' | 'auth'>): bigint =>
-  H(k.owner, k.nkh, k.auth)
+  H(k.owner, k.nkh % MODULUS, k.auth % MODULUS)
 
 const newTree = (): LeanIMT<bigint> => new LeanIMT<bigint>((a, b) => H(a, b))
 

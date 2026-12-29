@@ -16,6 +16,7 @@ import {
   scan,
   seal,
   signRegistration,
+  spentNullifiers,
   summarize,
   transactInputs,
   verifyHistory,
@@ -32,13 +33,20 @@ import {
   checkAddress,
   withdrawTerms,
 } from '../vault/vault.js'
-import { type Part, choose } from './choose.js'
+import { type Amount, type Part, choose } from './choose.js'
+import { SMALL_PAYMENT } from './settings.js'
 
 /** A new Spanish recovery phrase of 12 words. */
 export const newPhrase = (): string => generateMnemonic(spanish)
 
 /** Seconds a withdrawal has to land. As long as the vault accepts an old state. */
 const WITHDRAW_TIME = 1800n
+
+/**
+ * Seconds a node can be behind and still be passed over for what the wallet already saw. Beyond it,
+ * the new read is taken, so one odd block time can't freeze the wallet.
+ */
+const MOST_BEHIND = 600n
 
 export interface Payment {
   readonly height: number
@@ -52,7 +60,11 @@ export interface WalletView {
   readonly balance: bigint
   /** What can be withdrawn now. */
   readonly available: bigint
+  /** The part of `available` in small payments, which stay out unless the person adds them. */
+  readonly small: bigint
   readonly payments: readonly Payment[]
+  /** Payments sealed to this person that the wallet can't use. They aren't in the balance. */
+  readonly setAside: number
 }
 
 /** A proved withdrawal, ready to send. It can be sent again without paying twice. */
@@ -65,17 +77,30 @@ export interface Held {
   readonly note: Note
   readonly nullifier: bigint
   readonly approved: boolean
+  /** A small payment someone sent, or what is left of one. */
+  readonly small: boolean
+}
+
+export interface SessionOptions {
+  readonly language?: Language
+  /** Received payments below this count as small. */
+  readonly smallPayment?: bigint
 }
 
 export class WalletSession {
   readonly #vault: Vault
   readonly #prover: Prover
   readonly #keys: WalletKeys
+  readonly #smallPayment: bigint
+  /** Notes this wallet saw spent by its own withdrawals, and the last history it believed. */
+  readonly #confirmed = new Set<bigint>()
+  #seen: VaultHistory | undefined
 
-  private constructor(vault: Vault, prover: Prover, keys: WalletKeys) {
+  private constructor(vault: Vault, prover: Prover, keys: WalletKeys, smallPayment: bigint) {
     this.#vault = vault
     this.#prover = prover
     this.#keys = keys
+    this.#smallPayment = smallPayment
   }
 
   /** Opens a new wallet from its phrase and registers its public keys with the vault. */
@@ -83,7 +108,7 @@ export class WalletSession {
     vault: Vault,
     prover: Prover,
     phrase: string,
-    language: Language = 'spanish'
+    { language = 'spanish', smallPayment = SMALL_PAYMENT }: SessionOptions = {}
   ): Promise<WalletSession> {
     const { identity } = vault
     const keys = await deriveKeys(phrase, identity, { language })
@@ -93,7 +118,7 @@ export class WalletSession {
     // A receipt says that some transaction landed. Only the vault can say it was this one.
     const kept = await vault.viewingKey(keys.owner).catch(() => undefined)
     if (kept !== keys.registration.pub) throw new ConnectionError(true)
-    return new WalletSession(vault, prover, keys)
+    return new WalletSession(vault, prover, keys, smallPayment)
   }
 
   /** Public address of the wallet's owner. Whoever pays this person needs it. */
@@ -102,39 +127,56 @@ export class WalletSession {
   }
 
   async view(): Promise<WalletView> {
-    const { held, payments } = await this.#load()
+    const { held, payments, setAside } = await this.#load()
+    const ready = held.filter((h) => h.approved)
     return {
       balance: sum(held),
-      available: sum(held.filter((h) => h.approved)),
+      available: sum(ready),
+      small: sum(ready.filter((h) => h.small)),
       payments,
+      setAside,
     }
   }
 
   /** The withdrawals it takes to pay out `amount`. Each one spends a single note. */
-  async plan(amount: bigint | 'all'): Promise<readonly Part[]> {
-    return choose((await this.#load()).held, amount)
+  async plan(amount: Amount, withSmall = false): Promise<readonly Part[]> {
+    return choose((await this.#load()).held, amount, withSmall)
   }
 
   /**
    * Proves one part to `destination`, against the vault as it is now. Whatever the note holds
-   * beyond that stays in the wallet as change. Nothing leaves the device until `send`.
+   * beyond that stays in the wallet as change. Nothing leaves the device until `send`. `until` is
+   * the deadline of an earlier send of the same part that is still open.
    */
-  async prove(part: Part, destination: bigint): Promise<PreparedWithdrawal> {
+  async prove(part: Part, destination: bigint, until?: bigint): Promise<PreparedWithdrawal> {
     checkAddress(destination)
     const { log, held, time } = await this.#load()
     // The same note every time: proving again with another one could pay twice.
     const input = held.find((h) => h.nullifier === part.nullifier)
-    if (!input) throw new WalletError('spent')
+    if (!input) {
+      // Missing is not the same as spent: the node may be behind the payment itself.
+      const gone = spentNullifiers(log).includes(part.nullifier)
+      throw gone ? new WalletError('spent') : new ConnectionError()
+    }
     const keys = this.#keys
     const value = input.note.value - part.amount
-    const [change] = planOutputs(keys, input.note, [{ owner: keys.owner, value }])
+    // The vault's event names no destination. The change does, so that a withdrawal to one address
+    // is never taken for one to another. The envelope carries the secret, so a scan finds it.
+    const secret = keys.secret('CHANGE', part.nullifier, destination)
+    const payout = { owner: keys.owner, value }
+    const [change] = planOutputs(keys, input.note, [payout], () => secret)
     const envelope = await seal(this.#vault.identity, change, {
       role: 'transfer',
       slot: 0,
       commitment: commitment(change),
       pub: keys.registration.pub,
     })
-    const call = { destination, amount: part.amount, deadline: time + WITHDRAW_TIME, envelope }
+    const call = {
+      destination,
+      amount: part.amount,
+      deadline: until ?? time + WITHDRAW_TIME,
+      envelope,
+    }
     const context = withdrawContext(this.#vault.identity, withdrawTerms(call))
     const request = transactInputs(keys, log, input.note, change, context)
     const proof = await proveRequest(this.#prover, request)
@@ -143,52 +185,94 @@ export class WalletSession {
 
   /**
    * Sends a prepared withdrawal, unless the vault shows an earlier send already went through.
-   * Whatever the answer is, or if none comes, what counts is what the vault shows afterwards. If
-   * that can't be read, or doesn't show it yet, the error is `unanswered`.
+   * Whatever the answer is, or if none comes, what counts is what the vault shows afterwards.
+   * The error is `unanswered` unless it is certain that nothing left.
    */
   async send(prepared: PreparedWithdrawal): Promise<Receipt> {
     const earlier = await this.find(prepared)
     if (earlier) return earlier
-    let refused: unknown = new ConnectionError(true)
+    let failed: unknown = new ConnectionError(true)
     try {
       await this.#vault.withdraw(prepared.call)
     } catch (err) {
-      refused = err
+      failed = err
     }
-    const done = await this.find(prepared).catch(() => {
-      throw new ConnectionError(true)
-    })
+    const done = await this.find(prepared).catch(() => undefined)
     if (done) return done
-    throw refused
+    throw failed
   }
 
-  /** Looks for a prepared withdrawal in the vault, by the note it spends and the change it makes. */
-  async find({ nullifier, call }: PreparedWithdrawal): Promise<Receipt | undefined> {
-    const { log } = await this.#history()
-    const e = log.filter(isSpend).find((x) => x.nullifier === nullifier)
+  /** The withdrawal in the vault, if it went through. */
+  async find(prepared: PreparedWithdrawal): Promise<Receipt | undefined> {
+    return this.#landed(await this.#history(), prepared)
+  }
+
+  /**
+   * What became of a withdrawal whose answer was lost: its receipt, or `open` while it can still
+   * land. It no longer can once its time passed (`expired`) or its note went elsewhere (`spent`).
+   */
+  async outcome(prepared: PreparedWithdrawal): Promise<Receipt | 'open' | 'expired' | 'spent'> {
+    const history = await this.#history()
+    const landed = this.#landed(history, prepared)
+    if (landed) return landed
+    if (spentNullifiers(history.log).includes(prepared.nullifier)) return 'spent'
+    return history.asOf >= prepared.call.deadline ? 'expired' : 'open'
+  }
+
+  /** Matches the note it spends and the change it makes, which names the destination too. */
+  #landed(history: VaultHistory, { nullifier, call }: PreparedWithdrawal): Receipt | undefined {
+    const e = history.log.filter(isSpend).find((x) => x.nullifier === nullifier)
     const change = call.proof.publicSignals[1]
-    const same = e?.amountOut === call.amount && String(e.outputs[0].cm) === change
-    return same ? { tx: e.tx, height: e.height } : undefined
+    if (!e || e.amountOut !== call.amount || String(e.outputs[0].cm) !== change) return undefined
+    this.#confirmed.add(nullifier)
+    return { tx: e.tx, height: e.height }
   }
 
+  /**
+   * The vault's history, checked. A node can be behind and answer with one from before what this
+   * wallet already saw. Then the one it saw counts, or payments would vanish and money that went
+   * out would seem to come back.
+   */
   async #history(): Promise<VaultHistory> {
-    const history = await this.#vault.history()
-    await verifyHistory(this.#vault.identity, history.log, { finalState: history.state })
-    return history
+    const read = await this.#vault.history()
+    await verifyHistory(this.#vault.identity, read.log, { finalState: read.state })
+    const seen = this.#seen
+    const spent = new Set(spentNullifiers(read.log))
+    const missing = [...this.#confirmed].filter((nullifier) => !spent.has(nullifier))
+    const behind = seen ? seen.asOf - read.asOf : 0n
+    const older = missing.length ? behind >= 0n : behind > 0n && behind <= MOST_BEHIND
+    // An earlier history keeps the times of the read just made.
+    if (seen && older) return { ...seen, time: read.time, asOf: read.asOf }
+    // A later block without it: the chain dropped the withdrawal, and the money is back.
+    for (const nullifier of missing) this.#confirmed.delete(nullifier)
+    this.#seen = read
+    return read
   }
 
   async #load() {
     const { log, time } = await this.#history()
-    const { found } = await scan(this.#keys, log)
+    const { found, setAside } = await scan(this.#keys, log)
     const admitted = new Set(log.flatMap((e) => (e.kind === 'admit' ? [e.leaf] : [])))
     const approved = (n: Note): boolean => admitted.has(H(n.label))
+    // What an envelope says of a payment's past doesn't count, because whoever pays writes it.
+    const received = found.filter((f) => f.received && !f.change && f.note.value > 0n)
+    const payments: Payment[] = received.map((f) => ({
+      height: f.at.height,
+      value: f.note.value,
+      approved: approved(f.note),
+    }))
+    const small = new Set(
+      found.filter((f) => f.received && f.startValue < this.#smallPayment).map((f) => f.commitment)
+    )
     const held: Held[] = summarize(this.#keys, log, found)
       .rows.filter((r) => !r.spent && r.note.value > 0n)
-      .map(({ note, nullifier }) => ({ note, nullifier, approved: approved(note) }))
-    const payments: Payment[] = found
-      .filter((f) => f.received && f.note.parent === 0n)
-      .map((f) => ({ height: f.at.height, value: f.note.value, approved: approved(f.note) }))
-    return { log, held, payments, time }
+      .map(({ note, nullifier, commitment }) => ({
+        note,
+        nullifier,
+        approved: approved(note),
+        small: small.has(commitment),
+      }))
+    return { log, held, payments, time, setAside: setAside.filter((x) => x.mine).length }
   }
 }
 

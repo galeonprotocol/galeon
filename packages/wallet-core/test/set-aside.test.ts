@@ -11,7 +11,6 @@ import {
   WalletError,
   commitment,
   deriveKeys,
-  domain,
   planDeposit,
   requireSourceProvable,
   restore,
@@ -20,12 +19,11 @@ import {
   snapshot,
   summarize,
   vaultStateOf,
-  viewingKem,
 } from '../src/index.js'
-import { concatBytes, fromHex, randomBytes, toHex, uint } from '../src/bytes.js'
-import { envelopeHeader } from '../src/envelope-header.js'
+import { randomBytes, toHex, uint } from '../src/bytes.js'
 import { suite } from '../src/envelope-suite.js'
 import { CONFIG, Chain, PHRASE, UNIT, deposit, makeAsp, spend } from './fixture.js'
+import { encrypt, plaintext } from './crafted.js'
 import { rejection } from './helpers.js'
 
 let w: WalletKeys
@@ -35,31 +33,6 @@ beforeAll(async () => {
   w = await deriveKeys(PHRASE, CONFIG)
   other = await deriveKeys(PHRASE, CONFIG, { index: 1 })
 })
-
-/** Plaintext layout of an envelope, with any field value. */
-function plaintext(n: Note): Uint8Array {
-  return concatBytes(
-    uint(n.secret, 32),
-    uint(n.value, 16),
-    uint(n.token, 20),
-    uint(n.label, 32),
-    uint(n.origin, 32),
-    fromHex(n.id),
-    fromHex(n.source.tx),
-    uint(n.source.index, 4),
-    uint(n.parent, 32)
-  )
-}
-
-/** Encrypts any plaintext to `pub` for a deposit output at slot 0 of commitment `cm`. */
-async function encrypt(pub: string, plain: Uint8Array, cm: bigint): Promise<string> {
-  const recipientPublicKey = await viewingKem.deserializePublicKey(fromHex(pub))
-  const info = new TextEncoder().encode('Galeon/v1')
-  const sender = await suite.createSenderContext({ recipientPublicKey, info })
-  const header = envelopeHeader(new Uint8Array(sender.enc), randomBytes(32))
-  const aad = concatBytes(domain(CONFIG), uint(0, 1), uint(0, 2), uint(cm), header)
-  return toHex(concatBytes(header, new Uint8Array(await sender.seal(plain, aad))))
-}
 
 const random = (): bigint => BigInt('0x' + toHex(randomBytes(31)))
 
@@ -274,6 +247,28 @@ describe('unverified notes', () => {
     expect(requireSourceProvable(found[0])).toEqual(found[0].note)
   })
 
+  it('include change that names a note it does not come from, or another source', async () => {
+    const cases: [(first: Note, last: Note) => Partial<Note>, string][] = [
+      [(_, last) => ({ parent: commitment(last) }), 'parent'],
+      [() => ({ parent: 5n }), 'parent'],
+      [() => ({ source: { tx: 'ab'.repeat(32), index: 1 } }), 'source'],
+    ]
+    for (const [lie, reason] of cases) {
+      const { chain, first, last } = await sandwich(async () => {})
+      chain.log.unshift({
+        ...chain.receipt(w.owner, UNIT),
+        height: 0,
+        tx: 'ab'.repeat(32),
+        index: 1,
+      })
+      const bent = (out: Note[]) => out.map((n) => ({ ...n, ...lie(first, last) }))
+      await spend(chain, w, first, [{ owner: w.owner, value: 1n }], undefined, bent)
+      const f = (await scan(w, chain.log)).found[2]
+      expect(f.provenance).toEqual({ verified: false, reason })
+      expect(await rejection(() => requireSourceProvable(f))).toBe('unverified provenance')
+    }
+  })
+
   it('keeps change of a verified note verified', async () => {
     const { chain, first } = await sandwich(async () => {})
     const [change] = await spend(chain, w, first, [{ owner: w.owner, value: 1n }])
@@ -318,6 +313,33 @@ describe('received notes', () => {
     const [f] = (await scan(w, chain.log)).found
     expect(f).toMatchObject({ provenance: { verified: false, reason: 'source' }, received: true })
     expect(summarize(w, chain.log, [f]).balance).toBe(600n)
+  })
+
+  it('start at a deposit, whatever its envelope says it comes from', async () => {
+    const chain = new Chain()
+    chain.register(w)
+    const mine = await deposit(chain, w, await makeAsp(), UNIT, 0n)
+    // Someone else's deposit that claims to be change of a bigger note, or of no known one.
+    for (const parent of [commitment(mine), 5n]) {
+      const n = { ...falseHistory(1000n), parent }
+      const cm = commitment(n)
+      const wire = await encrypt(w.registration.pub, plaintext(n), cm)
+      chain.rawDeposit(cm, 1000n, wire, n.label)
+      const f = (await scan(w, chain.log)).found.at(-1)
+      expect(f).toMatchObject({ received: true, change: false, startValue: 1000n })
+    }
+  })
+
+  it('pass their first value to change, and to change of change', async () => {
+    const { chain, note } = await received(false)
+    const [once] = await spend(chain, w, note, [{ owner: w.owner, value: 100n }])
+    await spend(chain, w, once, [{ owner: w.owner, value: 10n }])
+    const { found } = await scan(w, chain.log)
+    expect(found.map((f) => [f.note.value, f.change, f.startValue])).toEqual([
+      [600n, false, 600n],
+      [100n, true, 600n],
+      [10n, true, 600n],
+    ])
   })
 
   it('pass the received flag to change', async () => {

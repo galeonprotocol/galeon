@@ -19,6 +19,7 @@ export function connect(
   if (!binding) throw new Error('no contract ABI')
   const network = parseNetwork(file)
   const { transact_1x1 } = circuits
+  const prover = createProver({ arkworksUrl, artifacts: { transact_1x1 } })
   return {
     vault: new ChainVault({
       network,
@@ -27,6 +28,7 @@ export function connect(
       sender: httpSender(network.senderUrl),
       approvals: httpApprovals(network.approvalsUrl),
     }),
-    prover: createProver({ arkworksUrl, artifacts: { transact_1x1 } }),
+    prover,
+    prepare: () => prover.load('transact_1x1'),
   }
 }

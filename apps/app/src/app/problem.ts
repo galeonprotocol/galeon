@@ -2,13 +2,20 @@
 // Everything that can go wrong, as a short list the screens have a message for.
 import { ProverError } from '@galeon/prover'
 import { WalletError } from '@galeon/wallet-core'
-import { NotSent } from '../chain/sender.js'
-import { ConnectionError } from '../vault/vault.js'
+import { ConnectionError, NotSent } from '../vault/vault.js'
 
 export type Problem =
   /** Not an amount, or zero. */
   | 'amount'
   | 'address'
+  /** The address of this same wallet. */
+  | 'own address'
+  /** "All" is no longer the amount the form showed. */
+  | 'amount changed'
+  /** "All" leaves small payments out, and nothing else is approved. */
+  | 'only small'
+  /** The amount can't be covered without the small payments. */
+  | 'needs small'
   /** More than the wallet holds. */
   | 'balance'
   /** Enough money, but part of it isn't approved yet. */
@@ -17,6 +24,8 @@ export type Problem =
   | 'offline'
   /** Sent, and nobody knows whether it went through. */
   | 'unknown'
+  /** The time to send it ran out, and it never went through. */
+  | 'expired'
   /** The vault kept changing while the proof was made. */
   | 'changed'
   /** A circuit file didn't arrive. */
@@ -36,7 +45,10 @@ const REASONS: Readonly<Record<string, Problem>> = {
   balance: 'balance',
   destination: 'address',
   'waiting for approval': 'waiting',
+  'only small payments': 'only small',
+  'needs small payments': 'needs small',
   spent: 'spent',
+  expired: 'expired',
   'old root': 'changed',
   deadline: 'changed',
   'artifact download': 'download',
