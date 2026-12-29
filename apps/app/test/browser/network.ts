@@ -23,7 +23,7 @@ const verify = groth16Verifier({
 
 async function open() {
   const chain = chainOver(new SimulatedVault({ identity, verify }))
-  const connected = chain.connect()
+  const connected = chain.connect({ sender: chain.as(PAYER) })
   const approvals = await ApprovalService.start(connected, chain.approve, [PAYER])
   const organisation = new Organisation(connected, nodeProver, approvals, PAYER)
   const sent = new Map<string, Promise<object>>()

@@ -24,7 +24,11 @@ afterEach(() => rmSync(approvalsFile, { force: true }))
 function node() {
   let clock = 1_800_000_000
   const vault = new SimulatedVault({ identity: VAULT, verify, now: () => clock++ })
-  const chain = chainOver(vault, () => readApprovals(approvalsFile))
+  const chain = chainOver(
+    vault,
+    () => readApprovals(approvalsFile),
+    BigInt(addr.fromPrivateKey(publisher))
+  )
   let allowance = 0n
   const from: string[] = []
   const fixed: Record<string, string> = {
@@ -59,14 +63,15 @@ function node() {
     }
     if (method !== 'eth_sendRawTransaction') return chain.transport(method, params)
     const tx = Transaction.fromHex(first)
-    from.push(tx.recoverSender().address)
+    const { address } = tx.recoverSender()
+    from.push(address)
     const { to, data } = tx.raw
     nonces.push(tx.raw.nonce)
     const hash = '0x' + tx.hash.replace(/^0x/, '')
     if (BigInt(to) === VAULT.token) {
       allowance = BigInt('0x' + data.slice(-64))
       known.set(hash, { status: '0x1', blockNumber: '0x1' })
-    } else await land({ to: BigInt(to), data }, hash)
+    } else await land({ to: BigInt(to), data, from: BigInt(address) }, hash)
     return hash
   }
   return { vault, chain, transport, from, nonces, fixed, allowed: () => allowance }
