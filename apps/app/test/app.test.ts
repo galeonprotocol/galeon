@@ -393,7 +393,10 @@ describe('problems', () => {
     app.openWithdraw()
     wire.cutAfter()
     await app.withdraw(ALL)
-    const stopped = { name: 'stopped', problem: 'unknown', sent: 0n, amount: TEST_PAYMENT }
+    const stopped = {
+      ...{ name: 'stopped', problem: 'unknown', sent: 0n, amount: TEST_PAYMENT },
+      inPublic: false,
+    }
     expect(app.state.screen).toEqual(stopped)
     await app.home()
     expect(app.state.screen).toEqual(stopped)
