@@ -28,10 +28,14 @@ interface Props {
 }
 interface StepProps extends Props {
   readonly problem: Problem | undefined
+  /** Grows with every answer, so that the same problem scrolls into view again. */
+  readonly tries: number
   readonly change: (part: Partial<Draft>) => void
   readonly go: (step: Step, problem?: Problem) => void
 }
 
+/** As in wide.css, where the buttons are side by side. */
+const isWide = () => matchMedia('(min-width: 860px)').matches
 /** The keyboard's own button goes on, like the one on the screen. */
 const onEnter = (next: () => void) => ({
   enterkeyhint: 'next' as const,
@@ -64,7 +68,7 @@ function refusal({ screen, state: { wallet }, draft }: Props): Problem | undefin
 }
 
 function AmountStep(props: StepProps) {
-  const { app, state, screen, draft, problem, change, go } = props
+  const { app, state, screen, draft, problem, tries, change, go } = props
   const { texts, money } = useUi()
   const t = texts.withdraw
   const most = mostOf(screen, draft)
@@ -120,12 +124,12 @@ function AmountStep(props: StepProps) {
           {t.small(money(screen.small), money(app.smallPayment))}
         </label>
       )}
-      <Alert problem={problem} />
+      <Alert {...{ problem, tries }} />
     </Page>
   )
 }
 
-function DestinationStep({ app, screen, draft, used, problem, change, go }: StepProps) {
+function DestinationStep({ app, screen, draft, used, problem, tries, change, go }: StepProps) {
   const { texts, money } = useUi()
   const t = texts.withdraw
   const title = t.destination(money(sends(screen, draft) ?? 0n))
@@ -140,11 +144,13 @@ function DestinationStep({ app, screen, draft, used, problem, change, go }: Step
     if (destination === parseAddress(app.address ?? '')) return go('destination', 'own address')
     return used.has(destination) ? setRepeats(true) : go('review')
   }
+  // The safe choice takes the place of the button before it, so that a second tap does no harm.
+  const repeat = <Button quiet onClick={() => go('review')} text={t.repeat} />
   const actions = repeats ? (
     <>
-      <Button quiet onClick={() => go('review')} text={t.repeat} />
-      {/* Last, where the button before it was, so that a second tap does no harm. */}
+      {!isWide() && repeat}
       <Button onClick={() => type('')} text={t.change} />
+      {isWide() && repeat}
     </>
   ) : (
     <Button onClick={next} text={t.next} />
@@ -173,13 +179,13 @@ function DestinationStep({ app, screen, draft, used, problem, change, go }: Step
           {t.made}
         </button>
       </div>
-      <Alert problem={problem} />
+      <Alert {...{ problem, tries }} />
       <Message role="status" text={repeats ? t.used : undefined} />
     </Page>
   )
 }
 
-function ReviewStep({ app, state, screen, draft, problem, go }: StepProps) {
+function ReviewStep({ app, state, screen, draft, problem, tries, go }: StepProps) {
   const { texts, money } = useUi()
   const t = texts.withdraw
   const amount = sends(screen, draft) ?? 0n
@@ -196,7 +202,7 @@ function ReviewStep({ app, state, screen, draft, problem, go }: StepProps) {
         <Row name={t.left} value={texts.usdc(money(state.wallet.balance - amount))} />
       </div>
       <Text text={t.final} />
-      <Alert problem={problem} />
+      <Alert {...{ problem, tries }} />
     </Page>
   )
 }
@@ -217,16 +223,17 @@ function stepOf(problem: Problem | undefined): Step {
 
 export function Withdraw(props: Props) {
   const { screen, draft, setDraft } = props
-  const [at, setAt] = useState({ step: stepOf(screen.problem), problem: screen.problem })
+  const [at, setAt] = useState({ step: stepOf(screen.problem), problem: screen.problem, tries: 0 })
+  const go = (step: Step, problem?: Problem) =>
+    setAt(({ tries }) => ({ step, problem, tries: tries + 1 }))
   useEffect(() => {
-    if (screen.problem) setAt({ step: stepOf(screen.problem), problem: screen.problem })
+    if (screen.problem) go(stepOf(screen.problem), screen.problem)
   }, [screen])
-  const go = (step: Step, problem?: Problem) => setAt({ step, problem })
   const change = (part: Partial<Draft>) => {
     setDraft({ ...draft, ...part })
-    setAt({ step: at.step, problem: undefined })
+    setAt({ ...at, problem: undefined })
   }
-  const all = { ...props, problem: at.problem, go, change }
+  const all = { ...props, problem: at.problem, tries: at.tries, go, change }
   if (at.step === 'amount') return <AmountStep {...all} />
   return at.step === 'destination' ? <DestinationStep {...all} /> : <ReviewStep {...all} />
 }

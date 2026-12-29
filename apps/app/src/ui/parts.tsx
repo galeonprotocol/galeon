@@ -25,12 +25,19 @@ export const Text = ({ text, strong = false }: { text: string; strong?: boolean 
   </p>
 )
 
+interface MessageProps {
+  readonly role: 'alert' | 'status'
+  readonly text: string | undefined
+  /** A new number brings the same text into view again. */
+  readonly tries?: number
+}
+
 /** Always there, so that a screen reader notices when a text appears in it. It scrolls into view. */
-export function Message({ role, text }: { role: 'alert' | 'status'; text: string | undefined }) {
+export function Message({ role, text, tries }: MessageProps) {
   const line = useRef<HTMLParagraphElement>(null)
   useLayoutEffect(() => {
     if (text) line.current?.scrollIntoView({ block: 'nearest' })
-  }, [text])
+  }, [text, tries])
   return (
     <p ref={line} class="problem" role={role}>
       {text && <Phrases text={text} />}
@@ -38,9 +45,14 @@ export function Message({ role, text }: { role: 'alert' | 'status'; text: string
   )
 }
 
-export function Alert({ problem }: { problem: Problem | undefined }) {
+interface AlertProps {
+  readonly problem: Problem | undefined
+  readonly tries?: number
+}
+
+export function Alert({ problem, tries }: AlertProps) {
   const { texts } = useUi()
-  return <Message role="alert" text={problem && texts.problems[problem]} />
+  return <Message role="alert" {...{ text: problem && texts.problems[problem], tries }} />
 }
 
 export function Amount({ value }: { value: bigint }) {

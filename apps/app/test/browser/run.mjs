@@ -207,12 +207,23 @@ async function withdrawPart(app) {
   await page.getByRole('textbox').fill('0x12')
   await tap(texts.withdraw.next)
   await app.alert(texts.problems.address.split('. ')[0])
+  // The same mistake again brings the message back into view.
+  await page.setViewportSize({ width, height: 400 })
+  await page.getByRole('main').evaluate((e) => e.scrollTo(0, 0))
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems.address.split('. ')[0])
+  await page.setViewportSize({ width, height })
   await tap(texts.withdraw.made)
   // The button that sends the money comes up in the same place, and the second tap must miss it.
   await page.getByRole('button', { name: texts.withdraw.next, exact: true }).dblclick()
   await screen(texts.withdraw.review)
   await page.waitForTimeout(300)
   await screen(texts.withdraw.review)
+  // A short screen without a keyboard keeps the way back, because the other button sends the money.
+  await page.setViewportSize({ width: 320, height: 454 })
+  const back = page.getByRole('button', { name: texts.dock.back, exact: true })
+  await app.inView(back, 'the way back on a short screen')
+  await page.setViewportSize({ width, height })
   // Going back keeps what was chosen.
   await tap(texts.dock.back)
   await tap(texts.dock.back)

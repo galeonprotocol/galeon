@@ -5,6 +5,7 @@ import type { App, AppState, Screen } from '../app/app.js'
 import { parseAddress } from '../app/format.js'
 import { type Ui, UiContext, useUi } from './context.js'
 import { Home } from './home.js'
+import { followKeyboard } from './keyboard.js'
 import { Page } from './page.js'
 import { AddressRow, Alert, Amount, Button, Row, Text } from './parts.js'
 import { type Language, LANGUAGES, plain } from './texts/index.js'
@@ -110,12 +111,6 @@ function Done({ app, state, screen }: Props<'done'>) {
   )
 }
 
-/** The keyboard shrinks the page, and the field that opened it has to stay in sight. */
-function keepFieldInView() {
-  const field = document.activeElement
-  if (field?.matches('.field input, .field textarea')) field.scrollIntoView({ block: 'nearest' })
-}
-
 interface RootProps {
   readonly app: App
   readonly state: AppState
@@ -145,10 +140,7 @@ export function Root({ app, state, leave, ...first }: RootProps) {
     const bar = document.querySelector<HTMLMetaElement>('meta[name=theme-color]')
     if (bar) bar.content = screen.name === 'home' ? '#0e1a26' : '#f1f5f5'
   }, [screen.name])
-  useEffect(() => {
-    addEventListener('resize', keepFieldInView)
-    return () => removeEventListener('resize', keepFieldInView)
-  }, [])
+  useEffect(followKeyboard, [])
   const ui: Ui = useMemo(() => ({ language, setLanguage, leave }), [language, leave])
   return (
     <UiContext.Provider value={ui}>

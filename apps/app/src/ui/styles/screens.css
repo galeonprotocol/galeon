@@ -255,14 +255,12 @@ main > div:not([class]) {
   color: var(--sea);
 }
 
-/* The keyboard is open: no phone is this short otherwise. The button stays above the keys. */
-@media (max-height: 460px) and (max-width: 480px), (max-height: 220px) {
-  .dock {
-    display: none;
-  }
-  main {
-    min-height: 0;
-  }
+/* While the keyboard is open, the field and the button need the room of the tools. */
+[data-keyboard] .dock {
+  display: none;
+}
+[data-keyboard] main {
+  min-height: 0;
 }
 /* On its side there is no room for two areas, so everything scrolls together. */
 @media (max-height: 220px) {
