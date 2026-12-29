@@ -50,6 +50,7 @@ galeon/
 │   ├── circuits/            # Circuits on BLS12-381 and throwaway test keys
 │   ├── stealth/             # Stealth address cryptography (EIP-5564/6538), from the prototype
 │   ├── protocol-contracts/  # Independent workspace for the new contracts
+│   ├── vault-abi/           # Generated ABI of the first test vault
 │   ├── eslint-config/       # Shared ESLint configuration
 │   └── 0xbow/               # Upstream submodule, kept uninitialized
 ├── research/2027/           # Feasibility runs behind the decision record
@@ -98,6 +99,7 @@ pnpm test         # Run tests
 | Workspace                                           | Status                                      |
 | --------------------------------------------------- | ------------------------------------------- |
 | [Protocol contracts](./packages/protocol-contracts) | Independent implementation workspace        |
+| [Vault ABI](./packages/vault-abi)                   | ABI of the first test vault, not audited    |
 | [Wallet core](./packages/wallet-core)               | Prototype for the 2027 design, not reviewed |
 | [Stealth](./packages/stealth)                       | ERC-5564 scheme 1, not audited              |
 | [App](./apps/app)                                   | Demo with a simulated vault, not reviewed   |
