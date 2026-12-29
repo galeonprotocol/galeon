@@ -182,7 +182,12 @@ only the tests that use `vault-proofs.json` check it. The repository-wide `lint`
   approved. So an owner who is blocked and whose deposit isn't approved has no way out.
 - **What a public return shows.** Its event has the owner, the commitment and the label together, with the
   value. The commitment shows which transaction made the note. All notes that come from one deposit have
-  its label, so their public returns can be linked to each other.
+  its label, so their public returns can be linked to each other. An approved leaf is the hash of a label,
+  and the ordered leaves are meant to be in a public log of the approvals service. So anyone who sees the
+  label can look for its leaf there. If that shows which deposit the leaf is for, the withdrawal or private
+  payment that made the note can be linked to that deposit.
+- **Cap.** The vault never owes more than its cap, which can't change. Anyone with enough test USDC can fill
+  it, and then nobody can deposit until money leaves.
 - **Fees of withdrawals.** The fee may equal the amount, and then the destination gets nothing. The proof
   covers both, so only whoever made the proof can choose this.
 - **Signatures.** An owner must be able to make a plain ECDSA signature: 65 bytes, with a low `s`. The
