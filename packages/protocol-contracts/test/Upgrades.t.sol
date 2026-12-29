@@ -17,12 +17,14 @@ import {AdminCalls} from "./AdminCalls.sol";
 import {
     ChangingRelease,
     FourthRelease,
+    MarkingRelease,
     OddRelease,
     SecondRelease,
     ShiftedRelease,
     StuckRelease,
     ThievingRelease,
-    ThirdRelease
+    ThirdRelease,
+    VotingRelease
 } from "./LaterReleases.sol";
 import {TestUsdc} from "./TestUsdc.sol";
 
@@ -150,6 +152,58 @@ contract UpgradesTest is AdminCalls {
         refuseUpgrade(address(third), "", notHigher(4, 3));
         refuseUpgrade(address(fourth), "", notHigher(4, 4));
         rebuild();
+    }
+
+    /// @dev Sends a call to a new operation, and compares the whole vault: nothing old may change.
+    function useNew(bytes memory data) internal {
+        finish(mustWork(STRANGER, data));
+    }
+
+    /// @dev Two releases in a row that add variables, maps and an operation. Money, notes, spent notes and
+    /// approvals from before each of them still work, and so does what the first one added.
+    function testReleasesWithNewMapsAndOperations() external {
+        MarkingRelease marking = MarkingRelease(VAULT);
+        VotingRelease voting = VotingRelease(VAULT);
+        uint256[3] memory notes = [signals(Id.D1)[0], signals(Id.D2)[0], signals(Id.W1)[1]];
+        address next = address(new MarkingRelease(fixedValues));
+        address last = address(new VotingRelease(fixedValues));
+
+        runTo(Id.AP1);
+        bytes memory start = abi.encodeCall(MarkingRelease.startMarks, ("marks"));
+        upgradeAndStart(next, start, 2);
+        refuse(STRANGER, start, initialised());
+        useNew(abi.encodeCall(MarkingRelease.mark, (notes[0])));
+        vm.warp(timeOf(Id.W1));
+        accept(Id.W1);
+        useNew(abi.encodeCall(MarkingRelease.mark, (notes[2])));
+
+        upgrade(last, "");
+        refuse(Id.W1, spentError(Id.W1));
+        refuse(STRANGER, start, initialised());
+        useNew(abi.encodeCall(MarkingRelease.mark, (notes[1])));
+        useNew(abi.encodeCall(VotingRelease.vote, (notes[0])));
+        for (uint256 i = uint256(Id.W2); i < LINE; i++) {
+            vm.warp(timeOf(Id(i)));
+            accept(Id(i));
+        }
+        refuse(Id.W1, spentError(Id.W1));
+        refuse(Id.P2, spentError(Id.P2));
+        eq(vault.totalOwed(), 0, "everything is paid out");
+        rebuild();
+
+        eq(marking.markCount(), 3, "marks");
+        eq(marking.marksOf(STRANGER), 3, "marks of the caller");
+        uint256[3] memory values = [uint256(100e6), 50e6, 0]; // only a deposit has a public value
+        for (uint256 i; i < 3; i++) {
+            (uint128 value, address by) = marking.marks(notes[i]);
+            require(value == values[i] && by == STRANGER, "mark");
+        }
+        require(marking.title() == "marks", "title");
+        (uint256 ofAccounts, uint256 ofNotes) = marking.newTestRecords();
+        require(ofAccounts == ~uint256(5) && ofNotes == ~uint256(6), "new test records");
+        require(voting.votes(notes[0], STRANGER) && voting.voted(0) == notes[0], "vote");
+        eq(uint256(vm.load(VAULT, bytes32(uint256(65)))), 3, "slot of the first new variable");
+        eq(uint256(vm.load(VAULT, bytes32(uint256(70)))), 1, "slot of the last new variable");
     }
 
     /// @dev Numbers may be left out.

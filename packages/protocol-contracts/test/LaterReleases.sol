@@ -42,6 +42,74 @@ contract FourthRelease is ThirdRelease {
     }
 }
 
+/// @notice A good release with new variables, new maps and a new operation, which also reads an old map. Its
+/// call that comes with the upgrade gives each new map a test record. It comes after the first release, not
+/// after `SecondRelease`, whose variable is in the same slot.
+contract MarkingRelease is UpgradeableGaleonVault {
+    struct Mark {
+        uint128 value;
+        address by;
+    }
+
+    uint256 public markCount; // slot 65
+    mapping(address account => uint256) public marksOf; // slot 66
+    mapping(uint256 commitment => Mark) public marks; // slot 67
+    bytes32 public title; // slot 68
+    bool private transient marking; // after `entered`
+
+    constructor(Fixed memory values) UpgradeableGaleonVault(values) {
+        require(block.chainid == 31337, "tests only");
+    }
+
+    function release() public pure virtual override returns (uint64) {
+        return 2;
+    }
+
+    function startMarks(bytes32 first) external reinitializer(2) {
+        title = first;
+        assembly ("memory-safe") {
+            sstore(marksOf.slot, not(5))
+            sstore(marks.slot, not(6))
+        }
+    }
+
+    /// @dev Marks a note that the vault has issued, once.
+    function mark(uint256 commitment) external nonReentrant {
+        require(!marking, "marking");
+        marking = true;
+        require(commitments[commitment].issued && marks[commitment].by == address(0), "note");
+        marks[commitment] = Mark(commitments[commitment].value, msg.sender);
+        marksOf[msg.sender]++;
+        markCount++;
+        marking = false;
+    }
+
+    function newTestRecords() external view returns (uint256 ofAccounts, uint256 ofNotes) {
+        assembly ("memory-safe") {
+            ofAccounts := sload(marksOf.slot)
+            ofNotes := sload(marks.slot)
+        }
+    }
+}
+
+/// @notice The release after it, with one more map, a list and an operation. It keeps everything else.
+contract VotingRelease is MarkingRelease {
+    mapping(uint256 commitment => mapping(address account => bool)) public votes; // slot 69
+    uint256[] public voted; // slot 70
+
+    constructor(Fixed memory values) MarkingRelease(values) {}
+
+    function release() public pure override returns (uint64) {
+        return 3;
+    }
+
+    function vote(uint256 commitment) external nonReentrant {
+        require(marks[commitment].by != address(0), "not marked");
+        votes[commitment][msg.sender] = true;
+        voted.push(commitment);
+    }
+}
+
 /// @notice Upgrades like the library alone: it compares nothing after the switch. It shows what new code would
 /// do that the vault's own comparison refuses.
 contract CarelessRelease is SecondRelease {

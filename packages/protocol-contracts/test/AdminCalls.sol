@@ -3,6 +3,7 @@
 pragma solidity 0.8.39;
 
 import {IERC1967} from "@openzeppelin/contracts/interfaces/IERC1967.sol";
+import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
 
 import {GaleonVault} from "../src/GaleonVault.sol";
 import {IUpgradeableGaleonVault as U} from "../src/IGaleonVault.sol";
@@ -95,6 +96,16 @@ abstract contract AdminCalls is VaultModel {
     function upgrade(address next, bytes memory data) internal {
         Vm.Log[] memory found = mustWork(model.upgradeAdmin, upgradeCall(next, data));
         emit IERC1967.Upgraded(next);
+        expectRelease(U(next).release(), next);
+        finish(found);
+    }
+
+    /// @param data A call to the new code that starts something for the first time, as start number `start`.
+    /// The library sends an event for it.
+    function upgradeAndStart(address next, bytes memory data, uint64 start) internal {
+        Vm.Log[] memory found = mustWork(model.upgradeAdmin, upgradeCall(next, data));
+        emit IERC1967.Upgraded(next);
+        emit Initializable.Initialized(start);
         expectRelease(U(next).release(), next);
         finish(found);
     }
