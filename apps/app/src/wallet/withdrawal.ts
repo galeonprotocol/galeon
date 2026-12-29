@@ -35,6 +35,8 @@ interface Payment {
   lost?: PreparedWithdrawal
   /** What the vault showed. The chain can still drop its block. */
   done?: PreparedWithdrawal
+  /** Why a lost send can't land any more, until the person has been told. */
+  ended?: 'expired' | 'spent'
 }
 
 export class Withdrawal {
@@ -70,20 +72,38 @@ export class Withdrawal {
   async run(report: (progress: Progress) => void): Promise<void> {
     const parts = this.#payments.length
     for (let pass = 0; pass < MOST_PASSES; pass++) {
+      await this.#settle()
+      // After one that can't land any more, only those that still can go out again. The person has
+      // to know that it didn't go through before anything new is sent.
+      const stopping = this.#payments.some((p) => p.ended)
+      const left = this.#payments.filter((p) => !p.done && !p.ended && (p.lost || !stopping))
       try {
-        for (const payment of this.#payments) {
+        for (const payment of left) {
           const at = { part: payment.number, parts }
-          if (!payment.done) await this.#pay(payment, (step) => report({ step, ...at }))
+          await this.#pay(payment, (step) => report({ step, ...at }))
         }
       } catch (err) {
         // Without an answer, what the vault showed before stands.
         await this.#recheck().catch(() => {})
-        throw this.#payments.some((p) => p.lost) ? new ConnectionError(true) : err
+        throw this.#stop() ?? err
       }
       // The only part was seen a moment ago. With more, a block of an earlier one may be gone.
-      if (parts === 1 || (await this.#recheck())) return
+      const kept = parts === 1 || (await this.#recheck())
+      const stop = this.#stop()
+      if (stop) {
+        if (stop instanceof WalletError || pass === MOST_PASSES - 1) throw stop
+      } else if (kept) return
     }
     throw new ConnectionError(true)
+  }
+
+  /** Why it has to stop, if a part is open or ended. An open one comes first: nobody may leave. */
+  #stop(): Error | undefined {
+    if (this.#payments.some((p) => p.lost)) return new ConnectionError(true)
+    const reason = this.#payments.find((p) => p.ended)?.ended
+    // Once the person knows, trying again starts these parts anew.
+    for (const payment of this.#payments) payment.ended = undefined
+    return reason && new WalletError(reason)
   }
 
   /**
@@ -103,31 +123,28 @@ export class Withdrawal {
     return kept.size === done.length
   }
 
-  /**
-   * Pays one part. Once an answer is lost only the vault can settle it, so that comes first and
-   * last. If its time passed, this stops: whoever sends again has to know that nothing went out.
-   */
+  /** Pays one part. Once an answer is lost only the vault can settle it, so it has the last word. */
   async #pay(payment: Payment, report: (step: Progress['step']) => void): Promise<void> {
-    if (await this.#settle(payment)) return
     try {
       await this.#attempt(payment, report)
     } catch (err) {
-      if (await this.#settle(payment)) return
-      throw payment.lost ? new ConnectionError(true) : err
+      await this.#settle()
+      if (!payment.done) throw err
     }
   }
 
-  /** True if a lost send landed after all. Throws once it can't. Otherwise it is still open. */
-  async #settle(payment: Payment): Promise<boolean> {
-    const { lost } = payment
-    if (!lost) return false
-    const outcome = await this.#wallet.outcome(lost).catch(() => 'open' as const)
-    if (outcome === 'open') return false
-    payment.lost = undefined
-    payment.prepared = undefined
-    if (typeof outcome !== 'object') throw new WalletError(outcome)
-    payment.done = lost
-    return true
+  /** Asks the vault what became of every part whose answer was lost. */
+  async #settle(): Promise<void> {
+    for (const payment of this.#payments) {
+      const { lost } = payment
+      if (!lost) continue
+      const outcome = await this.#wallet.outcome(lost).catch(() => 'open' as const)
+      if (outcome === 'open') continue
+      payment.lost = undefined
+      payment.prepared = undefined
+      if (typeof outcome === 'object') payment.done = lost
+      else payment.ended = outcome
+    }
   }
 
   /**

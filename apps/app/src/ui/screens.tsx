@@ -72,6 +72,8 @@ function Stopped({ app, screen: { problem, sent, amount } }: Props<'stopped'>) {
   const { texts, money } = useUi()
   const t = texts.stopped
   const unknown = problem === 'unknown'
+  // All of it was seen in the vault, and the last look failed.
+  const unsure = unknown && sent === amount
   const actions = (
     <>
       <Button onClick={() => app.retry()} text={unknown ? t.check : t.retry} />
@@ -81,12 +83,15 @@ function Stopped({ app, screen: { problem, sent, amount } }: Props<'stopped'>) {
   return (
     <Page
       {...{ look: 'result', topic: 'wait', actions, canExit: !unknown }}
-      title={unknown ? t.unknownTitle : t.title}
+      title={unsure ? t.unsureTitle : unknown ? t.unknownTitle : t.title}
       filled={unknown || sent > 0n ? 0.85 : 0.3}
     >
-      <Alert problem={problem} />
+      <Alert problem={unsure ? undefined : problem} />
       {sent > 0n && <Text strong text={t.partSent(money(sent), money(amount))} />}
-      {sent > 0n && problem !== 'spent' && <Text text={unknown ? t.restUnknown : t.restKept} />}
+      {unsure && <Text text={t.unsure} />}
+      {sent > 0n && !unsure && problem !== 'spent' && (
+        <Text text={unknown ? t.restUnknown : t.restKept} />
+      )}
       {sent === 0n && !unknown && problem !== 'spent' && <Text text={t.nothingSent} />}
     </Page>
   )

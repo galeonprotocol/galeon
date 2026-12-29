@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the app does and says when nobody knows whether a withdrawal went out.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { App } from '../src/app/app.js'
 import { formatAddress } from '../src/app/format.js'
 import { ConnectionError } from '../src/vault/vault.js'
@@ -284,6 +284,77 @@ describe('a read that is behind', () => {
     await app.retry()
     expect(app.state.screen).toMatchObject({ name: 'done', amount: 60n * USDC })
     expect(vault.paid).toBe(60n * USDC)
+  })
+
+  it('says that a part expired before it sends that part anew', async () => {
+    const vault = new UnrulyVault()
+    const app = await atTheForm(vault, 30n, 30n)
+    const sent = vi.spyOn(vault, 'withdraw')
+    let calls = 0
+    vault.luck = {
+      ...CALM,
+      fate: () => {
+        if (++calls === 1) return 'lands'
+        if (calls === 2) vault.replace(vault.payouts[0].height)
+        return 'lost'
+      },
+    }
+    await app.withdraw({ ...THIRTY, amount: 'all' })
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'unknown', sent: 0n })
+    vault.luck = { ...CALM, seconds: () => 0 }
+    const deadlines = () => sent.mock.calls.map(([call]) => call.deadline)
+    const before = deadlines()
+    const [d1, d2] = [before[0], before[before.length - 1]]
+    expect(d2).toBeGreaterThan(d1)
+    // The first part has expired, and the second one hasn't.
+    vault.wait(Number(d1 - (await vault.history()).time))
+    await app.retry()
+    // The second went out again as it was, and the first didn't.
+    const after = deadlines().slice(before.length)
+    expect(new Set(after)).toEqual(new Set([d2]))
+    const half = 30n * USDC
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'expired', sent: half })
+    expect(vault.paid).toBe(half)
+    await app.retry()
+    expect(app.state.screen).toMatchObject({ name: 'done', amount: 60n * USDC })
+    expect(vault.paid).toBe(60n * USDC)
+  })
+
+  it('looks at every open part, also after one was spent elsewhere', async () => {
+    const vault = new UnrulyVault()
+    const ana = await WalletSession.create(vault, prover, newPhrase())
+    for (const value of [30n, 30n]) await vault.fund(ana.owner, value * USDC)
+    const withdrawal = await Withdrawal.plan(ana, 'all', SHOP)
+    const run = () => refusal(withdrawal.run(() => {}))
+    let calls = 0
+    vault.luck = {
+      ...CALM,
+      fate: () => {
+        if (++calls === 1) return 'lands'
+        if (calls === 2) vault.replace(vault.payouts[0].height)
+        return 'lost'
+      },
+    }
+    const [first] = await ana.plan('all')
+    await expect(withdrawal.run(() => {})).rejects.toMatchObject({ unanswered: true })
+    vault.luck = CALM
+    await ana.send(await ana.prove(first, SHOP + 1n))
+    // The first can't land any more. The second still can, so it goes out before this stops.
+    expect(await run()).toBe('spent')
+    expect(withdrawal.sent).toBe(30n * USDC)
+  })
+
+  it('does not say done when the last look fails', async () => {
+    const vault = new UnrulyVault()
+    const app = await atTheForm(vault, 30n, 30n)
+    const kept = vi.spyOn(WalletSession.prototype, 'kept').mockRejectedValueOnce(new Error('down'))
+    await app.withdraw({ ...THIRTY, amount: 'all' })
+    const all = 60n * USDC
+    expect(app.state.screen).toMatchObject({ problem: 'unknown', sent: all, amount: all })
+    kept.mockRestore()
+    await app.retry()
+    expect(app.state.screen).toMatchObject({ name: 'done', amount: all })
+    expect(vault.payouts).toHaveLength(2)
   })
 
   it('stops if the chain keeps dropping parts', async () => {

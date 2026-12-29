@@ -125,6 +125,9 @@ export const es = {
     nothingSent: 'No se envió nada. Su dinero | sigue en su saldo.',
     partSent: (sent: string, amount: string) => `Ya se enviaron ${sent} de ${amount} USDC.`,
     restKept: 'El resto | sigue en su saldo.',
+    unsureTitle: 'Falta confirmar | el retiro',
+    unsure:
+      'Todo el dinero salió, | pero no pudimos revisar | que siga registrado en la red. No haga otro retiro todavía.',
     restUnknown: 'Falta averiguar | qué pasó con el resto.',
     retry: 'Intentar otra vez',
     check: 'Revisar ahora',
