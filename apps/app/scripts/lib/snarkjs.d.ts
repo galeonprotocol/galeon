@@ -9,4 +9,11 @@ declare module 'snarkjs' {
       zkey: string
     ): Promise<{ proof: unknown; publicSignals: string[] }>
   }
+  export const wtns: {
+    calculate(
+      input: unknown,
+      wasm: string,
+      witness: { type: 'mem'; data?: Uint8Array }
+    ): Promise<void>
+  }
 }

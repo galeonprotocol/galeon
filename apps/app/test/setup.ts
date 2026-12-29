@@ -2,13 +2,13 @@
 // Real circuits, keys and proofs. They need the download of packages/circuits.
 import { type Proof, type Prover, type VaultIdentity, WalletError } from '@galeon/wallet-core'
 import { verificationKey } from '../scripts/lib/keys.js'
-import { nodeProver as prover } from '../scripts/lib/prover.js'
 import { overConnection } from './double/connection.js'
 import { ApprovalService, Organisation } from '../scripts/lib/organisation.js'
 import { SimulatedVault } from './double/simulated-vault.js'
 import { ConnectionError, type Vault } from '../src/vault/vault.js'
 import { groth16Verifier } from './double/verifier.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
+import { prover } from './prover.js'
 
 export { prover }
 
