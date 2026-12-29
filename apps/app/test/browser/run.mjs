@@ -3,7 +3,7 @@
 // prover's `build:wasm` and `build`.
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
@@ -61,7 +61,7 @@ async function open(prepare = async () => {}, address = base, options = {}) {
     ...options,
   })
   const page = await context.newPage()
-  page.setDefaultTimeout(60_000)
+  page.setDefaultTimeout(120_000)
   const messages = []
   page.on('console', (m) => messages.push(m.text()))
   page.on('pageerror', (e) => messages.push(String(e)))
@@ -575,20 +575,28 @@ async function otherLanguage() {
   await context.close()
 }
 
+/** The first one mostly waits, so it starts first. */
+const scenarios = [
+  stalledDownload,
+  journey,
+  wrongFile,
+  failedDownload,
+  ordinaryPage,
+  start,
+  partSent,
+  smallPayments,
+  inEnglish,
+  lostAnswer,
+  otherLanguage,
+]
+/** Each one makes proofs, so a computer with few cores can't run them all at once. */
+const together = Math.max(3, availableParallelism() - 3)
+async function runNext() {
+  for (let next = scenarios.shift(); next; next = scenarios.shift()) await next()
+}
+
 try {
-  await Promise.all([
-    journey(),
-    wrongFile(),
-    failedDownload(),
-    stalledDownload(),
-    ordinaryPage(),
-    start(),
-    partSent(),
-    smallPayments(),
-    inEnglish(),
-    lostAnswer(),
-    otherLanguage(),
-  ])
+  await Promise.all(Array.from({ length: together }, runNext))
   console.log('browser test passed')
 } finally {
   await browser.close()
