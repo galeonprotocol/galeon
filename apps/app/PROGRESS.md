@@ -17,6 +17,7 @@
 - A deployed vault over RPC: events, summary, key registration, withdrawal and a sender interface. Tested against a double with real proofs and signatures.
 - Calls go through the relay of `apps/relay`. Tested against the relay's own server on a local chain, with repeated calls, lost answers, reverts and expired calls. CI skips those tests until `apps/relay` is on the same branch.
 - A script for the organisation's side of a test network.
+- The folders for the host, with their headers, for the app and the list of approvals. Tested in Chrome on a local server that applies those headers. Not tried on Vercel.
 - A CI job with the published test keys of `packages/circuits`, the ones the vault verifies with.
 
 ## Not done

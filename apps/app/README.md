@@ -84,9 +84,29 @@ pnpm --filter @galeon/app organisation approve 0x…
 
 A person's wallet can't pay network fees, so the app hands each call to the relay of `apps/relay`, whose address is `senderUrl`. The app's origin must be one of the relay's `RELAY_ORIGINS`. A browser hides the answer to any other origin, and the app then says that it doesn't know what happened.
 
+### Put it online
+
+Two folders go to [Vercel](https://vercel.com/docs/cli/deploy) as they are, each to its own project. The app is built here, because the host has no Rust and no circuit files. The list of approvals has its own project so that an approval doesn't publish the app again.
+
+```bash
+pnpm --filter @galeon/app host:app
+pnpm --filter @galeon/app host:approvals
+```
+
+They write `apps/app/hosting/app` and `apps/app/hosting/approvals`, with the headers in `vercel.json`, and send nothing. A maintainer publishes a folder with this, which asks for the project the first time:
+
+```bash
+vercel deploy --prod --cwd apps/app/hosting/app
+```
+
+- The address of the app goes in the relay's `RELAY_ORIGINS`, and the address of the list in `approvalsUrl`.
+- Run `host:approvals` and publish its folder after every `approve`. Until then the app shows that money as waiting.
+- Download the title font before building, if the published app should have it.
+- The host sees the address and the time of every visit. Check its request logs before inviting anyone.
+
 ### Isolation
 
-arkworks needs threads, and browsers give threads only to isolated pages. `vite.config.ts` sends `Document-Isolation-Policy: isolate-and-credentialless` with every file. Any other server has to send it too. Android needs Chrome 146 or later. Without isolation the app still works, with snarkjs.
+arkworks needs threads, and browsers give threads only to isolated pages. `vite.config.ts` and the folder for the host send `Document-Isolation-Policy: isolate-and-credentialless` with every file. Any other server has to send it too. Android needs Chrome 146 or later. Without isolation the app still works, with snarkjs.
 
 `document.getElementById('app').dataset.engine` says which engine is in use.
 
