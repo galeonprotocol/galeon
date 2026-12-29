@@ -316,7 +316,7 @@ contract ProofGasTest is GasLimits {
     uint24 constant PUBLIC_RETURN_PROOF_GAS = 247_500;
 
     // How far each number may be above the measured need. The normal build has about 2,500 to spare. The
-    // one without the Yul optimizer needs up to 2,152 more, and must fit too.
+    // one without the Yul optimizer needs up to 2,187 more, and must fit too.
     uint256 constant LEAST_MARGIN = 500;
     uint256 constant MOST_MARGIN = 3_000;
 

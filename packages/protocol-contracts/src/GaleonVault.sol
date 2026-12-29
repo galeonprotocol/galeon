@@ -93,12 +93,12 @@ abstract contract GaleonVault is V, VaultTrees {
     /// @dev The gas that must be left just before each verifier is called. A generated verifier answers
     /// false when one of its curve operations runs out of gas, so with less the vault doesn't ask it.
     ///
-    /// With real proofs, the lowest gas at this point that gets a good proof accepted is 220,077 for a
-    /// deposit, 253,256 for a withdrawal and 244,868 for a public return. Most of it is the price of the
+    /// With real proofs, the lowest gas at this point that gets a good proof accepted is 220,038 for a
+    /// deposit, 253,213 for a withdrawal and 244,826 for a public return. Most of it is the price of the
     /// curve operations, fixed by EIP-2537. The rest is the first call to the verifier's address, its
     /// input, the 1/64 that each call keeps back and the 2,000 that a verifier keeps back. Every good proof
     /// of one kind needs the same, within one unit of gas, so the numbers below are only about 1% higher.
-    /// That is enough for the same code without the Yul optimizer, which needs up to 2,152 more.
+    /// That is enough for the same code without the Yul optimizer, which needs up to 2,187 more.
     /// `test/LowGas.t.sol` measures the need again and compares.
     ///
     /// This is a lower limit only: a verifier gets all the gas that a call can pass on. With an upper limit,
