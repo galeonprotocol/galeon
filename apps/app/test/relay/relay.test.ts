@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { CallReverted, NotSent, relaySender } from '../../src/chain/sender.js'
-import { hasRelay, startRelays } from './real-relay.js'
+import { startRelays } from './real-relay.js'
 
 const QUICK = { answer: 30_000, pause: 200, longest: 1_000, total: 40_000 }
 const unknown = { name: 'ConnectionError', unanswered: true }
 
 // Skipped only while apps/relay isn't in this repository yet, because it runs the relay's own code.
-describe.skipIf(!hasRelay)('with the real relay on a local chain', () => {
+describe('with the real relay on a local chain', () => {
   let net: Awaited<ReturnType<typeof startRelays>>
   beforeAll(async () => {
     net = await startRelays()

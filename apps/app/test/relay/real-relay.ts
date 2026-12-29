@@ -2,16 +2,13 @@
 // The relay's own server, over HTTP, on its local chain: the real EntryPoint and Pimlico's bundler
 // and paymaster. Nothing of the relay is copied here.
 import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { resolve } from 'node:path'
 import { addr } from 'micro-eth-signer'
 import { type Call, Rpc, httpTransport } from '../../src/chain/rpc.js'
 
-/** Set `RELAY_FOLDER` to use the relay of another checkout. */
-const folder = resolve(process.env.RELAY_FOLDER ?? `${import.meta.dirname}/../../../relay`)
-export const hasRelay = existsSync(`${folder}/package.json`)
+const folder = resolve(import.meta.dirname, '../../../relay')
 
 type Handler = (request: Request) => Promise<Response>
 interface LocalChain {

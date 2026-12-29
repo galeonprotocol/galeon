@@ -138,10 +138,10 @@ pnpm --filter @galeon/app test:browser
 
 Every proof in both is real. There is no contract to test against yet, so `test/double` has a vault that checks proofs and signatures for real, behind JSON-RPC, with an encoding of its own. The network double in `test/unruly-vault.ts` drops, delays and reorders answers from a seed, and checks that what left the vault is what the person was told. `PAID_ONCE=101-200` before the first command tries other seeds. `test:browser` builds the app and goes through its screens in Chrome, against that vault over HTTP, with a dropped connection, an altered key file and a higher limit for small payments. The coverage report leaves out `src/ui`, which only that test runs.
 
-`test/relay` runs the app's sender against the relay's own server, bundler and paymaster on a local chain. It is skipped while `apps/relay` isn't on the same branch, in CI too. Another checkout works too, once its relay's local chain is installed:
+`test/relay` runs the app's sender against the relay's own server, bundler and paymaster on a local chain. Install that chain once, or those tests fail:
 
 ```bash
-RELAY_FOLDER=/path/to/apps/relay pnpm --filter @galeon/app exec vitest run test/relay
+pnpm --dir apps/relay/test/local-chain install --frozen-lockfile --ignore-scripts
 ```
 
 The published build checks what ends up in it: the code, the files the code refers to and the ones in `public`. It stops if one comes from `test` or `scripts`, if a name in `src` says it stands in for something, or if `public` holds anything but the prover, the withdrawal's circuit and the title font. `test/published-build.test.ts` tries each.
