@@ -129,7 +129,8 @@ Vite builds the app into static files, because it has no server and no pages to 
 ## How a withdrawal behaves
 
 - "Todo" is the default. The circuit spends one payment at a time, so several payments take several proofs, sent one after the other to the same address.
-- An amount uses the smallest payment that covers it.
+- Before saying "done" to a withdrawal of several payments, or stopping, the app looks in the vault for each one again, because the chain can drop a recent block. One that is gone is sent again, with the same note.
+- An amount uses the smallest payment that covers it. If a withdrawal takes several transfers, the review says how many, and that anyone can see where they go.
 - Received payments under 1 USDC, and what is left of them, are not used for "Todo" or for an amount, because each payment takes its own proof and transfer. The form shows them apart, and the person can add them. If an amount needs them, the app says so. `src/wallet/settings.ts` sets the limit.
 - Before each send, the app looks in the vault for an earlier one. If the answer is lost, it looks again and sends the same proof, so nothing is paid twice.
 - A withdrawal whose answer was lost stays open until the vault shows it, or shows a block past its deadline of 30 minutes. Until then the only button is "Revisar ahora". It can send again, but only the same payment, which the vault takes once, and with the same deadline.
@@ -144,7 +145,7 @@ Vite builds the app into static files, because it has no server and no pages to 
 - If the vault changed while the proof was being made, the app proves again once, with the same note. After a second time it stops and asks.
 - On a network, a call is tried before it is sent, so a refusal costs nothing. Once sent, a withdrawal without a receipt counts as unknown, because it can still land.
 - What the app reads must match the vault's summary at the same block: notes, envelopes, spent notes and registered owners. The summary comes from the same endpoint, so this finds gaps and mistakes. It doesn't replace an endpoint you trust.
-- A withdrawal is done only when the vault shows it, whatever the sender answered. With `readTag` set to `safe` or `finalized` that takes many minutes, and until then the app says it doesn't know.
+- A withdrawal is done only when the vault shows it, whatever the sender answered. With `latest`, the chain can still drop its block, and then the money is back in the balance. With `readTag` set to `safe` or `finalized` that takes many minutes, and until then the app says it doesn't know.
 - The circuit files, about 29 MB, start to download once the wallet is created, and the screen doesn't wait for them. If that fails before a withdrawal needs them, the withdrawal downloads them. A withdrawal already waiting for them stops, and trying again downloads them. A slow download carries on while data keeps coming. After 30 seconds without any, it is tried once more, and then the withdrawal stops with the money in place. The files are gone when the page closes.
 - A circuit file with the wrong hash is refused, and the money stays in the balance. The hashes are fixed when the app is built.
 

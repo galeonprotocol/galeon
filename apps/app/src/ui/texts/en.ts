@@ -5,7 +5,7 @@ import type { Texts } from './es.js'
 export const en: Texts = {
   loading: 'Opening the test…',
   noStart: 'This test could not open in this browser. Open it in an up-to-date Chrome.',
-  testNetwork: 'Test on a test network. It is not real money.',
+  testNetwork: 'Test network. Not real money.',
   back: 'Back to the start',
   usdc: (amount) => `${amount} USDC`,
   progress: 'Progress',
@@ -17,8 +17,8 @@ export const en: Texts = {
     otherLanguage: 'Español',
   },
   exit: {
-    title: 'Exit and delete | this test?',
-    body: 'The wallet and its test money | are deleted. They cannot be recovered.',
+    title: 'Exit and lose | this wallet?',
+    body: 'This page deletes the keys. | The test money stays on the network, | and nobody can take it out again.',
     stay: 'Stay',
     leave: 'Exit and delete',
   },
@@ -26,10 +26,10 @@ export const en: Texts = {
     title: 'Help',
     close: 'Got it',
     start: 'This is a test | and the money is not real. You can tap anything | without risk.',
-    home: 'USDC is digital money | meant to always be worth | one dollar. Don’t close or reload | this page: the wallet is deleted.',
+    home: 'USDC is digital money | meant to always be worth | one dollar. Keep this page open: | if you close or reload it, | you lose this wallet and its test money.',
     withdraw:
       'An address is like | an account number. If you use a new one each time, | it is harder to tell | that the withdrawals are yours.',
-    wait: 'Your phone prepares the withdrawal | without showing your information | to anyone. That is why it takes | a few seconds.',
+    wait: 'Your phone prepares the withdrawal | itself, so it takes | a few seconds. The keys to your money | never leave it.',
     questions: [
       {
         question: 'Who can see | my money?',
@@ -39,7 +39,7 @@ export const en: Texts = {
       {
         question: 'What shows | when I withdraw?',
         answer:
-          'The withdrawal comes out into the light: | the amount and the address show, | but not which wallet it left. If few people use it, | or you withdraw exactly what you were paid, | someone may guess.',
+          'The withdrawal comes out into the light: | the amount, the address and the time show, | but not which wallet it left. There are still clues. For example, few people using it, | withdrawing exactly what you were paid, | doing it right away | or repeating the address.',
       },
     ],
     site: 'About Galeon',
@@ -50,7 +50,7 @@ export const en: Texts = {
   },
   start: {
     title: 'Receive money | in private',
-    body: 'It is simple: a payment arrives | and you withdraw it. If you close or reload, | everything is deleted.',
+    body: 'It is simple: a payment arrives | and you withdraw it. Each time you open it, | the test starts fresh.',
     create: 'Start',
   },
   home: {
@@ -95,6 +95,8 @@ export const en: Texts = {
     review: 'Check | before you send',
     to: 'Goes to',
     left: 'You have left',
+    transfers: (count) =>
+      `Your money leaves in ${count} transfers | to this address. Anyone can see | that they reach the same place.`,
     final: 'A withdrawal | cannot be returned.',
     submit: (amount) => `Withdraw ${amount} USDC`,
   },
@@ -103,6 +105,7 @@ export const en: Texts = {
     prepare: 'Preparing | your withdrawal',
     'prepare again': 'Preparing your withdrawal | again',
     send: 'Sending | your withdrawal',
+    check: 'Checking | your withdrawal',
     part: (part, parts) => `Transfer ${part} of ${parts}.`,
     again: 'Something changed | and it has to be prepared again. It is going well.',
     seconds: 'It takes a few seconds.',
@@ -120,6 +123,9 @@ export const en: Texts = {
     nothingSent: 'Nothing was sent. Your money | is still in your balance.',
     partSent: (sent, amount) => `${sent} of ${amount} USDC were already sent.`,
     restKept: 'The rest | is still in your balance.',
+    unsureTitle: 'The withdrawal | is not confirmed yet',
+    unsure:
+      'All the money went out, | but we could not check | that the network still has it on record. Don’t make another withdrawal yet.',
     restUnknown: 'We still have to find out | what happened to the rest.',
     retry: 'Try again',
     check: 'Check now',
@@ -129,7 +135,7 @@ export const en: Texts = {
     'amount changed': 'Your balance changed. Check the amount | and continue again.',
     'only small': 'What you can withdraw now | is small payments. Add them | to withdraw them.',
     'needs small': 'That amount | needs your small payments. Add them | or type a smaller amount.',
-    address: 'That address | is not complete. Copy it again.',
+    address: 'That address | is not complete | or has a mistake. Copy it again.',
     'own address': 'That address | belongs to this wallet. Use another one.',
     balance: 'You don’t have that much money. Type a smaller amount.',
     waiting: 'Part of your money | is still being checked. Wait | or withdraw less.',

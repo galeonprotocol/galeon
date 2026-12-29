@@ -186,6 +186,7 @@ p .sentence {
 }
 /* Atkinson tells every letter and digit apart, so it keeps the addresses. */
 .address strong,
+.full,
 .code {
   font-family: var(--letters);
 }
@@ -286,6 +287,6 @@ html[lang='en'] .opening[lang='en'] {
     animation: none !important;
   }
   .actions > button {
-    animation: settle 0.5s step-end !important;
+    animation: settle var(--settle, 0.5s) step-end !important;
   }
 }

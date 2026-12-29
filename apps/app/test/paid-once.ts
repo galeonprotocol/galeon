@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Withdrawals over a vault that drops, delays and reorders answers, made up from a seed. The
-// person does what the screens allow. What left the vault must be what the app told them.
+// person does what the screens allow, and taps everything twice. What left the vault must be what the app told them.
 import { expect } from 'vitest'
 import { App, type Screen } from '../src/app/app.js'
 import { formatAddress, formatAmount } from '../src/app/format.js'
@@ -58,14 +58,15 @@ export async function paidOnce(seed: number): Promise<void> {
     app.openWithdraw()
     if (screen().name !== 'withdraw') break
     const amount = pick(['all', '30', '30', '20', '50'])
-    await app.withdraw({ amount, destination: formatAddress(SHOP) })
+    const form = { amount, destination: formatAddress(SHOP) }
+    await Promise.all([app.withdraw(form), app.withdraw(form)])
     for (let tries = 0, at = screen(); at.name === 'stopped'; tries++, at = screen()) {
       // After a while the network behaves, so that every run comes to an end.
       if (tries > 6) vault.luck = calm
       if (at.problem !== 'unknown' && chance(0.6)) {
         told += at.sent // the person gives up, believing only this much went out
         await app.home()
-      } else await app.retry()
+      } else await Promise.all([app.retry(), app.retry(), app.home()])
     }
     const end = screen()
     if (end.name === 'done') {

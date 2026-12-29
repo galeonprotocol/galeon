@@ -62,6 +62,7 @@ const titleFont = {
   transformIndexHtml() {
     const missing = [300, 400, 500].some((weight) => !existsSync(here(`public${switzer(weight)}`)))
     if (missing) return []
+    console.warn('This build has Switzer in it. Its license allows that only on our own site.')
     const faces = [
       face('Switzer', 300, switzer(300)),
       face('Switzer', 400, switzer(400)),

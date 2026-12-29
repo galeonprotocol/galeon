@@ -18,23 +18,35 @@ export interface Progress {
 const STALE = new Set(['old root', 'deadline'])
 const isStale = (err: unknown): boolean => err instanceof WalletError && STALE.has(err.reason)
 
-export class Withdrawal {
-  readonly #wallet: WalletSession
-  readonly #parts: readonly Part[]
-  readonly #destination: bigint
-  #done = 0
-  /** The current part, kept when sending fails so that it goes out again and not anew. */
-  #prepared: PreparedWithdrawal | undefined
+/** Times it looks again at the parts it already paid before it gives up on a chain that moves. */
+const MOST_PASSES = 3
+
+/** One part, and how far it got. */
+interface Payment {
+  readonly part: Part
+  readonly number: number
+  /** Kept when sending fails, so that it goes out again and not anew. */
+  prepared?: PreparedWithdrawal
   /**
    * The first send of this part whose answer was lost. It can still land, so until the vault shows
    * what became of it, nothing else may be said or sent but this same note again. Later proofs pay
    * the same and keep its deadline, so it stands for all of them.
    */
-  #lost: PreparedWithdrawal | undefined
+  lost?: PreparedWithdrawal
+  /** What the vault showed. The chain can still drop its block. */
+  done?: PreparedWithdrawal
+  /** Why a lost send can't land any more, until the person has been told. */
+  ended?: 'expired' | 'spent'
+}
+
+export class Withdrawal {
+  readonly #wallet: WalletSession
+  readonly #payments: readonly Payment[]
+  readonly #destination: bigint
 
   private constructor(wallet: WalletSession, parts: readonly Part[], destination: bigint) {
     this.#wallet = wallet
-    this.#parts = parts
+    this.#payments = parts.map((part, i) => ({ part, number: i + 1 }))
     this.#destination = destination
   }
 
@@ -48,48 +60,91 @@ export class Withdrawal {
   }
 
   get amount(): bigint {
-    return sum(this.#parts)
+    return sum(this.#payments)
   }
 
   /** What the vault has confirmed so far. */
   get sent(): bigint {
-    return sum(this.#parts.slice(0, this.#done))
+    return sum(this.#payments.filter((p) => p.done))
   }
 
   /** Runs what is left. Throws if it has to stop; calling it again carries on from there. */
   async run(report: (progress: Progress) => void): Promise<void> {
-    while (this.#done < this.#parts.length) {
-      const at = { part: this.#done + 1, parts: this.#parts.length }
-      await this.#pay(this.#parts[this.#done], (step) => report({ step, ...at }))
-      this.#done++
-      this.#prepared = undefined
-      this.#lost = undefined
+    const parts = this.#payments.length
+    for (let pass = 0; pass < MOST_PASSES; pass++) {
+      await this.#settle()
+      try {
+        for (const payment of this.#payments) {
+          if (payment.done || payment.ended) continue
+          // After one that can't land any more, only those that still can go out again. The person
+          // has to know that it didn't go through before anything new is sent.
+          if (!payment.lost && this.#payments.some((p) => p.ended)) continue
+          const at = { part: payment.number, parts }
+          await this.#pay(payment, (step) => report({ step, ...at }))
+        }
+      } catch (err) {
+        // Without an answer, what the vault showed before stands.
+        await this.#recheck().catch(() => {})
+        throw this.#stop() ?? err
+      }
+      // The only part was seen a moment ago. With more, a block of an earlier one may be gone.
+      const kept = parts === 1 || (await this.#recheck())
+      const stop = this.#stop()
+      if (stop) {
+        if (stop instanceof WalletError || pass === MOST_PASSES - 1) throw stop
+      } else if (kept) return
     }
+    throw new ConnectionError(true)
+  }
+
+  /** Why it has to stop, if a part is open or ended. An open one comes first: nobody may leave. */
+  #stop(): Error | undefined {
+    if (this.#payments.some((p) => p.lost)) return new ConnectionError(true)
+    const reason = this.#payments.find((p) => p.ended)?.ended
+    // Once the person knows, trying again starts these parts anew.
+    for (const payment of this.#payments) payment.ended = undefined
+    return reason && new WalletError(reason)
   }
 
   /**
-   * Pays one part. Once an answer is lost only the vault can settle it, so that comes first and
-   * last. If its time passed, this stops: whoever sends again has to know that nothing went out.
+   * Whether the vault still shows every part that was done. One that it dropped can land again, so
+   * from then on it counts as sent without an answer.
    */
-  async #pay(part: Part, report: (step: Progress['step']) => void): Promise<void> {
-    if (await this.#settle()) return
+  async #recheck(): Promise<boolean> {
+    const done = this.#payments.flatMap(({ done }) => (done ? [done] : []))
+    const kept = await this.#wallet.kept(done).catch(() => {
+      throw new ConnectionError(true)
+    })
+    for (const payment of this.#payments) {
+      if (!payment.done || kept.has(payment.done)) continue
+      payment.prepared = payment.lost = payment.done
+      payment.done = undefined
+    }
+    return kept.size === done.length
+  }
+
+  /** Pays one part. Once an answer is lost only the vault can settle it, so it has the last word. */
+  async #pay(payment: Payment, report: (step: Progress['step']) => void): Promise<void> {
     try {
-      await this.#attempt(part, report)
+      await this.#attempt(payment, report)
     } catch (err) {
-      if (await this.#settle()) return
-      throw this.#lost ? new ConnectionError(true) : err
+      await this.#settle()
+      if (!payment.done) throw err
     }
   }
 
-  /** True if a lost send landed after all. Throws once it can't. Otherwise it is still open. */
-  async #settle(): Promise<boolean> {
-    if (!this.#lost) return false
-    const outcome = await this.#wallet.outcome(this.#lost).catch(() => 'open' as const)
-    if (outcome === 'open') return false
-    if (typeof outcome === 'object') return true
-    this.#lost = undefined
-    this.#prepared = undefined
-    throw new WalletError(outcome)
+  /** Asks the vault what became of every part whose answer was lost. */
+  async #settle(): Promise<void> {
+    for (const payment of this.#payments) {
+      const { lost } = payment
+      if (!lost) continue
+      const outcome = await this.#wallet.outcome(lost).catch(() => 'open' as const)
+      if (outcome === 'open') continue
+      payment.lost = undefined
+      payment.prepared = undefined
+      if (typeof outcome === 'object') payment.done = lost
+      else payment.ended = outcome
+    }
   }
 
   /**
@@ -97,29 +152,33 @@ export class Withdrawal {
    * proof is made again once, by itself, and always with the same note: the vault takes a note
    * once, however many proofs spend it.
    */
-  async #attempt(part: Part, report: (step: Progress['step']) => void): Promise<void> {
+  async #attempt(payment: Payment, report: (step: Progress['step']) => void): Promise<void> {
     for (let again = false; ; again = true) {
-      if (!this.#prepared) {
+      if (!payment.prepared) {
         report(again ? 'prepare again' : 'prepare')
-        this.#prepared = await this.#wallet.prove(
-          part,
+        payment.prepared = await this.#wallet.prove(
+          payment.part,
           this.#destination,
-          this.#lost?.call.deadline
+          payment.lost?.call.deadline
         )
       }
       report('send')
       try {
-        await this.#wallet.send(this.#prepared)
+        await this.#wallet.send(payment.prepared)
+        payment.done = payment.prepared
+        payment.prepared = undefined
+        payment.lost = undefined
         return
       } catch (err) {
-        if (!neverSent(err)) this.#lost ??= this.#prepared
+        if (!neverSent(err)) payment.lost ??= payment.prepared
         if (!isStale(err)) throw err
         // The vault refused this proof and always will. An earlier send may still have landed.
-        this.#prepared = undefined
+        payment.prepared = undefined
         if (again) throw err
       }
     }
   }
 }
 
-const sum = (parts: readonly Part[]): bigint => parts.reduce((total, p) => total + p.amount, 0n)
+const sum = (payments: readonly Payment[]): bigint =>
+  payments.reduce((total, { part }) => total + part.amount, 0n)
