@@ -51,6 +51,7 @@ const Moving = ({ text }: { text: string }) => (
 
 function News({ state: { wallet } }: { state: AppState }) {
   const t = useUi().texts.home
+  if (wallet.notes.some((n) => n.returning)) return <Moving text={t.returning} />
   const reviewing = wallet.balance > wallet.available
   if (reviewing && wallet.available === 0n) return <Moving text={t.reviewing} />
   if (wallet.balance === 0n) {

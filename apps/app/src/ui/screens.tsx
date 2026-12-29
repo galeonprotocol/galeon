@@ -7,7 +7,7 @@ import { type Ui, UiContext, useUi } from './context.js'
 import { Home } from './home.js'
 import { followKeyboard } from './keyboard.js'
 import { Page } from './page.js'
-import { AddressRow, Alert, Amount, Button, Row, Text } from './parts.js'
+import { AddressRow, Alert, Amount, Button, Message, Row, Text, WholeAddressRow } from './parts.js'
 import { PublicReturn } from './return.js'
 import { type Language, LANGUAGES, plain } from './texts/index.js'
 import { type Draft, newDraft, Withdraw } from './withdraw.js'
@@ -70,7 +70,7 @@ function Wait({ screen: { task } }: Props<'wait'>) {
 }
 
 function Stopped({ app, screen }: Props<'stopped'>) {
-  const { problem, sent, amount } = screen
+  const { problem, sent, amount, inPublic } = screen
   const { texts, money } = useUi()
   const t = texts.stopped
   const unknown = problem === 'unknown'
@@ -82,22 +82,35 @@ function Stopped({ app, screen }: Props<'stopped'>) {
       {canReturnInstead(screen) && (
         <Button quiet onClick={() => void app.openReturn()} text={texts.return.open} />
       )}
-      {!unknown && <Button quiet onClick={() => app.home()} text={texts.back} />}
+      {(!unknown || inPublic) && <Button quiet onClick={() => app.home()} text={texts.back} />}
     </>
   )
   return (
     <Page
-      {...{ look: 'result', topic: 'wait', actions, canExit: !unknown }}
+      {...{ look: 'result', topic: 'wait', actions, canExit: !unknown || inPublic }}
       title={unsure ? t.unsureTitle : unknown ? t.unknownTitle : t.title}
       filled={unknown || sent > 0n ? 0.85 : 0.3}
     >
-      <Alert problem={unsure ? undefined : problem} />
+      {unknown && inPublic ? (
+        <Message role="alert" text={texts.return.unknown} />
+      ) : (
+        <Alert problem={unsure ? undefined : problem} />
+      )}
+      {inPublic && problem !== 'spent' && <Text text={texts.return.again} />}
+      {problem === 'no gas' && (
+        <div class="panel">
+          <WholeAddressRow
+            name={texts.return.yours}
+            address={parseAddress(app.address ?? '') ?? 0n}
+          />
+        </div>
+      )}
       {sent > 0n && <Text strong text={t.partSent(money(sent), money(amount))} />}
       {unsure && <Text text={t.unsure} />}
       {sent > 0n && !unsure && problem !== 'spent' && (
         <Text text={unknown ? t.restUnknown : t.restKept} />
       )}
-      {sent === 0n && !unknown && problem !== 'spent' && <Text text={t.nothingSent} />}
+      {sent === 0n && !unknown && !inPublic && problem !== 'spent' && <Text text={t.nothingSent} />}
     </Page>
   )
 }

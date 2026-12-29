@@ -65,6 +65,7 @@ export const en: Texts = {
     empty: 'No money | has arrived yet',
     emptyHint: 'When a payment arrives, | you will see it here.',
     reviewing: 'A payment arrived. We are checking it.',
+    returning: 'A payment you took out in public | is not confirmed yet.',
     ready: 'You can withdraw | your money now.',
     partReady: 'Part of it | is still being checked.',
     withdraw: 'Withdraw',
@@ -108,6 +109,11 @@ export const en: Texts = {
     choose: 'Choose the payment',
     waiting: 'Being checked',
     checked: 'Checked',
+    returning: 'Sent, not confirmed',
+    unknown: 'The connection dropped | while sending it, and we don’t know | if it went out.',
+    again:
+      'If it did not arrive, | you can try again. | It can only go out once, | and always to your own address.',
+    yours: 'Your address',
     warning:
       'Everyone will be able to see, | forever, | that this payment was yours: | who sent it, the amount | and your address.',
     changeWarning:

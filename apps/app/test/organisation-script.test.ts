@@ -6,6 +6,7 @@ import { inspect } from 'node:util'
 import { Trees, vaultStateOf } from '@galeon/wallet-core'
 import { Transaction, addr } from 'micro-eth-signer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Account } from '../src/chain/account.js'
 import { testAccount } from '../scripts/lib/test-account.js'
 import {
   approvalKeys,
@@ -357,6 +358,18 @@ describe('an account', () => {
     await expect(account.send({ to: 5n, data: '0x01' })).rejects.toThrow('another chain')
     fixed.eth_chainId = 'x'
     await expect(account.send({ to: 5n, data: '0x01' })).rejects.toThrow('unexpected answer')
+    // `latest` asks for the number of the last one in a block, and `pending` for the next free one.
+    const asked: unknown[] = []
+    for (const after of [undefined, 'pending', 'latest'] as const) {
+      const options = { address: 1n, chain: VAULT.chain, after, sign: () => ({ raw: '', tx: '' }) }
+      const listening: Transport = async (method, params) => {
+        if (method === 'eth_getTransactionCount') asked.push(params[1])
+        return '0x1'
+      }
+      const one = new Account({ ...options, transport: listening })
+      await one.send({ to: 5n, data: '0x01' }).catch(() => {})
+    }
+    expect(asked).toEqual(['pending', 'pending', 'latest'])
     expect(chain.seen).toEqual([])
     expect(inspect(account)).not.toContain(payer.slice(2))
   })

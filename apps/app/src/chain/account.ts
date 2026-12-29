@@ -14,10 +14,15 @@ export interface AccountOptions {
   readonly chain: bigint
   readonly transport: Transport
   /**
-   * `pending` puts each transaction after the last one. `latest` takes the place of one that isn't
-   * in a block yet, so that sending the same call again can't pay gas twice.
+   * `pending` puts each transaction after the last one. `latest` gives it the same number as one that
+   * isn't in a block yet, so only one of them can land and pay gas.
    */
   readonly after?: 'pending' | 'latest'
+  /**
+   * Most wei a transaction may cost. The node names the price, so without a limit it could spend all
+   * the account has. With one, it is also checked that the account has enough.
+   */
+  readonly most?: bigint
 }
 
 const big = (x: unknown): bigint => {
@@ -40,14 +45,6 @@ export class Account implements Sender {
     return result
   }
 
-  /** Whether the account has enough for the most this call can cost. */
-  async canPay(call: Call): Promise<boolean> {
-    const balance = big(await this.options.transport('eth_getBalance', [this.#own, 'latest']))
-    if (balance === 0n) return false
-    const { gasLimit, maxFeePerGas } = await this.#prepare(call)
-    return balance >= gasLimit * maxFeePerGas
-  }
-
   get #own(): string {
     return hexAddress(this.address)
   }
@@ -56,6 +53,8 @@ export class Account implements Sender {
     const signed = await this.#prepare(call)
       .then((ready) => this.options.sign(ready, call.to))
       .catch((err: unknown) => {
+        if (err instanceof NotSent) throw err
+        if (err instanceof ConnectionError) throw new NotSent('offline')
         throw new NotSent(err instanceof Error ? err.message : 'unknown')
       })
     // Known before it leaves, so a lost answer doesn't lose the transaction.
@@ -76,12 +75,16 @@ export class Account implements Sender {
       transport('eth_maxPriorityFeePerGas', []),
     ])
     if (big(chain) !== this.options.chain) throw new Error('the endpoint is on another chain')
-    return {
-      data,
-      nonce: big(nonce),
-      gasLimit: (big(gas) * 12n) / 10n,
-      maxFeePerGas: big(price) * 2n + big(tip),
-      maxPriorityFeePerGas: big(tip),
-    }
+    const gasLimit = (big(gas) * 12n) / 10n
+    const maxFeePerGas = big(price) * 2n + big(tip)
+    await this.#afford(gasLimit * maxFeePerGas)
+    return { data, nonce: big(nonce), gasLimit, maxFeePerGas, maxPriorityFeePerGas: big(tip) }
+  }
+
+  async #afford(cost: bigint): Promise<void> {
+    const { transport, most } = this.options
+    if (most === undefined) return
+    const balance = big(await transport('eth_getBalance', [this.#own, 'latest']))
+    if (cost > most || cost > balance) throw new NotSent('no gas')
   }
 }

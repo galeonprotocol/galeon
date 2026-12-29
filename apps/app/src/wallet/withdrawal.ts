@@ -46,6 +46,11 @@ export class Withdrawal {
   readonly #wallet: WalletSession
   readonly #payments: readonly Payment[]
   readonly #prove: Prove
+  /**
+   * Sending it again can do no harm, so nobody has to wait for a lost answer, and the reason it
+   * stopped is the last one.
+   */
+  #repeatable = false
 
   private constructor(wallet: WalletSession, parts: readonly Part[], prove: Prove) {
     this.#wallet = wallet
@@ -65,7 +70,9 @@ export class Withdrawal {
 
   /** Takes one whole note to the owner's own address, in the open. */
   static publicReturn(wallet: WalletSession, note: Part): Withdrawal {
-    return new Withdrawal(wallet, [note], (part) => wallet.proveReturn(part))
+    const run = new Withdrawal(wallet, [note], (part) => wallet.proveReturn(part))
+    run.#repeatable = true
+    return run
   }
 
   get amount(): bigint {
@@ -94,7 +101,7 @@ export class Withdrawal {
       } catch (err) {
         // Without an answer, what the vault showed before stands.
         await this.#recheck().catch(() => {})
-        throw this.#stop() ?? err
+        throw this.#repeatable ? err : (this.#stop() ?? err)
       }
       // The only part was seen a moment ago. With more, a block of an earlier one may be gone.
       const kept = parts === 1 || (await this.#recheck())

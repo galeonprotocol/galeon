@@ -29,7 +29,13 @@ describe('receiving', () => {
 
     expect(await approvals.review(tx)).toBe(true)
     const ready = await ana.view()
-    const note = { nullifier: expect.any(BigInt), approved: true, small: false, change: false }
+    const note = {
+      nullifier: expect.any(BigInt),
+      approved: true,
+      small: false,
+      change: false,
+      returning: false,
+    }
     // Only what choosing needs. The note's secret stays in the wallet.
     const notes = [{ ...note, note: { value: 75n * USDC } }]
     expect(ready).toMatchObject({ available: 75n * USDC })

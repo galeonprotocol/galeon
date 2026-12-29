@@ -64,7 +64,9 @@ const REASONS: Readonly<Record<string, Problem>> = {
 
 export function problemOf(err: unknown): Problem {
   if (err instanceof ConnectionError) return err.unanswered ? 'unknown' : 'offline'
-  if (err instanceof NotSent) return err.code === 'no gas' ? 'no gas' : 'sender'
+  if (err instanceof NotSent) {
+    return err.code === 'no gas' || err.code === 'offline' ? err.code : 'sender'
+  }
   if (err instanceof WalletError) return REASONS[err.reason] ?? 'failed'
   if (err instanceof ProverError) return REASONS[err.code] ?? 'failed'
   return 'failed'

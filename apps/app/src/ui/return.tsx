@@ -37,7 +37,7 @@ export function PublicReturn({ app, screen: { notes } }: Props) {
             <Option
               key={note.nullifier}
               {...{ group: 'payment', checked: note === chosen }}
-              title={note.approved ? t.checked : t.waiting}
+              title={note.returning ? t.returning : note.approved ? t.checked : t.waiting}
               value={texts.usdc(money(note.note.value))}
               choose={() => setChosen(note)}
             />
@@ -47,7 +47,7 @@ export function PublicReturn({ app, screen: { notes } }: Props) {
       <Text strong text={chosen.change ? t.changeWarning : t.warning} />
       <Text strong text={t.stays} />
       <Text text={t.needs} />
-      {!chosen.approved && <Text text={t.wait} />}
+      {!chosen.approved && !chosen.returning && <Text text={t.wait} />}
       <div class="panel">
         <WholeAddressRow name={t.to} address={parseAddress(app.address ?? '') ?? 0n} />
       </div>

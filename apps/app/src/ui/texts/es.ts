@@ -66,6 +66,7 @@ export const es = {
     empty: 'Todavía no | le ha llegado dinero',
     emptyHint: 'Cuando llegue un pago, | lo verá aquí.',
     reviewing: 'Le llegó un pago. Lo estamos revisando.',
+    returning: 'Falta confirmar | un pago que sacó en público.',
     ready: 'Ya puede retirar | su dinero.',
     partReady: 'Una parte | todavía está en revisión.',
     withdraw: 'Retirar',
@@ -110,6 +111,11 @@ export const es = {
     choose: 'Elija el pago',
     waiting: 'En revisión',
     checked: 'Ya revisado',
+    returning: 'Enviado, sin confirmar',
+    unknown: 'Se cortó la conexión | al enviarlo, y no sabemos | si salió.',
+    again:
+      'Si no llegó, | puede intentarlo otra vez. | Solo puede salir una vez, | y siempre a su propia dirección.',
+    yours: 'Su dirección',
     warning:
       'Todos podrán ver, | para siempre, | que este pago era suyo: | quién lo envió, el monto | y su dirección.',
     changeWarning:

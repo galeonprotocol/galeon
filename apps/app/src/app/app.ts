@@ -69,7 +69,7 @@ export interface Services {
 
 /** Problems of a private withdrawal that trying again may not solve. Nothing is on its way. */
 const NO_WAY_OUT: ReadonlySet<Problem> = new Set([
-  ...(['changed', 'download', 'file', 'sender', 'failed'] as const),
+  ...(['expired', 'changed', 'download', 'file', 'sender', 'failed'] as const),
 ])
 /** Whether a withdrawal that stopped can give way to a public return. */
 export const canReturnInstead = (screen: Screen): boolean =>
@@ -149,11 +149,14 @@ export class App {
     }
   }
 
-  /** Goes home, except while something is running or an answer is missing. */
+  /**
+   * Goes home, except while something is running or an answer is missing. A public return can wait
+   * for its answer there, because the vault takes it once and only this person gets the money.
+   */
   async home(): Promise<void> {
     const { screen } = this.#state
     if (!this.#session || screen.name === 'wait') return
-    if (screen.name === 'stopped' && screen.problem === 'unknown') return
+    if (screen.name === 'stopped' && screen.problem === 'unknown' && !screen.inPublic) return
     this.#withdrawal = undefined
     this.#outdate()
     this.#show({ name: 'home' })

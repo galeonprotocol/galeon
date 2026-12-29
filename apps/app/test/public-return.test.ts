@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import type { CircuitName } from '@galeon/wallet-core'
 import { ApprovalService, Organisation } from '../scripts/lib/organisation.js'
-import { App } from '../src/app/app.js'
+import { App, canReturnInstead } from '../src/app/app.js'
+import type { Problem } from '../src/app/problem.js'
 import { formatAddress } from '../src/app/format.js'
 import { galeonVault } from '../src/chain/galeon-vault.js'
 import { Rpc } from '../src/chain/rpc.js'
@@ -78,7 +79,20 @@ async function opened({ gas = true } = {}) {
   }
   await pay()
   const skip = (seconds: number) => void (clock += seconds)
-  return { vault: own, skip, approvals, app, accounts, owner, pay, first, proved, calls, relay }
+  return {
+    vault: own,
+    skip,
+    approvals,
+    app,
+    accounts,
+    owner,
+    pay,
+    first,
+    proved,
+    calls,
+    relay,
+    connected,
+  }
 }
 
 describe('taking a payment back in the open', () => {
@@ -138,6 +152,15 @@ describe('taking a payment back in the open', () => {
 })
 
 describe('when the private withdrawal cannot go on', () => {
+  it('is offered when nothing is on its way, and only then', () => {
+    const at = (problem: Problem, inPublic = false) =>
+      canReturnInstead({ name: 'stopped', problem, sent: 0n, amount: 1n, inPublic })
+    for (const problem of ['expired', 'changed', 'download', 'file', 'sender', 'failed'] as const) {
+      expect([problem, at(problem), at(problem, true)]).toEqual([problem, true, false])
+    }
+    for (const problem of ['unknown', 'offline', 'spent'] as const) expect(at(problem)).toBe(false)
+  })
+
   it('is offered for approved money too', async () => {
     const { app, vault, owner, pay, first, accounts, relay } = await opened()
     relay.down = true
@@ -194,23 +217,81 @@ describe('nobody pays or signs twice', () => {
     expect(accounts.sent).toHaveLength(1)
   })
 
-  it('when the call is lost, and nobody may leave until it is known', async () => {
+  it('when the call is lost and goes out again', async () => {
     const { app, vault, owner, first, accounts, proved, calls } = await opened()
     accounts.lose('call')
     await app.openReturn()
     await app.returnInPublic(first())
     const unknown = { name: 'stopped', problem: 'unknown', sent: 0n, inPublic: true }
     expect(app.state.screen).toMatchObject(unknown)
-    await app.home()
     await app.openReturn()
     expect(app.state.screen).toMatchObject(unknown)
     await Promise.all([app.retry(), app.retry()])
     expect(app.state.screen).toMatchObject({ name: 'done', inPublic: true })
     expect(vault.paidTo(owner)).toBe(PAID)
     expect(accounts.sent).toHaveLength(1)
-    // The same call went out again, with the same deadline.
     expect(proved).toEqual(['ragequit'])
     expect(calls[1]).toBe(calls[0])
+  })
+
+  it('when the person goes home with a call that may still land', async () => {
+    const { app, vault, owner, first, pay, accounts } = await opened()
+    await pay(20n * USDC, true)
+    accounts.hold()
+    await app.openReturn()
+    await app.returnInPublic(first())
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'unknown' })
+    // The node has both now, with the same number, so only one can cost gas.
+    await app.retry()
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'unknown' })
+    await app.home()
+    const { wallet } = app.state
+    expect(wallet).toMatchObject({ balance: PAID + 20n * USDC, available: 20n * USDC })
+    expect(wallet.notes.map((n) => n.returning)).toEqual([true, false])
+    // It can be tried again from there, and the first one lands meanwhile.
+    await app.openReturn()
+    const again = first()
+    await accounts.release()
+    await app.returnInPublic(again)
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'spent' })
+    await app.home()
+    expect(app.state.wallet).toMatchObject({ balance: 20n * USDC, available: 20n * USDC })
+    expect(vault.paidTo(owner)).toBe(PAID)
+    expect(accounts.sent).toHaveLength(1)
+  })
+
+  it('keeps a payment with an open return out of private withdrawals', async () => {
+    const { app, pay, relay, accounts, vault } = await opened()
+    await pay(20n * USDC, true)
+    relay.down = true
+    app.openWithdraw()
+    await app.withdraw({ amount: 'all', destination: formatAddress(SHOP) })
+    await app.openReturn()
+    const { screen } = app.state
+    const approved = screen.name === 'return' && screen.notes.find((n) => n.approved)
+    if (!approved) throw new Error('not offered')
+    accounts.lose('call')
+    await app.returnInPublic(approved.nullifier)
+    await app.home()
+    expect(app.state.wallet.available).toBe(0n)
+    relay.down = false
+    app.openWithdraw()
+    expect(app.state.screen.name).toBe('home')
+    expect(vault.paidTo(SHOP)).toBe(0n)
+  })
+
+  it('takes two payments back, one after the other', async () => {
+    const { app, vault, owner, first, pay, accounts } = await opened()
+    await pay(5n * USDC)
+    await app.openReturn()
+    await app.returnInPublic(first())
+    const one = vault.paidTo(owner)
+    await app.home()
+    await app.openReturn()
+    await app.returnInPublic(first())
+    expect(app.state.screen).toMatchObject({ name: 'done', amount: PAID + 5n * USDC - one })
+    expect(vault.paidTo(owner)).toBe(PAID + 5n * USDC)
+    expect(accounts.sent).toHaveLength(2)
   })
 
   it('when its time runs out, because the first call may still land', async () => {
@@ -234,6 +315,51 @@ describe('nobody pays or signs twice', () => {
 })
 
 describe('what stops it', () => {
+  it('says the last reason, also after a call was lost, and lets the person leave', async () => {
+    const { app, first, accounts, owner } = await opened()
+    accounts.lose('call')
+    await app.openReturn()
+    await app.returnInPublic(first())
+    accounts.fund(owner, 1n)
+    await app.retry()
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'no gas' })
+    await app.home()
+    expect(app.state.screen.name).toBe('home')
+  })
+
+  it('does not blame a service, or the person, for a node that fails', async () => {
+    const { app, first, accounts, owner, vault } = await opened()
+    for (const method of ['eth_gasPrice', 'eth_getBalance', 'eth_estimateGas']) {
+      accounts.fail(method)
+      await app.openReturn()
+      await app.returnInPublic(first())
+      expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'offline' })
+      await app.home()
+      expect(app.state.wallet.notes[0].returning).toBe(false)
+    }
+    // A price that would take more than 0.005 ETH isn't paid.
+    accounts.price(10n ** 10n)
+    await app.openReturn()
+    await app.returnInPublic(first())
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'no gas' })
+    expect([accounts.sent, vault.paidTo(owner)]).toEqual([[], 0n])
+  })
+
+  it('is tried first, so that a refused one costs nothing', async () => {
+    const { app, first, accounts, connected, calls } = await opened()
+    accounts.lose('call')
+    await app.openReturn()
+    await app.returnInPublic(first())
+    const [call] = calls
+    const asked = accounts.asked.length
+    const late = { ...call, terms: { ...call.terms, deadline: 1n } }
+    const sign = () => {
+      throw new Error('signed')
+    }
+    expect(await refusal(connected.publicReturn(late, sign))).toBe('deadline')
+    expect(accounts.asked.slice(asked)).toEqual(['eth_call'])
+  })
+
   it('says so when the address has nothing to pay the network with', async () => {
     const { app, vault, owner, first, accounts } = await opened({ gas: false })
     for (const balance of [0n, 1n]) {

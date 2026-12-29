@@ -36,6 +36,7 @@ import {
   type VaultHistory,
   type WithdrawCall,
   checkAddress,
+  neverSent,
   withdrawTerms,
 } from '../vault/vault.js'
 import { type Amount, type Part, choose, type Choice } from './choose.js'
@@ -71,7 +72,7 @@ export interface WalletView {
   /** Payments sealed to this person that the wallet can't use. They aren't in the balance. */
   readonly setAside: number
   /** What a withdrawal can choose from. */
-  readonly notes: readonly (Choice & Pick<Held, 'change'>)[]
+  readonly notes: readonly (Choice & Pick<Held, 'change' | 'returning'>)[]
 }
 
 /** A proved withdrawal, ready to send. It can be sent again without paying twice. */
@@ -100,6 +101,8 @@ export interface Held {
   readonly small: boolean
   /** What is left of a payment after a withdrawal. */
   readonly change: boolean
+  /** A public return of it went out and isn't in the vault. No private withdrawal may use it. */
+  readonly returning: boolean
 }
 
 export interface SessionOptions {
@@ -118,6 +121,8 @@ export class WalletSession {
   /** Own notes this wallet saw spent, however it happened, and the last history it believed. */
   readonly #confirmed = new Set<bigint>()
   #seen: VaultHistory | undefined
+  /** Notes with a public return on its way, as far as anyone knows. */
+  readonly #returning = new Set<bigint>()
 
   private constructor(
     vault: Vault,
@@ -172,8 +177,8 @@ export class WalletSession {
       small: sum(ready.filter((h) => h.small)),
       payments,
       setAside,
-      notes: held.map(({ nullifier, approved, small, change, note: { value } }) => ({
-        ...{ nullifier, approved, small, change, note: { value } },
+      notes: held.map(({ nullifier, approved, small, change, returning, note: { value } }) => ({
+        ...{ nullifier, approved, small, change, returning, note: { value } },
       })),
     }
   }
@@ -259,7 +264,7 @@ export class WalletSession {
     if (history.time >= deadlineOf(prepared)) throw new WalletError('deadline')
     let failed: unknown = new ConnectionError(true)
     try {
-      if (isReturn(prepared)) await this.#vault.publicReturn(prepared.call, this.#sign)
+      if (isReturn(prepared)) await this.#sendReturn(prepared)
       else await this.#vault.withdraw(prepared.call)
     } catch (err) {
       failed = err
@@ -267,6 +272,17 @@ export class WalletSession {
     const done = await this.find(prepared).catch(() => undefined)
     if (done) return done
     throw failed
+  }
+
+  async #sendReturn({ call, nullifier }: PreparedReturn): Promise<void> {
+    const earlier = this.#returning.has(nullifier)
+    this.#returning.add(nullifier)
+    try {
+      await this.#vault.publicReturn(call, this.#sign)
+    } catch (err) {
+      if (!earlier && neverSent(err)) this.#returning.delete(nullifier)
+      throw err
+    }
   }
 
   /** The withdrawal in the vault, if it went through. */
@@ -365,9 +381,10 @@ export class WalletSession {
       .map(({ note, nullifier, commitment }) => ({
         note,
         nullifier,
-        approved: approved(note),
+        approved: approved(note) && !this.#returning.has(nullifier),
         small: small.has(commitment),
         change: change.has(commitment),
+        returning: this.#returning.has(nullifier),
       }))
     return { log, held, payments, time, setAside: setAside.filter((x) => x.mine).length }
   }

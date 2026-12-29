@@ -8,7 +8,6 @@ import type { chainOver } from './chain.js'
 
 type Chain = Pick<ReturnType<typeof chainOver>, 'send' | 'transport'>
 const GAS = 500_000n
-const PRICE = 1_000_000_000n
 const hex = (x: bigint | number) => '0x' + x.toString(16)
 
 export function withAccounts(chain: Chain, chainId: bigint) {
@@ -18,6 +17,11 @@ export function withAccounts(chain: Chain, chainId: bigint) {
   /** Transactions that reached a block, by who sent them. */
   const sent: bigint[] = []
   let losing: 'call' | 'answer' | undefined
+  let price = 1_000_000_000n
+  let failing: string | undefined
+  /** Transactions the node took and no block has yet. */
+  let held: string[] | undefined
+  const asked: string[] = []
 
   async function land(raw: string): Promise<string> {
     const tx = Transaction.fromHex(raw)
@@ -29,7 +33,7 @@ export function withAccounts(chain: Chain, chainId: bigint) {
       throw new ConnectionError()
     if (balance < gasLimit * maxFeePerGas) throw new ConnectionError()
     nonces.set(from, Number(nonce) + 1)
-    balances.set(from, balance - GAS * PRICE)
+    balances.set(from, balance - GAS * price)
     const done = '0x' + (await chain.send({ to: BigInt(to), data, from }))
     const hash = '0x' + tx.hash.replace(/^0x/, '')
     names.set(hash, await chain.transport('eth_getTransactionReceipt', [done]))
@@ -40,17 +44,29 @@ export function withAccounts(chain: Chain, chainId: bigint) {
   const transport: Transport = async (method, params) => {
     const [first] = params as [string & { from: string; to: string; data: string }]
     const of = () => BigInt(first)
+    asked.push(method)
+    if (method === failing) {
+      failing = undefined
+      throw new ConnectionError()
+    }
     if (method === 'eth_chainId') return hex(chainId)
-    if (method === 'eth_gasPrice') return hex(PRICE)
+    if (method === 'eth_gasPrice') return hex(price)
     if (method === 'eth_maxPriorityFeePerGas') return '0x1'
     if (method === 'eth_getBalance') return hex(balances.get(of()) ?? 0n)
-    if (method === 'eth_getTransactionCount') return hex(nonces.get(of()) ?? 0)
+    if (method === 'eth_getTransactionCount') {
+      const waiting = params[1] === 'pending' ? (held?.length ?? 0) : 0
+      return hex((nonces.get(of()) ?? 0) + waiting)
+    }
     if (method === 'eth_estimateGas') {
       await chain.transport('eth_call', [first, 'latest'])
       return hex(GAS)
     }
     if (method === 'eth_getTransactionReceipt' && names.has(first)) return names.get(first)
     if (method !== 'eth_sendRawTransaction') return chain.transport(method, params)
+    if (held) {
+      held.push(first)
+      throw new ConnectionError()
+    }
     const lost = losing
     losing = undefined
     if (lost === 'call') throw new ConnectionError()
@@ -61,6 +77,18 @@ export function withAccounts(chain: Chain, chainId: bigint) {
   return {
     transport,
     sent,
+    /** Every request, in order. */
+    asked,
+    /** The next request of this kind fails. */
+    fail: (method: string) => void (failing = method),
+    price: (wei: bigint) => void (price = wei),
+    /** The node takes transactions, doesn't answer and puts them in no block until `release`. */
+    hold: () => void (held = []),
+    release: async () => {
+      const waiting = held ?? []
+      held = undefined
+      for (const raw of waiting) await land(raw).catch(() => {})
+    },
     fund: (owner: bigint, value = 10n ** 18n) => void balances.set(owner, value),
     /** Loses the next transaction on its way, or only its answer. */
     lose: (what: typeof losing) => void (losing = what),

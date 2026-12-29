@@ -70,6 +70,8 @@ interface Blocks {
 
 /** Seconds the owner's signature stays valid. */
 const SIGNATURE_TIME = 1800n
+/** Most a public return may cost the person, in wei: 0.005 ETH. */
+const MOST_GAS_COST = 5n * 10n ** 15n
 /** Requests for logs after which a long read keeps what it has. */
 const PAGES_KEPT = 20
 
@@ -119,14 +121,9 @@ export class ChainVault implements PayingVault {
     const { rpc, binding } = this.#options
     const { chain, vault } = this.identity
     const account = { address: call.terms.owner, sign, chain, transport: rpc.transport }
-    const own = new Account({ ...account, after: 'latest' })
+    const own = new Account({ ...account, after: 'latest', most: MOST_GAS_COST })
     const data = binding.encodePublicReturn(call)
-    const sent = { to: vault, data, from: own.address }
-    await this.#try(sent)
-    const able = await own.canPay(sent).catch(() => {
-      throw new ConnectionError()
-    })
-    if (!able) throw new NotSent('no gas')
+    await this.#try({ to: vault, data, from: own.address })
     return this.#send(data, false, own)
   }
 
