@@ -227,7 +227,7 @@ jobs:
   test-contracts:
     name: Test Contracts
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     env:
       # Forge can only use the compiler installed below, and fails if it isn't there.
       FOUNDRY_OFFLINE: true
