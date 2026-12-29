@@ -6,6 +6,7 @@
 {"component":"@galeon/relay","license":"GPL-3.0-or-later","flags":["GPL-family"]}
 {"component":"@galeon/site","license":"MIT","flags":["MIT"]}
 {"component":"@galeon/stealth","license":"MIT","flags":["MIT"]}
+{"component":"@galeon/vault-abi","license":"GPL-3.0-or-later","flags":["GPL-family"]}
 {"component":"@galeon/wallet-core","license":"GPL-3.0-or-later","flags":["GPL-family"]}
 {"component":"galeon","license":"GPL-3.0-or-later","flags":["GPL-family"]}
 {"id":"@adraffy/ens-normalize@1.10.1","license":"MIT","flags":["MIT"],"prod":["@galeon/app","@galeon/prover","@galeon/wallet-core"],"dev":["@galeon/circuits"]}

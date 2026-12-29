@@ -2,13 +2,15 @@
 // A node that keeps what it is given, changes branch, mixes blocks or never finishes.
 import { type ExitEvent, type WalletEvent, Trees, vaultStateOf } from '@galeon/wallet-core'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { Rpc, type Transport, httpTransport, readJson } from '../src/chain/rpc.js'
+import { CallRefused, Rpc, type Transport, httpTransport, readJson } from '../src/chain/rpc.js'
 import { NotSent } from '../src/chain/sender.js'
 import { ConnectionError, type VaultHistory } from '../src/vault/vault.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
 import { Withdrawal } from '../src/wallet/withdrawal.js'
 import { ApprovalService, Organisation } from '../scripts/lib/organisation.js'
-import { chainOver, jsonBinding, pack, unpack } from './double/chain.js'
+import { galeonVault } from '../src/chain/galeon-vault.js'
+import { answer as encoded, callOf, readAnswer } from './double/abi.js'
+import { chainOver } from './double/chain.js'
 import { SimulatedVault } from './double/simulated-vault.js'
 import { PAYER, SHOP, USDC, VAULT, deviceClock, prover, refusal, verify } from './setup.js'
 
@@ -41,7 +43,11 @@ async function network() {
 }
 
 const nameOf = (method: string, params: readonly unknown[]): string | undefined =>
-  method === 'eth_call' ? unpack((params[0] as { data: string }).data).name : undefined
+  method === 'eth_call' ? callOf((params[0] as { data: string }).data).name : undefined
+
+/** An owner record with something in it changed. */
+const record = (data: unknown, change: object) =>
+  encoded('ownerRecord', { ...readAnswer('ownerRecord', data as string), ...change })
 
 /** Puts another account's public exit of `nullifier` at the end of the history. */
 function exitOf(read: VaultHistory, nullifier: bigint): VaultHistory {
@@ -79,9 +85,9 @@ describe('a withdrawal', () => {
     const deadlines: bigint[] = []
     let busy = true
     const send = async (call: Parameters<typeof chain.send>[0]) => {
-      const { name, args } = unpack(call.data)
+      const { name, args } = callOf(call.data)
       if (name !== 'withdraw') return chain.send(call)
-      deadlines.push(args.deadline)
+      deadlines.push((args.terms as { deadline: bigint }).deadline)
       if (busy) throw new NotSent('too_large')
       return chain.send(call)
     }
@@ -257,20 +263,25 @@ describe('the key a payment is sealed to', () => {
       approvals,
       PAYER
     )
-    for (const swap of [{ pub: theirs }, { nkh: 5n }, { auth: 5n }]) {
+    for (const swap of [
+      { viewingKey: '0x' + theirs },
+      { nullifyingKeyHash: 5n },
+      { authDigest: 5n },
+    ]) {
       through(async (real, method, params) => {
         const answer = await real()
-        if (nameOf(method, params) !== 'owner') return answer
+        if (nameOf(method, params) !== 'ownerRecord') return answer
         asked.push(params[1])
-        const { keys, nonce } = unpack(answer as string)
-        return pack({ keys: { ...keys, ...swap }, nonce })
+        return record(answer, swap)
       })
       expect(await refusal(paying.pay(ana.owner, USDC))).toBe('owner record')
     }
     expect(asked).not.toContain('latest')
     // Nor can the node deny one, or make one up.
     through(async (real, method, params) =>
-      nameOf(method, params) === 'owner' ? pack({ nonce: 0n }) : real()
+      nameOf(method, params) === 'ownerRecord'
+        ? record(await real(), { registered: false })
+        : real()
     )
     expect(await refusal(paying.pay(ana.owner, USDC))).toBe('owner record')
     through(undefined)
@@ -322,9 +333,9 @@ it('reads the same money whatever the case of the letters in its hex', async () 
   const upper = (x: unknown): unknown =>
     typeof x === 'string' && /^[0-9a-f]{64,}$/.test(x) ? x.toUpperCase() : x
   const binding = {
-    ...jsonBinding,
-    decodeLog: (raw: Parameters<typeof jsonBinding.decodeLog>[0]) => {
-      const log = jsonBinding.decodeLog(raw)
+    ...galeonVault,
+    decodeLog: (raw: Parameters<typeof galeonVault.decodeLog>[0]) => {
+      const log = galeonVault.decodeLog(raw)
       if (!log) return log
       const loud = Object.fromEntries(Object.entries(log).map(([k, v]) => [k, upper(v)]))
       if (log.kind === 'keys') loud.keys = { ...log.keys, pub: log.keys.pub.toUpperCase() }
@@ -344,9 +355,10 @@ describe('a read', () => {
   it('stops asking when its time is over', async () => {
     const { chain } = await network()
     let pages = 0
+    let summary = (): Promise<unknown> => new Promise(() => {})
     const endless: Transport = async (method) => {
       if (method === 'eth_getBlockByNumber') return block(1_000_000)
-      if (method !== 'eth_getLogs') return pack({})
+      if (method !== 'eth_getLogs') return summary()
       pages++
       await new Promise((done) => setTimeout(done, 1))
       return []
@@ -357,6 +369,13 @@ describe('a read', () => {
     expect(asked).toBeGreaterThan(0)
     await new Promise((done) => setTimeout(done, 60))
     expect(pages).toBe(asked)
+    // Also when another part of the read failed long before.
+    summary = async () => '0x'
+    const other = chain.connect({ rpc: new Rpc(endless, 100), readTime: 60_000 })
+    await expect(other.history()).rejects.toEqual(new ConnectionError())
+    const last = pages
+    await new Promise((done) => setTimeout(done, 60))
+    expect(pages - last).toBeLessThan(3)
   })
 
   it('carries on from where the last one ran out of time', async () => {
@@ -402,7 +421,7 @@ describe('a read', () => {
     const seen: string[] = []
     const far: Transport = async (method) => {
       seen.push(method)
-      return method === 'eth_getBlockByNumber' ? block(2 ** 40) : pack({})
+      return method === 'eth_getBlockByNumber' ? block(2 ** 40) : '0x'
     }
     const vault = chain.connect({ rpc: new Rpc(far, 100) })
     await expect(vault.history()).rejects.toEqual(new ConnectionError())
@@ -420,6 +439,21 @@ describe('a read', () => {
     expect(others[1]).toBe(others[0])
     expect(others[2]).toBe(others[0])
     expect(others[0]).not.toBe(one)
+  })
+
+  it('has no answer when the node refuses it, and says nothing about what was sent', async () => {
+    const { chain, rpc, ana, pay, through } = await network()
+    await pay(USDC)
+    const run = await Withdrawal.plan(ana, 'all', SHOP)
+    const refused = ['eth_getBlockByNumber', 'eth_getLogs', 'eth_call']
+    for (const bad of refused) {
+      through((real, method) => {
+        if (method === bad) throw new CallRefused('0x12345678')
+        return real()
+      })
+      await expect(chain.connect({ rpc }).history()).rejects.toEqual(new ConnectionError())
+      if (bad === 'eth_call') await expect(run.run(() => {})).rejects.toEqual(new ConnectionError())
+    }
   })
 
   it('goes on after one that failed', async () => {

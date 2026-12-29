@@ -6,12 +6,12 @@ import { approvalSummary, httpApprovals, parseApprovals } from '../src/chain/app
 import type { VaultLog } from '../src/chain/binding.js'
 import { connect } from '../src/chain/connect.js'
 import { walletEvents } from '../src/chain/events.js'
+import { galeonVault } from '../src/chain/galeon-vault.js'
 import { type Deployment, deployed } from '../src/chain/deployment.js'
 import { parseNetwork } from '../src/chain/network.js'
 import { CallRefused, type RawLog, Rpc, httpTransport } from '../src/chain/rpc.js'
 import { CallReverted, NotSent, relaySender } from '../src/chain/sender.js'
 import { ConnectionError } from '../src/vault/vault.js'
-import { jsonBinding } from './double/chain.js'
 import { VAULT, refusal } from './setup.js'
 
 const reply = (body: unknown, ok = true) =>
@@ -68,7 +68,7 @@ describe('the network file', () => {
     vi.stubGlobal('fetch', get)
     const pinned = (url: string) => ({ url, sha256: '' })
     const files = { wasm: pinned('https://app.example/a'), zkey: pinned('https://app.example/b') }
-    const services = connect({ network: file, binding: jsonBinding }, files, '/prover.js')
+    const services = connect({ network: file, binding: galeonVault }, files, '/prover.js')
     expect(services.vault.identity.chain).toBe(84532n)
     expect(get).not.toHaveBeenCalled()
     await expect(services.prepare?.()).rejects.toThrow('artifact download')
@@ -83,12 +83,12 @@ describe('a deployment', () => {
 
   it('has no field that would be published for nothing', () => {
     const extra = { ...network, adminKey: 'x' } as Deployment['network']
-    expect(() => deployed({ network: extra, binding: jsonBinding })).toThrow('"adminKey"')
+    expect(() => deployed({ network: extra, binding: galeonVault })).toThrow('"adminKey"')
   })
 
   it('says what is missing', () => {
     expect(() => deployed(undefined)).toThrow('Fill in apps/app/src/chain/deployment.ts')
-    const half = { network, binding: jsonBinding }
+    const half = { network, binding: galeonVault }
     expect(() => deployed(half)).toThrow('The field "vault" in apps/app/src/chain/deployment.ts')
     expect(() => connect(undefined, {} as never, '')).toThrow('no vault to talk to')
   })

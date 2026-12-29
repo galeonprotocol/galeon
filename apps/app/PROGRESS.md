@@ -6,7 +6,7 @@
 - Nothing is simulated in the published build. It stops without a vault, and if code of the tests gets in.
 - Withdrawals survive a lost answer, no connection, a payment that waits for approval and a stale proof.
 - Generated withdrawals over a vault that drops, delays and reorders answers. In those runs, what left the vault matches what the app said.
-- Public exits by anyone are read, through the `exit` log in `src/chain/binding.ts`.
+- Public returns by anyone are read, through the vault's `PublicReturn` event.
 - Received payments under 1 USDC stay out of withdrawals until the person adds them.
 - The circuit files download in the background once the wallet is created.
 - The approved design in `src/ui`, for phones and computers, in Spanish and English. It follows the language of the device, and every screen has the switch.
@@ -18,13 +18,15 @@
 - A deployed vault over RPC: events, summary, key registration, withdrawal and a sender interface. Tested against a double with real proofs and signatures.
 - Calls go through the relay of `apps/relay`. Tested against the relay's own server on a local chain, with repeated calls, lost answers, reverts and expired calls.
 - Reads are tied to one block by its hash, and only a finalized block ends a withdrawal whose answer was lost. Tested against a node that changes branch, mixes blocks, answers without end and swaps keys.
+- The encoding of the test vault, in `src/chain/galeon-vault.ts`, from the ABI in `packages/vault-abi`. Tested against viem and the shared vectors, valid and altered, and in the whole flow against a double with the same ABI.
 - A script for the organisation's side of a test network.
 - A CI job with the published test keys of `packages/circuits`, the ones the vault verifies with.
 
 ## Not done
 
-- No contract yet. `src/chain/deployment.ts` is empty until there are an ABI and addresses, so the app can't be built for publishing and nothing has run against a deployed vault.
-- Making a public exit from the app. It only reads those of others.
+- Nothing has run against the contract's own code. `src/chain/deployment.ts` is empty until the test vault has an address, so the app can't be built for publishing.
+- The vault's `paused` and `switchedOff` flags aren't read, so the app doesn't tell the person.
+- Making a public return from the app. It only reads those of others.
 - Restore.
 - The app doesn't say so when the approvals list is missing. The money shows as waiting.
 - A withdrawal of several payments goes to one address, so those transfers can be linked.
@@ -44,5 +46,5 @@
 
 - Try the design on the reference phone and with recipients.
 - Keys with a public setup record, [#92](https://github.com/galeonprotocol/galeon/issues/92). The test keys are a download that expires after 90 days.
-- The ABI and addresses of the test vault, then the whole flow on a test network, [#27](https://github.com/galeonprotocol/galeon/issues/27).
+- The address of the test vault, then the whole flow on a test network, [#27](https://github.com/galeonprotocol/galeon/issues/27).
 - Restore, receive links and the testnet.

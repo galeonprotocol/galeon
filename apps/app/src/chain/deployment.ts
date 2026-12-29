@@ -7,7 +7,7 @@ import { NETWORK_FIELDS, type Network, type NetworkField, parseNetwork } from '.
 export interface Deployment {
   /** These fields and no others, because all of them are published with the app. */
   readonly network: Readonly<Record<NetworkField, string | number>>
-  /** The contract's encoding. Copy the exported ABI into this folder and build it from there. */
+  /** The contract's encoding: `galeonVault` of galeon-vault.ts. */
   readonly binding: VaultBinding
 }
 
@@ -27,7 +27,7 @@ export interface Deployment {
  *     approvalsUrl: 'https://…',
  *     senderUrl: 'https://…', // the relay of apps/relay
  *   },
- *   binding: { … },
+ *   binding: galeonVault,
  * }
  *
  * Then run `pnpm --filter @galeon/app organisation check`.

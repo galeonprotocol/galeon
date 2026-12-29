@@ -22,6 +22,9 @@ packages/prover/rust/target/
 # Downloaded and generated trial files
 research/2027/**/.work/
 
+# A copy with a recorded hash, so the bytes must not change
+packages/vault-abi/GaleonVault.json
+
 # Hashed in the manifest, so the bytes must not change
 packages/circuits/keys/
 packages/circuits/test/proofs/

@@ -17,6 +17,7 @@ galeon/
 │   ├── wallet-core/         # Wallet logic (exists)
 │   ├── stealth/             # Stealth addresses (exists)
 │   ├── circuits/            # Proof circuits and test keys (exists)
+│   ├── vault-abi/           # Exported ABI of the vault (exists)
 │   ├── prover/              # Rust/WebAssembly prover (exists)
 │   ├── protocol-contracts/  # Contracts, separate authorship (exists)
 │   ├── eslint-config/       # Shared lint rules (exists)

@@ -149,9 +149,16 @@ export class Rpc {
     }, this.logRange)
   }
 
+  /** For everything but a trial call: a node that refuses a read has given no answer. */
+  async #ask(method: string, params: readonly unknown[]): Promise<unknown> {
+    return this.transport(method, params).catch((err: unknown) => {
+      throw err instanceof CallRefused ? new ConnectionError() : err
+    })
+  }
+
   async block(at: BlockTag | number): Promise<Block> {
     const name = typeof at === 'number' ? hexNumber(at) : at
-    const block = await this.transport('eth_getBlockByNumber', [name, false])
+    const block = await this.#ask('eth_getBlockByNumber', [name, false])
     expect(block && typeof block === 'object')
     const { number, hash, timestamp } = block as Record<string, unknown>
     expect(typeof at !== 'number' || quantity(number) === at)
@@ -163,11 +170,17 @@ export class Rpc {
   }
 
   /** Reads at a block, which must still be in the chain, or at the latest one. */
-  async call(call: Call, block?: Pick<Block, 'hash'>): Promise<string> {
+  async read(call: Call, block?: Pick<Block, 'hash'>): Promise<string> {
     const at = block ? { blockHash: '0x' + block.hash, requireCanonical: true } : 'latest'
+    const tx = { to: hexAddress(call.to), data: call.data }
+    return hex(await this.#ask('eth_call', [tx, at]))
+  }
+
+  /** Tries a call that would change something. Throws `CallRefused` if the contract refuses it. */
+  async call(call: Call): Promise<string> {
     const from = call.from === undefined ? {} : { from: hexAddress(call.from) }
     const tx = { ...from, to: hexAddress(call.to), data: call.data }
-    return hex(await this.transport('eth_call', [tx, at]))
+    return hex(await this.transport('eth_call', [tx, 'latest']))
   }
 
   /** Every log of `address` in `from..to`, in order. */
@@ -177,7 +190,7 @@ export class Rpc {
     for (let start = from; start <= to; start += this.logRange) {
       const end = Math.min(to, start + this.logRange - 1)
       const range = { address: own, fromBlock: hexNumber(start), toBlock: hexNumber(end) }
-      const found = await this.transport('eth_getLogs', [range])
+      const found = await this.#ask('eth_getLogs', [range])
       expect(Array.isArray(found))
       const logs = found.map(parseLog)
       expect(logs.every((l) => l.address === own && l.blockNumber >= start && l.blockNumber <= end))
@@ -190,7 +203,7 @@ export class Rpc {
   async receipt(
     tx: string
   ): Promise<{ readonly ok: boolean; readonly height: number } | undefined> {
-    const found = await this.transport('eth_getTransactionReceipt', ['0x' + tx])
+    const found = await this.#ask('eth_getTransactionReceipt', ['0x' + tx])
     if (found === null) return undefined
     expect(typeof found === 'object')
     const { status, blockNumber } = found as Record<string, unknown>

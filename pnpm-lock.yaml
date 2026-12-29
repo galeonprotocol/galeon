@@ -228,12 +228,18 @@ importers:
       '@galeon/prover':
         specifier: workspace:*
         version: link:../../packages/prover
+      '@galeon/vault-abi':
+        specifier: workspace:*
+        version: link:../../packages/vault-abi
       '@galeon/wallet-core':
         specifier: workspace:*
         version: link:../../packages/wallet-core
       '@scure/bip39':
         specifier: 2.5.0
         version: 2.5.0
+      micro-eth-signer:
+        specifier: 0.21.0
+        version: 0.21.0
       preact:
         specifier: 11.3.0
         version: 11.3.0
@@ -247,9 +253,6 @@ importers:
       '@vitest/coverage-v8':
         specifier: 5.1.2
         version: 5.1.2(vitest@5.1.2)
-      micro-eth-signer:
-        specifier: 0.21.0
-        version: 0.21.0
       playwright-core:
         specifier: 1.66.1
         version: 1.66.1
@@ -483,6 +486,8 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/vault-abi: {}
 
   packages/wallet-core:
     dependencies:

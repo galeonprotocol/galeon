@@ -16,7 +16,8 @@ import { SimulatedVault } from './double/simulated-vault.js'
 import { ConnectionError } from '../src/vault/vault.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
 import { Withdrawal } from '../src/wallet/withdrawal.js'
-import { PUBLISHER, chainOver, pack, unpack } from './double/chain.js'
+import { type Log, callOf, edited } from './double/abi.js'
+import { PUBLISHER, chainOver } from './double/chain.js'
 import { PAYER, SHOP, USDC, VAULT, prover, refusal, verify } from './setup.js'
 
 async function network() {
@@ -68,13 +69,13 @@ describe('a vault over RPC', () => {
     for (const address of [undefined, PUBLISHER]) {
       const sender = { address, send: vi.fn(chain.send) }
       const other = new Organisation(chain.connect({ sender }), prover, approvals, PAYER)
-      expect(await refusal(other.pay(ana.owner, USDC))).toBe('caller')
+      expect(await refusal(other.pay(ana.owner, USDC))).toBe('CallerNotFunder')
       expect(sender.send).not.toHaveBeenCalled()
     }
     for (const address of [undefined, PAYER]) {
       const sender = { address, send: vi.fn(chain.send) }
       const publishing = chain.connect({ sender }).publishApprovals({ root: 0n, size: 0 })
-      expect(await refusal(publishing)).toBe('caller')
+      expect(await refusal(publishing)).toBe('CallerNotPublisher')
       expect(sender.send).not.toHaveBeenCalled()
     }
     expect(await approvals.review(await organisation.pay(ana.owner, USDC))).toBe(true)
@@ -121,19 +122,16 @@ describe('an endpoint that lies or fails', () => {
     const { chain, wallet, pay } = await network()
     const ana = await wallet()
     await pay(ana.owner, USDC)
-    const edit = (kind: string, change: object) => (logs: Logs) =>
-      logs.map((l) => {
-        const log = unpack(l.data)
-        return log?.kind === kind ? { ...l, data: pack({ ...log, ...change }) } : l
-      })
-    type Logs = { data: string }[]
+    const edit = (name: string, change: Record<string, unknown>) => (logs: Logs) =>
+      logs.map((l) => edited(l, name, change))
+    type Logs = Log[]
     const bends: ((logs: Logs) => Logs)[] = [
       (logs) => logs.slice(0, -2),
       (logs) => logs.slice(1),
-      edit('note', { envelope: '02'.repeat(314) }),
-      edit('note', { time: 5n }),
-      edit('note', { leaf: 1 }),
-      edit('deposit', { commitment: 5n }),
+      edit('NoteAdded', { envelope: '0x' + '02'.repeat(314) }),
+      edit('NoteAdded', { timestamp: 5n }),
+      edit('NoteAdded', { leafIndex: 1n }),
+      edit('Deposit', { commitment: 5n }),
     ]
     for (const bend of bends) {
       const rpc = new Rpc(async (method, params) => {
@@ -361,7 +359,7 @@ describe('sending', () => {
     const ana = await WalletSession.create(chain.connect(), prover, newPhrase())
     const approvals = await ApprovalService.start(chain.connect(), chain.approve, [PAYER])
     const paying = new Organisation(chain.connect({ sender }), prover, approvals, PAYER)
-    expect(await refusal(paying.pay(ana.owner, USDC))).toBe('public signals')
+    expect(await refusal(paying.pay(ana.owner, USDC))).toBe('InvalidProof')
     expect(sender.send).not.toHaveBeenCalled()
     refused.mockRestore()
     await organisation.pay(ana.owner, USDC)
@@ -419,7 +417,7 @@ describe('sending', () => {
         if (method === 'eth_getTransactionReceipt' && params[0] === '0x' + tx)
           return ++looks > 1 ? { status: '0x1', blockNumber: '0x1' } : null
         // Until then this node would still take the call.
-        const call = method === 'eth_call' && unpack((params[0] as { data: string }).data)
+        const call = method === 'eth_call' && callOf((params[0] as { data: string }).data)
         if (reverted && looks < 2 && call && call.name === 'withdraw') return '0x'
         return real(method, params)
       }
@@ -462,7 +460,7 @@ it('binds everything to one vault', async () => {
   for (const change of others) {
     const twin: VaultIdentity = { ...VAULT, ...change }
     Object.defineProperty(vault, 'identity', { value: twin, configurable: true })
-    expect(await refusal(chain.connect().withdraw(call))).toBe('public signals')
+    expect(await refusal(chain.connect().withdraw(call))).toBe('InvalidProof')
   }
 })
 

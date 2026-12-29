@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// How the vault contract's calls, events and errors look to the app. The contract's exported ABI
-// will implement `VaultBinding`; nothing else in the app knows how they are encoded.
+// How the vault contract's calls, events and errors look to the app. `galeon-vault.ts` implements
+// `VaultBinding` from the exported ABI; nothing else in the app knows how they are encoded.
 import type { Proof, Registration, RegistrationTerms, WithdrawTerms } from '@galeon/wallet-core'
 import type { DepositCall } from '../vault/vault.js'
 import type { RawLog } from './rpc.js'
@@ -18,6 +18,18 @@ export interface Summary {
   readonly spentCount: number
   readonly spentHash: string
   readonly deliveredHash: string
+}
+
+/** What was fixed when the vault was deployed. A script compares it with the network file. */
+export interface VaultSettings {
+  readonly token: bigint
+  readonly keystore: bigint
+  readonly version: bigint
+  /** Hex without `0x`, like the key. */
+  readonly configId: string
+  readonly deploymentBlock: number
+  /** Key that deposits seal their approval envelope to. */
+  readonly approvalsKey: string
 }
 
 /** What the vault keeps about an owner. `undefined` keys mean the owner isn't registered. */
@@ -62,6 +74,12 @@ export interface WithdrawArgs extends WithdrawTerms {
 
 /** Encodes calls and decodes answers. Pure: it sends nothing. Data is hex with `0x`. */
 export interface VaultBinding {
+  settings: {
+    readonly [K in keyof VaultSettings]: {
+      encode(): string
+      decode(data: string): VaultSettings[K]
+    }
+  }
   summary: { encode(): string; decode(data: string): Summary }
   owner: { encode(owner: bigint): string; decode(data: string): OwnerRecord }
   encodeRegister(args: RegisterArgs): string

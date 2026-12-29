@@ -16,6 +16,7 @@ development. Linked workspaces have their own rows.
 | `@galeon/relay`              | GPL-3.0-or-later |      295 | 182 |          0 |      76 |
 | `@galeon/site`               | MIT              |      239 | 133 |          1 |      63 |
 | `@galeon/stealth`            | MIT              |      288 | 175 |          0 |      76 |
+| `@galeon/vault-abi`          | GPL-3.0-or-later |        0 |   0 |          0 |       0 |
 | `@galeon/wallet-core`        | GPL-3.0-or-later |      310 | 193 |          0 |      76 |
 | `galeon`                     | GPL-3.0-or-later |      202 | 157 |          0 |       5 |
 

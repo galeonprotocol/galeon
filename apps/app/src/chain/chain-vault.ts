@@ -130,16 +130,16 @@ export class ChainVault implements PayingVault {
 
   /** What the vault has for `owner` at a block, or at the latest one. */
   async ownerRecord(owner: bigint, at?: Block): Promise<OwnerRecord> {
-    const { rpc, binding, network } = this.#options
-    const data = binding.owner.encode(owner)
-    return binding.owner.decode(await rpc.call({ to: network.keystore, data }, at))
+    const { rpc, binding } = this.#options
+    const call = { to: this.identity.vault, data: binding.owner.encode(owner) }
+    return binding.owner.decode(await rpc.read(call, at))
   }
 
   /** The vault's own account of its approvals, as of now. */
   async approved(): Promise<TreeSummary> {
     const { rpc, binding } = this.#options
     const call = { to: this.identity.vault, data: binding.summary.encode() }
-    return binding.summary.decode(await rpc.call(call)).approved
+    return binding.summary.decode(await rpc.read(call)).approved
   }
 
   /**
@@ -159,8 +159,11 @@ export class ChainVault implements PayingVault {
   }
 
   #start(): Promise<Reading> {
-    const signal = AbortSignal.timeout(this.#options.readTime ?? LIMITS.read)
-    const run = this.#load(this.#options.rpc.until(signal)).finally(() => {
+    const limit = AbortSignal.timeout(this.#options.readTime ?? LIMITS.read)
+    const over = new AbortController()
+    const rpc = this.#options.rpc.until(AbortSignal.any([limit, over.signal]))
+    const run = this.#load(rpc).finally(() => {
+      over.abort() // when one part fails, the others have nothing left to ask
       if (this.#running === run) this.#running = undefined
     })
     this.#running = run
@@ -206,7 +209,7 @@ export class ChainVault implements PayingVault {
     const { binding } = this.#options
     const to = this.identity.vault
     const [summary, all] = await Promise.all([
-      rpc.call({ to, data: binding.summary.encode() }, at).then(binding.summary.decode),
+      rpc.read({ to, data: binding.summary.encode() }, at).then(binding.summary.decode),
       this.#logs(rpc, known, at),
     ])
     // What is known may reach further than this block, and the summary is for this one.
