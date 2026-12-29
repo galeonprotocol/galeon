@@ -5,6 +5,7 @@ pragma solidity 0.8.39;
 import {GaleonVault} from "../src/GaleonVault.sol";
 import {IGaleonVault as V} from "../src/IGaleonVault.sol";
 import {FIELD_SIZE} from "../src/Poseidon.sol";
+import {TestUsdc} from "./TestUsdc.sol";
 import {VaultBase, VaultHarness} from "./VaultBase.sol";
 
 /// @notice Every refusal of a withdrawal or private payment up to the proof. The real proofs here were
@@ -175,11 +176,30 @@ contract WithdrawTest is VaultBase {
         refuse(V.WrongFeeRecipient.selector, address(0));
         terms.feeRecipient = address(target);
         refuse(V.WrongFeeRecipient.selector, address(target));
+        // Without a fee nobody is paid, so any recipient gets to the proof: none, someone, or the vault.
+        address[3] memory recipients = [address(0), FEE_RECIPIENT, address(target)];
+        for (uint256 i; i < 3; i++) {
+            terms.fee = 0;
+            terms.feeRecipient = recipients[i];
+            refuseOnlyTheProof();
+        }
+    }
+
+    /// @dev With the vault as recipient of a zero fee, a withdrawal passes every check before the proof, and
+    /// paying the vault nothing doesn't call USDC. No test shows such a withdrawal accepted: its proof
+    /// covers the fee recipient, and none of the real proofs was made with the vault there.
+    function testTheVaultAsRecipientOfNoFee() external {
         terms.fee = 0;
-        terms.feeRecipient = address(0);
+        terms.feeRecipient = address(target);
         refuseOnlyTheProof();
-        terms.fee = 0;
-        refuseOnlyTheProof();
+        // A USDC that answers false to every transfer would make a call to it fail.
+        usdc.setMode(TestUsdc.Mode.ReturnFalse, 0);
+        target.pay(address(target), 0);
+        eq(usdc.balanceOf(address(target)), 100e6, "vault");
+        // A private payment has no fee recipient at all, so there the vault is refused.
+        makePrivate();
+        terms.feeRecipient = address(target);
+        refuse(V.WrongFeeRecipient.selector, address(target));
     }
 
     function testRefusesOtherDestinations() external {
