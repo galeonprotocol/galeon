@@ -15,7 +15,7 @@ keys are for test money only.
 | `abi/GaleonVault.json`      | The interface as a JSON ABI, for the app and the relay. Never edit it by hand          |
 | `abi/entries.txt`           | The reviewed list: one readable line per entry of the ABI. Edited by hand only         |
 | `test/VaultAbi.t.sol`       | Pins the hash of the compiler's ABI, and the bytes of a sample of each entry           |
-| `scripts/export-abi.mjs`    | Writes the JSON ABI, or checks it against the interface and the reviewed list          |
+| `scripts/export-abi.mjs`    | Writes the JSON ABI and its copy in `packages/vault-abi`, or checks both               |
 | `scripts/abi-vectors.mjs`   | Makes the hashes in the ABI test with ethers, or checks them                           |
 | `generated/poseidon.json`   | Creation code of the two hash contracts. Never edit it by hand                         |
 | `scripts/poseidon.mjs`      | Generates that file, or checks it. `scripts/poseidon-constants.json` has its constants |
@@ -55,7 +55,8 @@ pnpm local:export cache/bundle --usdc <address of USDC on Base Sepolia>
 pnpm local:test # starts and stops its own local chains
 ```
 
-`abi:check` also fails if the vault has a call or an error that the interface doesn't have, except the two
+`abi:export` writes the same bytes to `packages/vault-abi`, for people who don't open this folder. `abi:check` fails if
+that copy is missing or differs by one byte. It also fails if the vault has a call or an error that the interface doesn't have, except the two
 below. `forge test` and `abi:check` both fail if an entry is added or removed, or if a name, type, order,
 `indexed`, return type or mutability changes. The test only says that something changed. `abi:check`
 shows the line. A JSON ABI doesn't list the members of an enum, so `abi:check` can't see them. Only the

@@ -23,6 +23,8 @@ design.
 - `packages/circuits`: the vault's circuits on BLS12-381, with throwaway test keys and their check.
 - `packages/prover`: Groth16 prover for the browser, in Rust, with snarkjs as fallback.
 - `packages/stealth`: ERC-5564 scheme 1 stealth address library, keys from a BIP-39 seed.
+- `packages/vault-abi`: ABI of the first test vault, for the app and the relay. Generated from the contract
+  workspace and open to agents, but never edited by hand.
 - `packages/protocol-contracts`: clean-room contract workspace. Closed to agents.
 - `packages/0xbow`: upstream submodule, kept uninitialized. Closed to agents.
 - `packages/eslint-config`: shared ESLint configuration.

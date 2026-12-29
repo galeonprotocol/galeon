@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Provenance: P-004
 //
-// Writes the vault's ABI for the app and the relay. With --check, fails if the file is out of date.
+// Writes the vault's ABI for the app and the relay, here and as a copy in packages/vault-abi. With
+// --check, fails if the file is out of date, or if the copy is missing or differs from it by one byte.
 // Both fail if an entry differs from abi/entries.txt, the reviewed list, or if the vault has a call that
 // isn't there. Nothing writes that list: a
 // person edits it, so a change to the ABI always shows up there as a readable line.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 
 const root = new URL('..', import.meta.url)
 const file = new URL('abi/GaleonVault.json', root)
+const copy = new URL('../vault-abi/GaleonVault.json', root)
 const list = new URL('abi/entries.txt', root)
 const check = process.argv[2] === '--check'
 
@@ -39,9 +41,11 @@ const inspect = (contract) =>
 const abi = inspect('IGaleonVault')
 
 if (!check) {
-  mkdirSync(new URL('.', file), { recursive: true })
-  writeFileSync(file, JSON.stringify(abi, null, 2) + '\n')
-  console.log('Exported ABI written:', abi.length, 'entries')
+  for (const target of [file, copy]) {
+    mkdirSync(new URL('.', target), { recursive: true })
+    writeFileSync(target, JSON.stringify(abi, null, 2) + '\n')
+  }
+  console.log('Exported ABI and its copy written:', abi.length, 'entries')
 }
 
 const reviewed = readFileSync(list, 'utf8').trimEnd().split('\n')
@@ -71,8 +75,15 @@ if (!isDeepStrictEqual(deployed.sort(), expected.sort())) {
 }
 
 if (check) {
-  if (!isDeepStrictEqual(JSON.parse(readFileSync(file, 'utf8')), abi)) {
+  const bytes = readFileSync(file)
+  if (!isDeepStrictEqual(JSON.parse(bytes.toString('utf8')), abi)) {
     throw new Error('The exported ABI is out of date. Run pnpm abi:export')
   }
-  console.log('Exported ABI checked:', abi.length, 'entries')
+  if (!existsSync(copy)) {
+    throw new Error('packages/vault-abi/GaleonVault.json is missing. Run pnpm abi:export')
+  }
+  if (!readFileSync(copy).equals(bytes)) {
+    throw new Error('packages/vault-abi/GaleonVault.json differs from abi/. Run pnpm abi:export')
+  }
+  console.log('Exported ABI and its copy checked:', abi.length, 'entries')
 }

@@ -59,8 +59,8 @@ Update the row if the source list changes.
 
 The USDC address of Base Sepolia isn't in this folder. P-043 takes it as an argument.
 
-`abi/GaleonVault.json` is generated from P-001 by P-004 and has no record of its own. `abi/entries.txt`
-is the reviewed list of its entries, written by hand from P-001.
+`abi/GaleonVault.json` is generated from P-001 by P-004 and has no record of its own. P-004 also writes its
+copy, `packages/vault-abi/GaleonVault.json`, with the same bytes. `abi/entries.txt` is the reviewed list of its entries, written by hand from P-001.
 
 ## Generated and copied files
 
