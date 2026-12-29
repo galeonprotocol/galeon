@@ -135,11 +135,12 @@ Vite builds the app into static files, because it has no server and no pages to 
 ## Tests
 
 ```bash
+pnpm --filter @galeon/prover build:native
 pnpm --filter @galeon/app test:coverage
 pnpm --filter @galeon/app test:browser
 ```
 
-Every proof in both is real. There is no contract to test against yet, so `test/double` has a vault that checks proofs and signatures for real, behind JSON-RPC, with an encoding of its own. The network double in `test/unruly-vault.ts` drops, delays and reorders answers from a seed, and checks that what left the vault is what the person was told. `PAID_ONCE=101-200` before the first command tries other seeds. `test:browser` builds the app and goes through its screens in Chrome, against that vault over HTTP, with a dropped connection, an altered key file and a higher limit for small payments. The coverage report leaves out `src/ui`, which only that test runs.
+Every proof in both is real. The first command builds the prover as a program that makes them on one core. Without it, snarkjs makes them, with several times the work. In CI the tests stop without it. snarkjs verifies them either way. There is no contract to test against yet, so `test/double` has a vault that checks proofs and signatures for real, behind JSON-RPC, with an encoding of its own. The network double in `test/unruly-vault.ts` drops, delays and reorders answers from a seed, and checks that what left the vault is what the person was told. `PAID_ONCE=101-200` before the first command tries other seeds. `test:browser` builds the app and goes through its screens in Chrome, against that vault over HTTP, with a dropped connection, an altered key file and a higher limit for small payments. The coverage report leaves out `src/ui`, which only that test runs.
 
 `test/relay` runs the app's sender against the relay's own server, bundler and paymaster on a local chain. Install that chain once, or those tests fail:
 

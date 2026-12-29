@@ -81,11 +81,14 @@ Needs [rustup](https://rustup.rs), `wasm-bindgen-cli` 0.2.130 and Chrome. `rust/
 ```bash
 pnpm --filter @galeon/wallet-core build
 pnpm --filter @galeon/prover build:wasm
+pnpm --filter @galeon/prover build:native
 pnpm --filter @galeon/prover build
 pnpm --filter @galeon/prover test:keys
 pnpm --filter @galeon/prover test:rust
 pnpm --filter @galeon/prover test:coverage
 pnpm --filter @galeon/prover test:browser
 ```
+
+`build:native` compiles the same prover as a program for this computer. Only tests use it, because it makes a proof on one core in about a third of the time WebAssembly takes.
 
 `test:keys` makes throwaway keys for the two small circuits in `test/circuit`. To repeat the table, put `<name>.wasm`, `<name>.zkey` and `<name>.input.json` in a folder and run `node test/browser/run.mjs <name> <folder> <threads>`.
