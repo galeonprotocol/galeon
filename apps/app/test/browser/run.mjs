@@ -232,7 +232,7 @@ async function withdrawPart(app) {
   await tap(texts.dock.back)
   assert.equal(await page.getByLabel(texts.withdraw.amount).inputValue(), '30,50')
   await app.review('30,50')
-  const destination = await fullAddress(page)
+  const destination = await reviewed(page)
   await tap(texts.withdraw.submit('30,50'))
   await screen(texts.wait.prepare)
   await page.getByRole('progressbar').waitFor()
@@ -245,11 +245,14 @@ async function withdrawPart(app) {
   return destination
 }
 
-/** Only the start and the end show at first. */
+const WHOLE = /^0x[0-9a-f]{40}$/
+/** The review shows the whole address, for the last look before the money leaves. */
+const reviewed = (page) => page.getByRole('main').getByText(WHOLE).textContent()
+/** Afterwards only the start and the end show at first. */
 async function fullAddress(page) {
   await page.getByText(/^0x[0-9a-f]{4}…[0-9a-f]{4}$/).waitFor()
   await page.getByRole('button', { name: texts.address.all }).click()
-  const address = await page.getByText(/^0x[0-9a-f]{40}$/).textContent()
+  const address = await page.getByText(WHOLE).textContent()
   return address
 }
 
@@ -273,7 +276,7 @@ async function withdrawRest(app, destination) {
   await tap(texts.withdraw.made)
   await tap(texts.withdraw.next)
   await screen(texts.withdraw.review)
-  assert.notEqual(await fullAddress(page), destination)
+  assert.notEqual(await reviewed(page), destination)
   await tap(texts.withdraw.submit('44,50'))
   await screen(texts.wait.prepare)
   await context.setOffline(true)
@@ -461,7 +464,7 @@ async function partSent() {
   await app.balance('150')
   await tap(texts.home.withdraw)
   await app.review('150')
-  const destination = await fullAddress(page)
+  const destination = await reviewed(page)
   await tap(texts.withdraw.submit('150'))
   await page.getByText(texts.wait.part(2, 2)).waitFor()
   await screen(texts.wait.prepare)

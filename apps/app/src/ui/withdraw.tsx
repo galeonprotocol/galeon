@@ -7,7 +7,7 @@ import { formatAddress, parseAddress, parseAmount, testAddress } from '../app/fo
 import type { Problem } from '../app/problem.js'
 import { useUi } from './context.js'
 import { Page, type Step } from './page.js'
-import { AddressRow, Alert, Amount, Button, Message, Option, Row, Text } from './parts.js'
+import { Alert, Amount, Button, Message, Option, Row, Text, WholeAddressRow } from './parts.js'
 
 export interface Draft {
   readonly all: boolean
@@ -208,7 +208,7 @@ function ReviewStep({ app, state, screen, draft, problem, tries, go }: StepProps
     >
       <Amount value={amount} />
       <div class="panel">
-        <AddressRow name={t.to} address={parseAddress(draft.destination) ?? 0n} />
+        <WholeAddressRow name={t.to} address={parseAddress(draft.destination) ?? 0n} />
         <Row name={t.left} value={texts.usdc(money(state.wallet.balance - amount))} />
       </div>
       <Text text={t.final} />

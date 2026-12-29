@@ -186,6 +186,7 @@ p .sentence {
 }
 /* Atkinson tells every letter and digit apart, so it keeps the addresses. */
 .address strong,
+.full,
 .code {
   font-family: var(--letters);
 }

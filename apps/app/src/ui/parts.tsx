@@ -65,6 +65,14 @@ export function Amount({ value }: { value: bigint }) {
   )
 }
 
+/** The whole address, for the last look before the money leaves: another one can end the same. */
+export const WholeAddressRow = ({ name, address }: { name: string; address: bigint }) => (
+  <div class="row">
+    <span>{name}</span>
+    <strong class="full">{formatAddress(address)}</strong>
+  </div>
+)
+
 /** The start and the end of an address, with a way to see it all. */
 export function AddressRow({ name, address }: { name: string; address: bigint }) {
   const { texts } = useUi()
