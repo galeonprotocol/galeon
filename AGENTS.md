@@ -140,11 +140,15 @@ A change is done when all of these hold:
   ([#28](https://github.com/galeonprotocol/galeon/issues/28)). Until that run
   sets the budget, the PR reports the measured times.
 - Docs and the package's `PROGRESS.md` are updated in the same PR.
+- A PR that changes the contract's ABI updates the shared copy of the ABI in the
+  same PR, so the app and the relay never use an old one.
 - The PR template is filled in, with the command and result for each check.
 - CI is green.
 - A non-trivial PR has an independent agent review (a separate session that
   didn't write the change, given the diff rather than the author's conclusions)
-  and a maintainer's approval. Every PR needs a maintainer's approval.
+  and a maintainer's approval. Every PR needs a maintainer's approval,
+  except screen-only changes, as [CONTRIBUTING.md](CONTRIBUTING.md#change-and-review)
+  defines them.
 
 ## Cryptography
 

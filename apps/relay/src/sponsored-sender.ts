@@ -42,7 +42,8 @@ const EXECUTION_REVERTED = -32521
 const isRefusal = (code: number) => code === -32602 || (code <= -32500 && code >= -32599)
 
 const connectBundler = (chain: Chain, url: string) =>
-  createClient({ chain, transport: http(url, { timeout: 15_000, retryCount: 1 }) })
+  // No retries, because each request is metered and the limits count what is asked here.
+  createClient({ chain, transport: http(url, { timeout: 15_000, retryCount: 0 }) })
     .extend(bundlerActions)
     .extend(paymasterActions)
 
@@ -220,11 +221,12 @@ export async function createSponsoredSender(options: SponsoredOptions): Promise<
     expires: true,
 
     async check() {
-      const supported = await reach('bundler', () => bundler.getSupportedEntryPoints())
       // A node that refuses this search would leave some calls without an answer later.
       const height = await reach('chain', () => client.getBlockNumber())
       const from = height < SEARCH_BLOCKS ? 0n : height - SEARCH_BLOCKS + 1n
       await landed(zeroHash, from, height)
+      // Last, because the bundler meters it and a failed start is tried again.
+      const supported = await reach('bundler', () => bundler.getSupportedEntryPoints())
       if (!supported.some((a) => a.toLowerCase() === entryPointAddress.toLowerCase()))
         throw new RelayError('unavailable', 'bundler')
     },

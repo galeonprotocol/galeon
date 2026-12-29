@@ -2,6 +2,7 @@
 import { privateKeyToAccount } from 'viem/accounts'
 import { createCallFilter } from './calls'
 import { checkVault, connect, simulate } from './chain'
+import { ClientLimits } from './clients'
 import { type Config, ConfigError } from './config'
 import { createFundedSender } from './funded-sender'
 import { type Handler, createHandler } from './handler'
@@ -54,7 +55,8 @@ export function createRelayHandler(
       config.sender.kind === 'funded'
         ? createFundedSender(client, owner, vault)
         : await createSponsoredSender({ client, owner, vault, ...config.sender })
-    await Promise.all([checkVault(client, vault), sender.check()])
+    await checkVault(client, vault)
+    await sender.check()
     return new Relay({
       sender,
       store,
@@ -69,6 +71,7 @@ export function createRelayHandler(
   let started: Promise<Relay> | undefined
   return createHandler({
     ...config,
+    clients: config.clients && new ClientLimits(config.clients),
     ...(log && { log }),
     relay: () => {
       started ??= start().catch((error: unknown) => {

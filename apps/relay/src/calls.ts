@@ -25,6 +25,10 @@ export interface FunctionRule {
    */
   readonly once: Readonly<Record<string, readonly string[]>>
   readonly callsPerMinute: number
+  /** Most times in a day that the bundler is asked for the price of a call. Each one is metered. */
+  readonly quotesPerDay: number
+  /** Most calls in a day that go to the paymaster and the bundler, whether or not they land. */
+  readonly callsPerDay: number
   /** Most that calls to this function may cost in a day, in wei. */
   readonly dayWei: bigint
 }
