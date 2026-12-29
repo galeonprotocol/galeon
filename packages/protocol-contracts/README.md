@@ -107,6 +107,12 @@ with those names.
   deadline and the roots.
 - Two errors aren't in the ABI of the app: `WrongSetting`, only when the vault is deployed, and
   `ReentrantCall`, when a call comes from inside another operation.
+- The constructor asks both hash contracts for one known hash, and each verifier about an empty proof,
+  which must get `false`. Any other answer, or none, is `WrongSetting`. It can't notice a verifier made
+  from another key, a contract that is right for that one question only, a wrong token, or a chain
+  without the BLS12-381 operations. So whoever deploys the vault should also compare the code of all
+  five contracts and the token's address, and try a deposit, a withdrawal and a public return with a
+  second owner before sharing the address.
 
 ## Start with an isolated checkout
 

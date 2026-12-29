@@ -45,7 +45,7 @@ contract GaleonVault is V, VaultTrees {
         uint128 value; // zero unless it came from a deposit
     }
 
-    /// @notice A setting is zero, out of range or not a contract. Only the constructor sends it.
+    /// @notice A setting is zero, out of range or not the right contract. Only the constructor sends it.
     error WrongSetting();
 
     /// @notice A call to an operation came from inside another one.
@@ -66,6 +66,12 @@ contract GaleonVault is V, VaultTrees {
     uint256 internal constant SHAPE_1X1 = 257;
     uint256 internal constant ENVELOPE_LENGTH = 314;
     uint256 internal constant PROOF_LENGTH = 512;
+
+    /// @dev What the approved hash contracts answer for (1, 2) and (1, 2, 3).
+    uint256 private constant HASH_OF_1_2 =
+        28821147804331559602169231704816259064962739503761913593647409715501647586810;
+    uint256 private constant HASH_OF_1_2_3 =
+        41091099622722973056082071867846799679887891223501702244297781245659866568853;
 
     uint256 public totalOwed;
     uint256 internal depositCount;
@@ -93,12 +99,24 @@ contract GaleonVault is V, VaultTrees {
                 || settings.configId == 0 || settings.approvalsPublisher == address(0)
                 || settings.approvalsEncryptionKey == 0
         ) revert WrongSetting();
-        _requireContract(settings.token);
-        _requireContract(address(settings.hash2));
-        _requireContract(address(settings.hash3));
-        _requireContract(address(settings.depositVerifier));
-        _requireContract(address(settings.withdrawalVerifier));
-        _requireContract(address(settings.publicReturnVerifier));
+        if (settings.token.code.length == 0) revert WrongSetting();
+        _requireAnswer(
+            address(settings.hash2),
+            abi.encodeCall(IPoseidon2.poseidon, ([uint256(1), 2])),
+            HASH_OF_1_2
+        );
+        _requireAnswer(
+            address(settings.hash3),
+            abi.encodeCall(IPoseidon3.poseidon, ([uint256(1), 2, 3])),
+            HASH_OF_1_2_3
+        );
+        _requireFalse(address(settings.depositVerifier), IDepositVerifier.verifyProof.selector, 4);
+        _requireFalse(
+            address(settings.withdrawalVerifier), IWithdrawalVerifier.verifyProof.selector, 8
+        );
+        _requireFalse(
+            address(settings.publicReturnVerifier), IPublicReturnVerifier.verifyProof.selector, 7
+        );
 
         token = settings.token;
         cap = settings.cap;
@@ -112,8 +130,21 @@ contract GaleonVault is V, VaultTrees {
         PUBLIC_RETURN_VERIFIER = settings.publicReturnVerifier;
     }
 
-    function _requireContract(address account) private view {
-        if (account.code.length == 0) revert WrongSetting();
+    /// @dev A verifier must answer false to an empty proof: 512 zero bytes and only zero signals.
+    function _requireFalse(address verifier, bytes4 selector, uint256 signals) private view {
+        _requireAnswer(
+            verifier, abi.encodePacked(selector, new bytes(PROOF_LENGTH + 32 * signals)), 0
+        );
+    }
+
+    /// @dev The answer must be exactly one word with the expected value. An address without code answers
+    /// nothing, so it is refused too. This notices a contract in the wrong place, not every wrong
+    /// contract: one that is right for this call only, or a verifier made from another key, passes.
+    function _requireAnswer(address account, bytes memory data, uint256 expected) private view {
+        (bool success, bytes memory answer) = account.staticcall(data);
+        if (!success || answer.length != 32 || abi.decode(answer, (uint256)) != expected) {
+            revert WrongSetting();
+        }
     }
 
     // ---------------------------------------------------------------------------------------------
