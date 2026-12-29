@@ -19,7 +19,7 @@
 - Before each proof, a check that enough gas is left for the verifier. With less, the call gets `NotEnoughGas`, and the same proof works with more gas. A test measures what each verifier needs with real proofs, and fails if the vault's number is below it or far above it.
 - Real calls with many gas limits, from far too low to enough. None gets `InvalidProof`, and no refused call changes anything.
 - Tests for a USDC that blocks an address or pauses, and a chain without the BLS12-381 operations.
-- The suite with only the Yul optimizer off, `pnpm test:no-yul`: 224 of the 247 tests, all passed. It leaves out the 23 gas snapshot tests. The hash contracts and verifiers keep their stored code, which was built with the normal settings.
+- The suite with only the Yul optimizer off, `pnpm test:no-yul`: 225 of the 248 tests, all passed. It leaves out the 23 gas snapshot tests. The hash contracts and verifiers keep their stored code, which was built with the normal settings.
 - The configuration file behind `configId`, with its exact bytes. Tests compare it with the tree depths, envelope length, verification keys and signal order that the code uses. The deployment script refuses any `configId` that isn't the hash of the `config.json` it comes with.
 - Vaults with another `configId`, publisher, cap, token and deployment block. The tests fail if the vault ignores one of them.
 - The roots in the middle of both trees, the order of the stored variables, signatures with a high `s`, and the order of the checks in a public return.

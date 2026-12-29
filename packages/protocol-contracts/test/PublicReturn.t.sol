@@ -173,6 +173,26 @@ contract PublicReturnTest is VaultBase {
         refuse(invalidProof());
     }
 
+    /// @dev The nullifier, then the commitment, then the deadline and signature. Each call has every later
+    /// one of these wrong too, so only this order gives these errors.
+    function testTheOrderBeforeTheRoot() external {
+        target.setSpent(NULLIFIER);
+        terms.commitment = 98;
+        terms.deadline = START;
+        send(
+            STRANGER,
+            signature(B),
+            abi.encodeWithSelector(V.NullifierAlreadySpent.selector, NULLIFIER)
+        );
+        nullifier = 6;
+        terms.commitment = 98;
+        terms.deadline = START;
+        send(STRANGER, signature(B), abi.encodeWithSelector(V.CommitmentNotIssued.selector, 98));
+        nullifier = 6;
+        terms.deadline = START;
+        send(STRANGER, signature(B), abi.encodeWithSelector(V.DeadlinePassed.selector, START));
+    }
+
     /// @dev The caller, deadline and signature come before the keystore root, as `IGaleonVault` says.
     function testTheSignatureComesBeforeTheRoot() external {
         terms.keystoreRoot = 77;
