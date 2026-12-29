@@ -8,6 +8,8 @@ const rule = (name: string, ...once: string[]): FunctionRule => ({
   name,
   once: { thing: once },
   callsPerMinute: 1,
+  quotesPerDay: 1_000,
+  callsPerDay: 1_000,
   dayWei: 1n,
 })
 

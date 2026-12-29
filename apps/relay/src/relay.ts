@@ -35,6 +35,8 @@ const LOCK_TTL = 180
 const SEND_WITHIN_MS = 90_000
 /** Pimlico's sponsorship lasts 10 minutes, so an operation can't land after this. */
 export const EXPIRES_MS = 15 * 60_000
+/** How long a call refused for its gas is remembered. */
+const REFUSED_TTL = 600
 const SETTLED_MS = 86_400_000
 /** A call can revert after a good simulation, so the next one for the same thing gets a chance. */
 export const MAX_REVERTS = 3
@@ -54,12 +56,14 @@ export class Relay {
   }
 
   async send(data: Hex): Promise<Result> {
-    const { filter, limits, simulate } = this.options
+    const { filter, limits, simulate, store } = this.options
     const call = filter(data)
     await limits.request('send')
     // Both come before the lock, so a call that can't work never holds back one that can.
     const known = await this.#earlier(call)
     if ('status' in known) return known
+    // Its gas was priced a moment ago, so there is no need to ask and pay for the answer again.
+    if (await store.get(`gas:${call.digest}`)) throw new RelayError('too_much_gas')
     try {
       await simulate(call.data)
     } catch (error) {
@@ -117,7 +121,7 @@ export class Relay {
     if (record.refused) return { status: 'expired', id }
     const late = this.#now() - record.at > EXPIRES_MS
     const outcome =
-      (await sender.outcome(id)) ?? (late ? await this.#recover(id, record) : undefined)
+      (await this.#lookUp(id, record, late)) ?? (late ? await this.#recover(id, record) : undefined)
     if (!outcome) {
       if (!late || !sender.expires) return { status: 'pending', id }
       await limits.settle(id, record.hold, 0n)
@@ -131,6 +135,14 @@ export class Relay {
       // Nothing to add: the answer below is right either way.
     }
     return this.#result(id, outcome)
+  }
+
+  /** Asks the bundler, and once the lookups of the day are used up, the chain itself. */
+  async #lookUp(id: Hex, record: CallRecord, late: boolean): Promise<Outcome | undefined> {
+    const { sender, limits } = this.options
+    if (await limits.lookup()) return sender.outcome(id)
+    // An old call goes to the chain next in any case, with what was saved about it.
+    return late ? undefined : sender.recover(id, record.since)
   }
 
   /** Bundlers and nodes forget old calls, so what they showed is kept, with the proof of a revert. */
@@ -222,8 +234,12 @@ export class Relay {
 
   async #pay(call: AllowedCall, attempt: Attempt, started: number): Promise<Hex> {
     const { sender, limits, store, maxGas } = this.options
+    await limits.quote(call.rule)
     const quote = await sender.quote(call.data, call.channel, attempt.sequence)
-    if (quote.gas > maxGas) throw new RelayError('too_much_gas')
+    if (quote.gas > maxGas) {
+      await store.set(`gas:${call.digest}`, '1', REFUSED_TTL)
+      throw new RelayError('too_much_gas')
+    }
     const hold = await limits.reserve(call.rule, quote.maxCost)
 
     const keys = call.onceKeys.map((key) => `once:${key}`)
