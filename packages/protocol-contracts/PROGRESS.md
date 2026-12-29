@@ -10,7 +10,7 @@
 - The root records and rules: 30 minutes for a replaced state root, every past keystore root, and only the current approved root.
 - Changeable settings: the cap, the largest deposit, the approvals publisher and the approvals encryption key. A settings admin changes them and can hand over its role.
 - Upgrades, with OpenZeppelin's `ERC1967Proxy` and `UUPSUpgradeable` 5.6.1. The upgrade admin can hand over its power or give it up for good. An upgrade is refused if a fixed value, the summary, the total owed, the deposit count, the signing domain, a setting or an admin would be another one, if two maps have changed places, or if the release number doesn't go up.
-- A test record for each map, in a slot that no operation can reach. With real proofs, each pair of swapped maps is refused, and no operation or read of the app touches a test record.
+- A test record for each map, in a slot that no operation can reach. With real proofs, each pair of swapped maps is refused, and so is each map in the place of any other stored slot of a vault in use, with an approvals key that isn't the value of a test record. And no operation or read of the app touches a test record.
 - The same vault without upgrades, `FixedGaleonVault`. The main line runs on both.
 - Upgrades of a vault in use, with real proofs: after each call of the main line, two and three in a row, and every refusal. Two releases in a row that add variables, maps and an operation work, with calls to the new operations between the old ones. The code contract by itself, a second initialisation, another proxy type and an upgrade from inside a transfer are refused.
 - A list of the stored variables in `abi/storage.txt`, compared with the compiler's, and a test for each size limit: 24,000 bytes in the normal build, and 24,576 without the Yul optimizer.
@@ -26,7 +26,7 @@
 - Before each proof, a check that enough gas is left for the verifier. With less, the call gets `NotEnoughGas`, and the same proof works with more gas. A test measures what each verifier needs with real proofs, and fails if the vault's number is below it or far above it.
 - Real calls with many gas limits, from far too low to enough. None gets `InvalidProof`, and no refused call changes anything.
 - Tests for a USDC that blocks an address or pauses, and a chain without the BLS12-381 operations.
-- The suite with only the Yul optimizer off, `pnpm test:no-yul`: 288 of the 316 tests, all passed. It leaves out the 26 gas snapshot tests and the 2 of the 24,000 byte limit. The hash contracts and verifiers keep their stored code, which was built with the normal settings.
+- The suite with only the Yul optimizer off, `pnpm test:no-yul`: 289 of the 317 tests, all passed. It leaves out the 26 gas snapshot tests and the 2 of the 24,000 byte limit. The hash contracts and verifiers keep their stored code, which was built with the normal settings.
 - The configuration file behind `configId`, with its exact bytes. Tests compare it with the tree depths, envelope length, verification keys and signal order that the code uses. The deployment script refuses any `configId` that isn't the hash of the `config.json` it comes with.
 - Vaults with another `configId`, publisher, cap, token and deployment block. The tests fail if the vault ignores one of them.
 - The roots in the middle of both trees, the order of the stored variables, signatures with a high `s`, and the order of the checks in a public return.

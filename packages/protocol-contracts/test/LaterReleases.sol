@@ -160,6 +160,20 @@ contract ChangingRelease is SecondRelease {
     }
 }
 
+/// @notice Its call that comes with the upgrade exchanges two slots. What it reads then is what new code with
+/// those two variables in each other's place would read on the storage as it was.
+contract SwappingRelease is SecondRelease {
+    constructor(Fixed memory values) SecondRelease(values) {}
+
+    function swap(uint256 one, uint256 other) external {
+        assembly ("memory-safe") {
+            let value := sload(one)
+            sstore(one, sload(other))
+            sstore(other, value)
+        }
+    }
+}
+
 contract Front {
     uint256 internal front;
 }

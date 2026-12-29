@@ -7,7 +7,7 @@ import {IGaleonVault as V} from "../src/IGaleonVault.sol";
 import {FIELD_SIZE} from "../src/Poseidon.sol";
 import {UpgradeableGaleonVault} from "../src/UpgradeableGaleonVault.sol";
 import {AdminCalls} from "./AdminCalls.sol";
-import {CarelessRelease, ThirdRelease} from "./LaterReleases.sol";
+import {CarelessRelease, SwappingRelease, ThirdRelease} from "./LaterReleases.sol";
 
 /// @notice The hidden values that an upgrade compares. New code with two maps in each other's place, or with
 /// another signing domain, is refused. And no operation or read of the app meets a test record.
@@ -138,6 +138,49 @@ contract TestRecordsTest is AdminCalls {
             (uint256 map,) = mapRecord(i);
             refuseUpgrade(swapped(map, 52), "", stateChanged());
         }
+    }
+
+    uint256 constant FAR_SLOTS = 3;
+
+    /// @dev The slots outside the first 65: both upgrade admins, and the library's number of the last start.
+    /// ERC-7201 gives the first slot of each, for `galeon.vault.upgrade` and
+    /// `openzeppelin.storage.Initializable`.
+    function farSlot(uint256 which) internal pure returns (uint256) {
+        string memory name =
+            which < 2 ? "galeon.vault.upgrade" : "openzeppelin.storage.Initializable";
+        uint256 hash = uint256(keccak256(abi.encode(uint256(keccak256(bytes(name))) - 1)));
+        return (hash & ~uint256(0xff)) + (which == 1 ? 1 : 0);
+    }
+
+    /// @dev Each map in the place of each other stored slot, in a vault where every setting and admin is set,
+    /// and in the place of the first free slot. The key isn't the value of a test record here.
+    function testRefusesEachMapInThePlaceOfAnyOtherSlot() external {
+        runTo(Id.W3);
+        setMaxDeposit(30e6);
+        nameAdmin(DESTINATION);
+        nameUpgradeAdmin(FUNDER);
+        eq(uint256(vm.load(VAULT, bytes32(farSlot(0)))), uint160(UPGRADE_ADMIN), "upgrade admin");
+        eq(uint256(vm.load(VAULT, bytes32(farSlot(1)))), uint160(FUNDER), "pending upgrade admin");
+        eq(uint256(vm.load(VAULT, bytes32(farSlot(2)))), 1, "started once");
+
+        address next = address(new SwappingRelease(fixedValues));
+        uint256 pairs;
+        for (uint256 i; i < 4; i++) {
+            (uint256 map,) = mapRecord(i);
+            for (uint256 j; j < 66 + FAR_SLOTS; j++) {
+                if (j == map) continue;
+                this.refuseSwap(next, map, j < 66 ? j : farSlot(j - 66));
+                pairs++;
+            }
+        }
+        eq(pairs, 4 * 68, "pairs");
+        // Two free slots may be exchanged, so nothing else refused the others.
+        upgrade(next, abi.encodeCall(SwappingRelease.swap, (65, 66)));
+    }
+
+    /// @dev External, so that each run starts with empty memory.
+    function refuseSwap(address next, uint256 one, uint256 other) external {
+        refuseUpgrade(next, abi.encodeCall(SwappingRelease.swap, (one, other)), stateChanged());
     }
 
     /// @dev Version 2 of the signing domain, in the read and in every check of a signature.
