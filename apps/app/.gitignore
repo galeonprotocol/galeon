@@ -2,6 +2,9 @@
 public/circuits/
 public/arkworks/
 
+# Switzer, downloaded by scripts/fonts.mjs. Its license forbids distributing it in a repository.
+public/fonts/
+
 # The test network in use, and the approvals made there.
 network.json
 approvals.json

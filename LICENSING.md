@@ -39,6 +39,9 @@ The public site uses the Switzer typeface from Indian Type Foundry under the
 [ITF Free Font License](https://www.fontshare.com/licenses/itf-ffl). The font
 files are not in this repository and are not covered by its licenses. The site
 build downloads them from Fontshare and checks their hashes.
+The recipient app can use it too, on our own site, through an optional download.
+Builds of the app for anyone else leave it out and use Atkinson Hyperlegible Next
+(SIL Open Font License 1.1).
 
 ## Reusable libraries
 
