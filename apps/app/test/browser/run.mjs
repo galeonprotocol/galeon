@@ -3,7 +3,7 @@
 // prover's `build:wasm` and `build`.
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
@@ -62,7 +62,7 @@ async function open(prepare = async () => {}, address = base, options = {}) {
     ...options,
   })
   const page = await context.newPage()
-  page.setDefaultTimeout(60_000)
+  page.setDefaultTimeout(120_000)
   const messages = []
   page.on('console', (m) => messages.push(m.text()))
   page.on('pageerror', (e) => messages.push(String(e)))
@@ -607,23 +607,48 @@ async function largeText() {
   await context.close()
 }
 
+const readAloud = () => screenReader({ open, texts })
+
+/** The first one mostly waits, so it starts first. */
+const scenarios = [
+  stalledDownload,
+  journey,
+  wrongFile,
+  failedDownload,
+  ordinaryPage,
+  start,
+  partSent,
+  smallPayments,
+  inEnglish,
+  lostAnswer,
+  otherLanguage,
+  largeText,
+  readAloud,
+]
+/** Each one makes proofs, so a computer with few cores can't run them all at once. */
+const together = Math.max(3, availableParallelism() - 3)
+async function runNext() {
+  for (let next = scenarios.shift(); next; next = scenarios.shift()) {
+    const start = performance.now()
+    await next()
+    console.log(`${next.name}: ${Math.round((performance.now() - start) / 1000)} s`)
+  }
+}
+
+/** What each open page shows, to know how far a scenario got before it failed. */
+async function showPages() {
+  for (const page of browser.contexts().flatMap((context) => context.pages())) {
+    const text = await page.locator('body').innerText({ timeout: 5000 }).catch(String)
+    console.error('---', text.replace(/\s+/g, ' ').slice(0, 300))
+  }
+}
+
 try {
-  await Promise.all([
-    journey(),
-    wrongFile(),
-    failedDownload(),
-    stalledDownload(),
-    ordinaryPage(),
-    start(),
-    partSent(),
-    smallPayments(),
-    inEnglish(),
-    lostAnswer(),
-    otherLanguage(),
-    largeText(),
-    screenReader({ open, texts }),
-  ])
+  await Promise.all(Array.from({ length: together }, runNext))
   console.log('browser test passed')
+} catch (err) {
+  await showPages()
+  throw err
 } finally {
   await browser.close()
   await server.close()

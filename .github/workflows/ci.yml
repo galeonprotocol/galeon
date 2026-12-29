@@ -142,6 +142,7 @@ jobs:
       - run: pnpm --filter @galeon/prover --fail-if-no-match lint:rust
       - run: pnpm --filter @galeon/prover --fail-if-no-match test:rust
       - run: pnpm --filter @galeon/prover --fail-if-no-match build:wasm
+      - run: pnpm --filter @galeon/prover --fail-if-no-match build:native
       - run: pnpm --filter @galeon/prover --fail-if-no-match build
       - run: pnpm --filter @galeon/prover --fail-if-no-match test:coverage
       - run: pnpm --filter @galeon/prover --fail-if-no-match test:browser
@@ -152,10 +153,16 @@ jobs:
           path: packages/prover/wasm
           if-no-files-found: error
           retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prover-native
+          path: packages/prover/rust/target/release/prove
+          if-no-files-found: error
+          retention-days: 1
 
   test-app:
     name: Test App
-    # It uses the browser prover that job builds.
+    # It uses the provers that job builds, for the browser and for the tests.
     needs: test-prover
     runs-on: ubuntu-latest
     steps:
@@ -200,6 +207,12 @@ jobs:
         with:
           name: prover-wasm
           path: packages/prover/wasm
+      # The app's tests make their proofs with it.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prover-native
+          path: packages/prover/rust/target/release
+      - run: chmod +x packages/prover/rust/target/release/prove
       - run: pnpm --filter @galeon/wallet-core build
       - run: pnpm --filter @galeon/prover build
       - run: pnpm --filter @galeon/app --fail-if-no-match test:coverage
@@ -223,6 +236,25 @@ jobs:
       - run: pnpm --filter @galeon/wallet-core build
       - run: pnpm --filter @galeon/circuits --fail-if-no-match test:coverage
       - run: node scripts/coverage.mjs packages/circuits >> "$GITHUB_STEP_SUMMARY"
+
+  test-relay:
+    name: Test Relay
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+      # The local chain, bundler and paymaster have their own lockfile.
+      - run: pnpm --dir apps/relay/test/local-chain install --frozen-lockfile --ignore-scripts
+      - run: pnpm --filter @galeon/relay --fail-if-no-match test:coverage
+      - run: node scripts/coverage.mjs apps/relay >> "$GITHUB_STEP_SUMMARY"
 
   test-site:
     name: Test Site
@@ -251,6 +283,7 @@ jobs:
       - test-prover
       - test-app
       - test-circuits
+      - test-relay
       - test-site
     if: ${{ always() }}
     runs-on: ubuntu-latest

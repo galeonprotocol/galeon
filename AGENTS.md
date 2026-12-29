@@ -17,7 +17,8 @@ design.
 ## Repository map
 
 - `apps/site`: public site (galeonprotocol.org). No wallet code.
-- `apps/app`: recipient app in Spanish, against a simulated vault.
+- `apps/app`: recipient app. It has a simulated vault until the contract is connected, and isn't published before that.
+- `apps/relay`: service that sends people's calls to the test vault while a paymaster pays the gas.
 - `packages/wallet-core`: wallet logic for the 2027 vault (keys, notes, scan,
   restore on BLS12-381).
 - `packages/circuits`: the vault's circuits on BLS12-381, with throwaway test keys and their check.
@@ -32,7 +33,9 @@ design.
   litepaper.
 - `scripts`: CI checks and their tests.
 
-[docs/architecture.md](docs/architecture.md) lists the planned folders.
+[docs/architecture.md](docs/architecture.md) lists the planned folders and the
+rules for the MVP. Read those rules before changing an app or the wallet: for
+example, nothing published or shown as done may run on a simulated vault.
 
 ## Where things live
 
@@ -136,11 +139,15 @@ A change is done when all of these hold:
   ([#28](https://github.com/galeonprotocol/galeon/issues/28)). Until that run
   sets the budget, the PR reports the measured times.
 - Docs and the package's `PROGRESS.md` are updated in the same PR.
+- A PR that changes the contract's ABI updates the shared copy of the ABI in the
+  same PR, so the app and the relay never use an old one.
 - The PR template is filled in, with the command and result for each check.
 - CI is green.
 - A non-trivial PR has an independent agent review (a separate session that
   didn't write the change, given the diff rather than the author's conclusions)
-  and a maintainer's approval. Every PR needs a maintainer's approval.
+  and a maintainer's approval. Every PR needs a maintainer's approval,
+  except screen-only changes, as [CONTRIBUTING.md](CONTRIBUTING.md#change-and-review)
+  defines them.
 
 ## Cryptography
 
@@ -192,6 +199,7 @@ pnpm --filter @galeon/wallet-core test:coverage   # also @galeon/stealth
 pnpm --filter @galeon/wallet-core lint            # also @galeon/stealth, @galeon/site, @galeon/circuits
 pnpm --filter @galeon/wallet-core typecheck       # also @galeon/stealth, @galeon/site
 pnpm --filter @galeon/site build
+pnpm --filter @galeon/relay test:coverage         # needs a local chain; its README lists the rest
 pnpm --filter @galeon/prover build:wasm           # needs Rust; its README lists the rest
 pnpm --filter @galeon/app test:coverage           # needs circuits; its README lists the rest
 pnpm --filter @galeon/circuits test:coverage      # needs wallet-core built; its README lists the rest
@@ -232,4 +240,5 @@ Where a framework has its own convention, follow it.
 - Prover: Rust, arkworks 0.6, WebAssembly, snarkjs.
 - Wallet core: TypeScript, BLS12-381, HPKE, Vitest.
 - Crypto: @noble/curves 2, @noble/hashes 2, @noble/ciphers 2.
+- Relay: Node 26, viem, ERC-4337 with Pimlico.
 - Contracts: `packages/protocol-contracts`, toolchain open until approved.

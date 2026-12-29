@@ -2,13 +2,14 @@
 // Real circuits, keys and proofs. Run `pnpm --filter @galeon/app circuits` first.
 import { readFileSync } from 'node:fs'
 import { type Proof, type Prover, type VaultIdentity, WalletError } from '@galeon/wallet-core'
-import { circuitFile, nodeProver as prover } from '../scripts/lib/prover.js'
+import { circuitFile } from '../scripts/lib/prover.js'
 import { overConnection } from '../src/demo/connection.js'
 import { ApprovalService, Organisation } from '../src/demo/organisation.js'
 import { SimulatedVault } from '../src/vault/simulated-vault.js'
 import { ConnectionError, type Vault } from '../src/vault/vault.js'
 import { groth16Verifier } from '../src/vault/verifier.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
+import { prover } from './prover.js'
 
 export { prover }
 const manifest = JSON.parse(readFileSync(circuitFile('manifest.json'), 'utf8'))

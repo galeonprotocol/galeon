@@ -135,8 +135,9 @@ Vite builds the app into static files, because it has no server and no pages to 
 ## Tests
 
 ```bash
+pnpm --filter @galeon/prover build:native
 pnpm --filter @galeon/app test:coverage
 pnpm --filter @galeon/app test:browser
 ```
 
-Every proof in both is real. The tests of `src/chain` put the simulated vault behind JSON-RPC, with an encoding of their own. The network double in `test/unruly-vault.ts` drops, delays and reorders answers from a seed, and checks that what left the vault is what the person was told. `PAID_ONCE=101-200` before the first command tries other seeds. `test:browser` builds the app and goes through its screens in Chrome, with a dropped connection, an altered key file and a higher limit for small payments. The coverage report leaves out `src/ui` and `src/demo/demo.ts`, which only that test runs.
+Every proof in both is real. The first command builds the prover as a program that makes them on one core. Without it, snarkjs makes them, with several times the work. In CI the tests stop without it. snarkjs verifies them either way. The tests of `src/chain` put the simulated vault behind JSON-RPC, with an encoding of their own. The network double in `test/unruly-vault.ts` drops, delays and reorders answers from a seed, and checks that what left the vault is what the person was told. `PAID_ONCE=101-200` before the first command tries other seeds. `test:browser` builds the app and goes through its screens in Chrome, with a dropped connection, an altered key file and a higher limit for small payments. The coverage report leaves out `src/ui` and `src/demo/demo.ts`, which only that test runs.
