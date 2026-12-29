@@ -11,7 +11,9 @@ import {IDepositVerifier, IPublicReturnVerifier, IWithdrawalVerifier} from "./Ve
 
 /// @title First Galeon test vault
 /// @notice Test assets only. Its settings are fixed when it is deployed. It has no owner, no upgrade and
-/// no call that changes a verifier, and no key can move funds. `IGaleonVault` describes every call.
+/// no call that changes a verifier, and no deployed key can move funds: the publisher can only change
+/// the approved root. Whoever made the test proof keys could forge a withdrawal, so these keys are for
+/// test money only. `IGaleonVault` describes every call.
 /// @dev Each operation runs its checks in this order: the call by itself, then what is final (spent,
 /// used, registered), then time and limits, then roots, then the proof. After the checks come all
 /// changes to storage and events, and the USDC transfers are last.

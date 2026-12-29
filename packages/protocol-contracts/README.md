@@ -1,7 +1,8 @@
 # Protocol contracts
 
-The first test vault, written independently. Test assets only. It has no owner and no upgrade,
-and no key can move funds.
+The first test vault, written independently. Test assets only. It has no owner and no upgrade, and no
+deployed key can move funds: the publisher can only change the approved root. Whoever made the test proof
+keys could forge a withdrawal, so these keys are for test money only.
 
 | Path                       | What it is                                                                             |
 | -------------------------- | -------------------------------------------------------------------------------------- |
