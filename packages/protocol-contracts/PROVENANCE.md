@@ -66,6 +66,14 @@ The USDC address of Base Sepolia isn't in this folder. P-043 takes it as an argu
 `abi/GaleonVault.json` is generated from P-001 by P-004 and has no record of its own. P-004 also writes its
 copy, `packages/vault-abi/GaleonVault.json`, with the same bytes. `abi/entries.txt` is the reviewed list of its entries, written by hand from P-001.
 
+## Imported library
+
+`@openzeppelin/contracts` 5.6.1 from npm, by OpenZeppelin, under the MIT license. The release has an audit report of
+its own project. pnpm installs exactly this version and checks the package's SHA-512, which is in the lock file:
+`Ly6SlsVJ3mj+b18W3R8gNufB7dTICT105fJhodGAGgyC2oqnBAhqSiNDJ8V8DLY05cCz81GLI0CU5vNYA1EC/w==`. Its code isn't copied
+here and never changed. The authored contracts import `ERC1967Utils`, `Initializable` and `UUPSUpgradeable`, and a
+deployment uses `ERC1967Proxy`. The tests also import `IERC1967` and `Errors`, for events and errors.
+
 ## Generated and copied files
 
 These have no authored contract code. The SHA-256 of a JSON file is that of the file in this folder.

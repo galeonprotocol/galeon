@@ -4,6 +4,8 @@ src = "src"
 test = "test"
 out = "out"
 libs = []
+# OpenZeppelin Contracts, pinned in package.json and by its hash in the lock file.
+remappings = ["@openzeppelin/contracts/=node_modules/@openzeppelin/contracts/"]
 solc_version = "0.8.39"
 evm_version = "prague"
 optimizer = true

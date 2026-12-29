@@ -157,6 +157,7 @@
 {"id":"@nodelib/fs.scandir@2.1.5","license":"MIT","flags":["MIT"],"prod":["@galeon/eslint-config"],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/site","@galeon/stealth","@galeon/wallet-core","galeon"]}
 {"id":"@nodelib/fs.stat@2.0.5","license":"MIT","flags":["MIT"],"prod":["@galeon/eslint-config"],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/site","@galeon/stealth","@galeon/wallet-core","galeon"]}
 {"id":"@nodelib/fs.walk@1.2.8","license":"MIT","flags":["MIT"],"prod":["@galeon/eslint-config"],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/site","@galeon/stealth","@galeon/wallet-core","galeon"]}
+{"id":"@openzeppelin/contracts@5.6.1","license":"MIT","flags":["MIT"],"prod":["@galeon/protocol-contracts"],"dev":[]}
 {"id":"@oxc-project/types@0.163.0","license":"MIT","flags":["MIT"],"prod":[],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/stealth","@galeon/wallet-core"]}
 {"id":"@pkgr/core@0.3.6","license":"MIT","flags":["MIT"],"prod":["@galeon/eslint-config"],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/site","@galeon/stealth","@galeon/wallet-core","galeon"]}
 {"id":"@radix-ui/react-compose-refs@1.1.7","license":"MIT","flags":["MIT"],"prod":["@galeon/site"],"dev":[]}
