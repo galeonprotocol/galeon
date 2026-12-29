@@ -3,11 +3,11 @@
 pragma solidity 0.8.39;
 
 import {IGaleonVault as V} from "../src/IGaleonVault.sol";
-import {VaultModel} from "./VaultModel.sol";
+import {AdminCalls} from "./AdminCalls.sol";
 
 /// @notice Reads every stored variable of the vault from its slot after real calls. It fails if the order of
 /// the variables or of the fields of their structs changes.
-contract StorageOrderTest is VaultModel {
+contract StorageOrderTest is AdminCalls {
     function slot(uint256 number) internal view returns (uint256) {
         return uint256(vm.load(VAULT, bytes32(number)));
     }
@@ -18,7 +18,14 @@ contract StorageOrderTest is VaultModel {
 
     function testEverySlot() external {
         // Two deposits, three withdrawals and five notes, so no two counters next to each other are equal.
+        vm.roll(block.number + 10);
         runTo(Id.W3);
+        // Every setting and admin has a value of its own.
+        setCap(700e6);
+        setMaxDeposit(30e6);
+        setKey(bytes32(uint256(5)));
+        nameAdmin(DESTINATION);
+        nameUpgradeAdmin(FUNDER);
         V.Summary memory s = vault.summary();
 
         // stateTree: root, size and 22 left nodes. With five leaves, the first and third are in use.
@@ -51,5 +58,19 @@ contract StorageOrderTest is VaultModel {
         eq(slot(entry(signals(Id.D1)[0], 57)), 100e6 << 16 | 1 << 8 | 1, "commitments");
         eq(slot(entry(signals(Id.W1)[1], 57)), 1, "a note that isn't a deposit");
         eq(slot(entry(signals(Id.W1)[0], 58)), 1, "spent");
+
+        eq(slot(59), uint256(30e6) << 128 | 700e6, "cap and maxDeposit");
+        eq(slot(60), uint160(PUBLISHER), "approvalsPublisher");
+        eq(slot(61), 5, "approvalsEncryptionKey");
+        eq(slot(62), uint160(SETTINGS_ADMIN), "settingsAdmin");
+        eq(slot(63), uint160(DESTINATION), "pendingSettingsAdmin");
+        eq(slot(64), born, "deploymentBlock");
+        eq(slot(65), 0, "free");
+        // ERC-7201 gives this slot for `galeon.vault.upgrade`.
+        uint256 upgrades = uint256(keccak256("galeon.vault.upgrade")) - 1;
+        upgrades = uint256(keccak256(abi.encode(upgrades))) & ~uint256(0xff);
+        eq(slot(upgrades), uint160(UPGRADE_ADMIN), "upgradeAdmin");
+        eq(slot(upgrades + 1), uint160(FUNDER), "pendingUpgradeAdmin");
+        eq(slot(upgrades + 2), 0, "nothing more");
     }
 }
