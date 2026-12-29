@@ -8,6 +8,7 @@ import { Transaction, addr } from 'micro-eth-signer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Account } from '../scripts/lib/account.js'
 import { approvalsJson, checkNetwork, commands, readApprovals } from '../scripts/lib/commands.js'
+import { nodeProver } from '../scripts/lib/prover.js'
 import { App } from '../src/app/app.js'
 import { formatAddress } from '../src/app/format.js'
 import { type Call, type Transport, hexAddress } from '../src/chain/rpc.js'
@@ -91,7 +92,9 @@ async function organisation(bend: (real: Transport) => Transport = (real) => rea
     ...{ ...net.chain.network, rpcUrl: '', logRange: 100, approvalsUrl: '', senderUrl: '' },
   }
   const run = await commands({
-    ...{ network, transport: bend(net.transport), binding: galeonVault, prover, approvalsFile },
+    ...{ network, transport: bend(net.transport), binding: galeonVault, approvalsFile },
+    // The script's own prover.
+    ...{ prover: nodeProver },
     ...{
       payerKey: payer,
       publisherKey: publisher,
