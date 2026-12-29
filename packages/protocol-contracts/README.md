@@ -96,7 +96,8 @@ Two harnesses can set the size of a tree, a counter or a record, to reach limits
 calls. They skip no check, and refuse to deploy outside Foundry's local chain.
 
 The vault tests run on the real proxy. The main line also runs on the vault without upgrades. `test/CodeSize.t.sol`
-fails if either vault has more than 24,000 bytes of code, in both builds. Ethereum's limit is 24,576.
+fails if either vault has more than 24,000 bytes of code in the normal build, which is the one that gets deployed.
+The build without the Yul optimizer is only for tests and may use Ethereum's limit of 24,576, which has its own test.
 
 `test/vectors/vault-proofs.json` has those real proofs, written by `scripts/proofs.mjs`. `verifiers:check`
 compares only `proofs.json`. If a proof or one of its values in `vault-proofs.json` changes, the vault
