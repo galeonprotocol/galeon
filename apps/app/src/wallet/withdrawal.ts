@@ -73,12 +73,12 @@ export class Withdrawal {
     const parts = this.#payments.length
     for (let pass = 0; pass < MOST_PASSES; pass++) {
       await this.#settle()
-      // After one that can't land any more, only those that still can go out again. The person has
-      // to know that it didn't go through before anything new is sent.
-      const stopping = this.#payments.some((p) => p.ended)
-      const left = this.#payments.filter((p) => !p.done && !p.ended && (p.lost || !stopping))
       try {
-        for (const payment of left) {
+        for (const payment of this.#payments) {
+          if (payment.done || payment.ended) continue
+          // After one that can't land any more, only those that still can go out again. The person
+          // has to know that it didn't go through before anything new is sent.
+          if (!payment.lost && this.#payments.some((p) => p.ended)) continue
           const at = { part: payment.number, parts }
           await this.#pay(payment, (step) => report({ step, ...at }))
         }

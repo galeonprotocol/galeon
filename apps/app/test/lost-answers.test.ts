@@ -357,6 +357,37 @@ describe('a read that is behind', () => {
     expect(vault.payouts).toHaveLength(2)
   })
 
+  it('sends nothing anew when a part expires while another one goes out', async () => {
+    const vault = new UnrulyVault()
+    const app = await atTheForm(vault, 30n, 30n)
+    let calls = 0
+    vault.luck = {
+      ...CALM,
+      fate: () => {
+        if (++calls === 1) return 'lands'
+        if (calls === 2) vault.replace(vault.payouts[0].height)
+        return 'lost'
+      },
+    }
+    await app.withdraw({ ...THIRTY, amount: 'all' })
+    // The first part lands without an answer, and the look after it is late and takes an hour.
+    let landed = false
+    vault.luck = {
+      ...CALM,
+      fate: () => (landed ? 'lands' : ((landed = true), 'silent')),
+      behind: () => {
+        if (!landed || vault.luck.seconds() === 0) return 0
+        vault.luck = { ...CALM, seconds: () => 0 }
+        vault.wait(3600)
+        return 1
+      },
+    }
+    await app.retry()
+    const half = 30n * USDC
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'expired', sent: half })
+    expect(vault.paid).toBe(half)
+  })
+
   it('stops if the chain keeps dropping parts', async () => {
     const vault = new UnrulyVault()
     const app = await atTheForm(vault, 30n, 30n)
