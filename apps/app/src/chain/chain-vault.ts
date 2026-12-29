@@ -144,8 +144,18 @@ export class ChainVault implements PayingVault {
   async checkRelease(): Promise<void> {
     const { rpc, binding } = this.#options
     const { known, encode, decode } = binding.release
-    const release = decode(await rpc.read({ to: this.identity.vault, data: encode() }))
-    if (!known.includes(release)) throw new WalletError('unknown release')
+    const unknown = () => new WalletError('unknown release')
+    // Newer code may not even have this function, or answer it in another way.
+    const answer = await rpc.call({ to: this.identity.vault, data: encode() }).catch((err) => {
+      throw err instanceof CallRefused ? unknown() : err
+    })
+    let release: bigint | undefined
+    try {
+      release = decode(answer)
+    } catch {
+      throw unknown()
+    }
+    if (!known.includes(release)) throw unknown()
   }
 
   /** The vault's own account of its approvals, as of now. */

@@ -17,7 +17,7 @@ import {
 import { nodeProver } from '../scripts/lib/prover.js'
 import { App } from '../src/app/app.js'
 import { formatAddress } from '../src/app/format.js'
-import { type Call, type Transport, hexAddress } from '../src/chain/rpc.js'
+import { type Call, CallRefused, type Transport, hexAddress } from '../src/chain/rpc.js'
 import { SimulatedVault } from './double/simulated-vault.js'
 import type { ConnectionError } from '../src/vault/vault.js'
 import { galeonVault } from '../src/chain/galeon-vault.js'
@@ -226,15 +226,17 @@ describe('paying from the command line', () => {
   })
 
   it('takes no payment and no new person to code it does not know, and the rest goes on', async () => {
-    const { vault, chain, run, allowed } = await organisation()
+    const { vault, chain, run, from } = await organisation()
     const app = new App({ vault: chain.connect(), prover }, () => {})
     await app.create()
     const owner = await run.lastOwner()
     const tx = await run.pay(owner, 75n * USDC)
     chain.upgrade(2n)
     const before = (await vault.history()).log.length
-    expect(await refusal(run.pay(owner, 5n * USDC))).toBe('unknown release')
-    expect(allowed()).toBe(75n * USDC)
+    const sent = from.length
+    // More than the token already allows, so an allowance would go out first.
+    expect(await refusal(run.pay(owner, 500n * USDC))).toBe('unknown release')
+    expect(from).toHaveLength(sent)
     // The vault's own call stops too, whoever makes it.
     expect(await refusal(chain.connect().deposit({} as never))).toBe('unknown release')
     const late = new App({ vault: chain.connect(), prover }, () => {})
@@ -303,8 +305,15 @@ describe('checking a deployment', () => {
 
   it('notices code that this app does not know', async () => {
     const { chain, check } = await network()
-    chain.upgrade(2n)
-    expect(await refusal(check())).toBe('unknown release')
+    const refuses = () => {
+      throw new CallRefused('0x')
+    }
+    for (const release of [2n, () => '0x', () => '0x' + 'ff'.repeat(33), refuses]) {
+      chain.upgrade(release)
+      expect(await refusal(check())).toBe('unknown release')
+    }
+    chain.upgrade(1n)
+    expect(await check()).toMatch(/^ok/)
   })
 
   it('notices another chain, a late start block and a wrong owner record', async () => {

@@ -167,6 +167,7 @@ export function chainOver(
   }
 
   const { identity } = vault
+  let broken: (() => string) | undefined
   const fixed: Record<string, unknown> = {
     release: 1n,
     ...{ token: hexAddress(identity.token), keystore: hexAddress(identity.vault) },
@@ -181,6 +182,7 @@ export function chainOver(
     // Any other address has no contract, and a node answers with nothing.
     if (BigInt(to) !== identity.vault) return '0x'
     const { name, args } = callOf(data)
+    if (name === 'release' && broken) return broken()
     if (name in fixed) return answer(name, fixed[name])
     const whole = await log()
     const last = block === 'latest' ? whole.length : await numberOf(block.blockHash)
@@ -290,7 +292,10 @@ export function chainOver(
     leaves.push(leaf)
     await connect({ sender: as(publisher) }).publishApprovals(approvalSummary(leaves))
   }
-  /** Replaces the vault's code, as far as the app can see. */
-  const upgrade = (release: bigint) => void (fixed.release = release)
+  /** Replaces the vault's code, as far as the app can see. It may not say its number any more. */
+  const upgrade = (release: bigint | (() => string)) => {
+    broken = typeof release === 'function' ? release : undefined
+    fixed.release = release
+  }
   return { connect, transport, send, as, approve, leaves, seen, network, upgrade }
 }
