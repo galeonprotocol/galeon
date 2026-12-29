@@ -77,8 +77,11 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
   await prepare(page, `http://${host}/`)
   await page.goto(`http://${host}/`)
   /** Waits for a screen, and checks that it says this is a test network and fits the width. */
+  const marks = new Set()
   const screen = async (title, { testNetwork } = t) => {
     await page.getByRole('heading', { name: title, exact: true }).waitFor()
+    const mark = await page.locator('.engraving > div').evaluate((e) => e.offsetWidth)
+    if (mark) marks.add(mark)
     assert.equal(await page.getByText(testNetwork).isVisible(), true, title)
     // The page clips what sticks out, so each part is measured.
     const wide = await page.evaluate(() =>
@@ -116,15 +119,15 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
       return Math.abs(new DOMMatrix(transform).m42 + goal * innerHeight) < 1
     }, screens)
   const tap = (name) => page.getByRole('button', { name, exact: true }).click()
-  /** A message counts only if the whole of it can be seen. */
-  const seen = (text) =>
-    page
-      .locator('.problem', { hasText: text })
-      .evaluate((e) => {
-        const look = (done) => new globalThis.IntersectionObserver(([x]) => done(x)).observe(e)
-        return new Promise(look).then((x) => x.intersectionRatio)
-      })
-      .then((share) => assert.ok(share > 0.99, `${text} is hidden: ${share}`))
+  /** Something counts only if the whole of it can be seen. */
+  const inView = async (element, name) => {
+    const share = await element.evaluate((e) => {
+      const look = (done) => new globalThis.IntersectionObserver(([x]) => done(x)).observe(e)
+      return new Promise(look).then((x) => x.intersectionRatio)
+    })
+    assert.ok(share > 0.99, `${name} is hidden: ${share}`)
+  }
+  const seen = (text) => inView(page.locator('.problem', { hasText: text }), text)
   const alert = async (text) => {
     await page.getByRole('alert').getByText(text).waitFor()
     await seen(text)
@@ -162,7 +165,9 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
     tap,
     alert,
     balance,
+    marks,
     seen,
+    inView,
     sky,
     review,
     withdrawAll,
@@ -197,30 +202,57 @@ async function withdrawPart(app) {
   await page.getByLabel(texts.withdraw.part).check()
   await tap(texts.withdraw.next)
   await app.alert(texts.problems.amount.split('. ')[0])
+  await page.getByLabel(texts.withdraw.amount).fill('all')
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems.amount.split('. ')[0])
   await page.getByLabel(texts.withdraw.amount).fill('80')
   await tap(texts.withdraw.nextWith('80'))
   await app.alert(texts.problems.balance.split('. ')[0])
   await page.getByLabel(texts.withdraw.amount).fill('30,50')
   await page.getByText(texts.usdc('44,50')).waitFor()
-  await tap(texts.withdraw.nextWith('30,50'))
+  // The keyboard takes half of the screen, and the button has to stay above it.
+  const { width, height } = page.viewportSize()
+  for (const left of [height - 100, height - 200, 341]) {
+    await page.setViewportSize({ width, height: left }) // some keyboards open little by little
+    await page.waitForTimeout(50)
+  }
+  assert.equal(await page.getByRole('navigation').isVisible(), false, 'the tools make room')
+  const button = page.getByRole('button', { name: texts.withdraw.nextWith('30,50') })
+  await page.waitForTimeout(100)
+  const { y, height: tall } = await button.boundingBox()
+  assert.ok(y + tall <= 341, 'the button is behind the keyboard')
+  await app.inView(page.getByLabel(texts.withdraw.amount), 'the field above the keyboard')
+  await page.getByLabel(texts.withdraw.amount).press('Enter')
+  await page.setViewportSize({ width, height })
   await screen(texts.withdraw.destination('30,50'))
   await tap(texts.withdraw.next)
   await app.alert(texts.problems.address.split('. ')[0])
   await page.getByRole('textbox').fill('0x12')
   await tap(texts.withdraw.next)
   await app.alert(texts.problems.address.split('. ')[0])
+  // The same mistake again brings the message back into view.
+  await page.setViewportSize({ width, height: 400 })
+  await page.getByRole('main').evaluate((e) => e.scrollTo(0, 0))
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems.address.split('. ')[0])
+  await page.setViewportSize({ width, height })
   await tap(texts.withdraw.made)
   // The button that sends the money comes up in the same place, and the second tap must miss it.
   await page.getByRole('button', { name: texts.withdraw.next, exact: true }).dblclick()
   await screen(texts.withdraw.review)
   await page.waitForTimeout(300)
   await screen(texts.withdraw.review)
+  // A short screen without a keyboard keeps the way back, because the other button sends the money.
+  await page.setViewportSize({ width: 320, height: 454 })
+  const back = page.getByRole('button', { name: texts.dock.back, exact: true })
+  await app.inView(back, 'the way back on a short screen')
+  await page.setViewportSize({ width, height })
   // Going back keeps what was chosen.
   await tap(texts.dock.back)
   await tap(texts.dock.back)
   assert.equal(await page.getByLabel(texts.withdraw.amount).inputValue(), '30,50')
   await app.review('30,50')
-  const destination = await fullAddress(page)
+  const destination = await reviewed(page)
   await tap(texts.withdraw.submit('30,50'))
   await screen(texts.wait.prepare)
   await page.getByRole('progressbar').waitFor()
@@ -233,11 +265,14 @@ async function withdrawPart(app) {
   return destination
 }
 
-/** Only the start and the end show at first. */
+const WHOLE = /^0x[0-9a-f]{40}$/
+/** The review shows the whole address, for the last look before the money leaves. */
+const reviewed = (page) => page.getByRole('main').getByText(WHOLE).textContent()
+/** Afterwards only the start and the end show at first. */
 async function fullAddress(page) {
   await page.getByText(/^0x[0-9a-f]{4}…[0-9a-f]{4}$/).waitFor()
   await page.getByRole('button', { name: texts.address.all }).click()
-  const address = await page.getByText(/^0x[0-9a-f]{40}$/).textContent()
+  const address = await page.getByText(WHOLE).textContent()
   return address
 }
 
@@ -275,7 +310,7 @@ async function withdrawRest(app, destination) {
   await tap(texts.withdraw.made)
   await tap(texts.withdraw.next)
   await screen(texts.withdraw.review)
-  assert.notEqual(await fullAddress(page), destination)
+  assert.notEqual(await reviewed(page), destination)
   cutAfterProof(app)
   await tap(texts.withdraw.submit('44,50'))
   await screen(texts.wait.prepare)
@@ -310,6 +345,7 @@ async function journey() {
   assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true)
   await withdrawRest(app, await withdrawPart(app))
   assert.equal(keys.length, 1, 'the files are downloaded once')
+  assert.equal(app.marks.size, 1, `the engraving changes size: ${[...app.marks]}`)
 
   const kept = await page.evaluate(async () => {
     const { localStorage, sessionStorage, indexedDB, caches, document } = globalThis
@@ -429,6 +465,11 @@ async function smallPayments() {
   await refused()
   await page.getByLabel(texts.withdraw.part).check()
   await page.getByLabel(texts.withdraw.amount).fill('30')
+  // The keyboard leaves almost nothing of a phone on its side.
+  await page.setViewportSize({ width: 568, height: 110 })
+  await page.waitForTimeout(100)
+  await app.inView(page.getByLabel(texts.withdraw.amount), 'the field on a phone on its side')
+  await page.setViewportSize({ width: 568, height: 320 })
   await tap(texts.withdraw.nextWith('30'))
   await refused()
   await page.getByLabel(texts.withdraw.small('75', '100')).check()
@@ -458,7 +499,8 @@ async function partSent() {
   await app.balance('150')
   await tap(texts.home.withdraw)
   await app.review('150')
-  const destination = await fullAddress(page)
+  await page.getByText(texts.withdraw.transfers(2).split('. ')[0]).waitFor()
+  const destination = await reviewed(page)
   await tap(texts.withdraw.submit('150'))
   await page.getByText(texts.wait.part(2, 2)).waitFor()
   await screen(texts.wait.prepare)
@@ -469,6 +511,8 @@ async function partSent() {
   assert.equal(await page.getByText(texts.stopped.nothingSent.split('. ')[0]).count(), 0)
   await tap(texts.back)
   await page.getByText(texts.home.outdated.split('. ')[0]).waitFor()
+  // Part of the money left, so the balance from before isn't shown at all.
+  assert.equal(await page.getByRole('button', { name: texts.home.showLabel }).count(), 0)
   assert.equal(await page.getByRole('button', { name: texts.home.withdraw }).count(), 0)
   await context.setOffline(false)
   await tap(texts.home.check)

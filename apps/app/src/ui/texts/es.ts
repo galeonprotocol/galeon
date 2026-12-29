@@ -6,7 +6,7 @@ import type { Problem } from '../../app/problem.js'
 export const es = {
   loading: 'Abriendo la prueba…',
   noStart: 'Esta prueba no se pudo abrir en este navegador. Ábrala en Chrome actualizado.',
-  testNetwork: 'Prueba en una red de pruebas. No es dinero real.',
+  testNetwork: 'Red de pruebas. No es dinero real.',
   back: 'Volver al inicio',
   usdc: (amount: string) => `${amount} USDC`,
   progress: 'Avance',
@@ -18,8 +18,8 @@ export const es = {
     otherLanguage: 'English',
   },
   exit: {
-    title: '¿Salir y borrar | esta prueba?',
-    body: 'La billetera y su dinero | de prueba se borran. No se pueden recuperar.',
+    title: '¿Salir y perder | esta billetera?',
+    body: 'Esta página borra las claves. | El dinero de prueba queda en la red, | y nadie puede volver a sacarlo.',
     stay: 'Quedarme',
     leave: 'Salir y borrar',
   },
@@ -27,10 +27,10 @@ export const es = {
     title: 'Ayuda',
     close: 'Entendido',
     start: 'Esta es una prueba | y el dinero no es real. Puede tocar todo | sin riesgo.',
-    home: 'USDC es dinero digital | que busca valer | siempre un dólar. No cierre ni recargue | esta página: la billetera se borra.',
+    home: 'USDC es dinero digital | que busca valer | siempre un dólar. Deje esta página abierta: | si la cierra o la recarga, | pierde esta billetera y su dinero de prueba.',
     withdraw:
       'Una dirección es como | un número de cuenta. Si usa una nueva cada vez, | es más difícil saber | que los retiros son suyos.',
-    wait: 'Su teléfono prepara el retiro | sin mostrarle su información | a nadie. Por eso tarda | unos segundos.',
+    wait: 'Su teléfono prepara el retiro | él mismo, y por eso tarda | unos segundos. Las claves de su dinero | nunca salen de él.',
     questions: [
       {
         question: '¿Quién puede ver | mi dinero?',
@@ -40,7 +40,7 @@ export const es = {
       {
         question: '¿Qué se ve | cuando retiro?',
         answer:
-          'El retiro sale a la luz: | se ven el monto y la dirección, | pero no de qué billetera salió. Si hay poca gente, | o retira justo lo que le pagaron, | alguien puede adivinarlo.',
+          'El retiro sale a la luz: | se ven el monto, la dirección y la hora, | pero no de qué billetera salió. Aun así quedan pistas. Por ejemplo, que la use poca gente, | retirar justo lo que le pagaron, | hacerlo enseguida | o repetir la dirección.',
       },
     ],
     site: 'Conocer Galeon',
@@ -51,7 +51,7 @@ export const es = {
   },
   start: {
     title: 'Reciba dinero | en privado',
-    body: 'Es simple: le llega un pago | y lo retira. Al cerrar o recargar, | todo se borra.',
+    body: 'Es simple: le llega un pago | y lo retira. Cada vez que la abre, | la prueba empieza de cero.',
     create: 'Empezar',
   },
   home: {
@@ -97,6 +97,8 @@ export const es = {
     review: 'Revise | antes de enviar',
     to: 'Llega a',
     left: 'Le quedan',
+    transfers: (count: number) =>
+      `Su dinero sale en ${count} envíos | a esta dirección. Cualquiera puede ver | que llegan al mismo lugar.`,
     final: 'Un retiro | no se puede devolver.',
     submit: (amount: string) => `Retirar ${amount} USDC`,
   },
@@ -105,6 +107,7 @@ export const es = {
     prepare: 'Preparando | su retiro',
     'prepare again': 'Preparando su retiro | otra vez',
     send: 'Enviando | su retiro',
+    check: 'Revisando | su retiro',
     part: (part: number, parts: number) => `Envío ${part} de ${parts}.`,
     again: 'Hubo un cambio | y hay que prepararlo de nuevo. Va bien.',
     seconds: 'Son unos segundos.',
@@ -132,7 +135,7 @@ export const es = {
     'only small': 'Lo que puede retirar ahora | son pagos pequeños. Agréguelos | para retirarlos.',
     'needs small':
       'Para ese monto | hacen falta sus pagos pequeños. Agréguelos | o escriba un monto menor.',
-    address: 'Esa dirección | no está completa. Cópiela otra vez.',
+    address: 'Esa dirección | no está completa | o tiene un error. Cópiela otra vez.',
     'own address': 'Esa dirección | es de esta misma billetera. Use otra.',
     balance: 'No tiene tanto dinero. Escriba un monto menor.',
     waiting: 'Una parte de su dinero | todavía está en revisión. Espere | o retire menos.',

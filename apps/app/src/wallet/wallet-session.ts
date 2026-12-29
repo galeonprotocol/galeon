@@ -33,7 +33,7 @@ import {
   checkAddress,
   withdrawTerms,
 } from '../vault/vault.js'
-import { type Amount, type Part, choose } from './choose.js'
+import { type Amount, type Part, choose, type Choice } from './choose.js'
 import { SMALL_PAYMENT } from './settings.js'
 
 /** A new Spanish recovery phrase of 12 words. */
@@ -65,6 +65,8 @@ export interface WalletView {
   readonly payments: readonly Payment[]
   /** Payments sealed to this person that the wallet can't use. They aren't in the balance. */
   readonly setAside: number
+  /** What a withdrawal can choose from. */
+  readonly notes: readonly Choice[]
 }
 
 /** A proved withdrawal, ready to send. It can be sent again without paying twice. */
@@ -135,6 +137,9 @@ export class WalletSession {
       small: sum(ready.filter((h) => h.small)),
       payments,
       setAside,
+      notes: held.map(({ nullifier, approved, small, note: { value } }) => ({
+        ...{ nullifier, approved, small, note: { value } },
+      })),
     }
   }
 
