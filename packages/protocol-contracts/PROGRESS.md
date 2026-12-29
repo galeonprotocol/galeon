@@ -22,19 +22,21 @@
 - A bundle without contract source that starts a copy of Base Sepolia, or an empty chain, with the vault on it.
 - By hand on a copy of Base Sepolia: the BLS12-381 operations work, and the verifiers accept their real proofs. With the code of its USDC, the main line runs with real proofs, and a deposit costs 8,676 more gas, or 12,643 with a fee.
 - That USDC blocks and pauses transfers in the same cases as the one in the tests, with other error texts. While paused it also refuses `approve`.
+- On 28 December 2026, the vault with the app, wallet and relay on a local copy of Base Sepolia: registration, deposits, approvals, withdrawals, a restore from the recovery phrase, a private payment, and public returns with and without a fee. The proofs were made in Node for that chain, vault and token.
+- That test used the code of pull requests #98, #105 and #109, a file that connects the app to the ABI, and a change in how the app tries a call.
 - A CI job, `Test Contracts`, with Foundry and Solidity pinned by SHA-256. It runs the format check, both suites, the checks of the ABI and the generated files, and the local chain tests. The CI gate requires it.
 
 ## Not done
 
 - The CI job hasn't run on GitHub yet.
 - CI doesn't test the copy of Base Sepolia, because it needs a public network.
-- No deposit on the copy of Base Sepolia itself: it needs proofs for that chain, vault and token.
-- No test with the wallet, prover and relay together.
+- No test with the app in a browser or on a phone, or with a paymaster.
+- No test in this branch repeats the run with the app, wallet and relay.
 - Not audited. The generated hash code has had no review, and the proof keys are for test money only.
 - The deployment script can't send to a real network.
 - The USDC address of Base Sepolia hasn't been compared with Circle's public list.
 
 ## Next
 
-- The whole path with the wallet, prover and relay on a local copy of Base Sepolia. The vault address changes, so it needs its own proofs.
+- The same path in a browser and on a phone, and with a paymaster. The app also needs the file that connects it to the ABI and the change in how it tries a call.
 - The first run of the CI job, before the pull request with the vault is merged.
