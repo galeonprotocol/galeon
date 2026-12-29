@@ -389,7 +389,16 @@ export async function checkRecord(url, settings, contracts, record) {
   const steps = Object.keys(at)
     .filter((name) => name !== 'token')
     .map((name) => ({ name }))
-  await check(url, { settings, at, steps }, contracts, record.deploymentBlock, false)
+  const plan = { settings, at, steps }
+  const codes = await check(url, plan, contracts, record.deploymentBlock, false)
+  codes.token = await rpc(url, 'eth_getCode', at.token, 'latest')
+  // Every contract has its hash in the record, and the record has no other hash.
+  const hashes = record.codeHashes ?? {}
+  for (const name of new Set([...Object.keys(record.addresses), ...Object.keys(hashes)])) {
+    if (!codes[name] || !same(hashes[name], keccak(codes[name]))) {
+      throw new Error('The record has another code hash: ' + name)
+    }
+  }
 }
 
 async function main() {
@@ -409,7 +418,7 @@ async function main() {
   if (values.check) {
     await checkRecord(values.rpc, settings, contracts, JSON.parse(readFileSync(values.out, 'utf8')))
     console.log(
-      'Checked: the code of every contract, every setting and admin of the vault, and the token'
+      'Checked: the code of every contract and its hash, every setting and admin of the vault, and the token'
     )
   } else if (values.send) {
     if (existsSync(values.out)) throw new Error(values.out + ' already exists')

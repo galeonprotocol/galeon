@@ -327,6 +327,45 @@ test('the check notices changed code, and any setting that differs', async () =>
   await checkRecord(URL_, settings, contracts, record)
 })
 
+test('the check compares every code hash in the record', async () => {
+  const record = await deploy(URL_, settings, contracts)
+  const names = Object.keys(record.addresses)
+  assert.deepEqual(names, [
+    'hash2',
+    'hash3',
+    'depositVerifier',
+    'withdrawalVerifier',
+    'publicReturnVerifier',
+    'vaultCode',
+    'vault',
+    'token',
+  ])
+  const refused = (codeHashes, name) =>
+    assert.rejects(
+      checkRecord(URL_, settings, contracts, { ...record, codeHashes }),
+      new RegExp('The record has another code hash: ' + name + '$')
+    )
+  for (const name of names) {
+    const right = record.codeHashes[name]
+    const last = right.endsWith('0') ? '1' : '0'
+    await refused({ ...record.codeHashes, [name]: right.slice(0, -1) + last }, name)
+    const { [name]: _, ...rest } = record.codeHashes
+    await refused(rest, name)
+  }
+  await refused(undefined, names[0])
+  await refused({}, names[0])
+  await refused({ ...record.codeHashes, another: record.codeHashes.vault }, 'another')
+  await checkRecord(URL_, settings, contracts, record)
+
+  // The code of an existing token isn't in the build, so only the record can show that it has changed.
+  const existing = { ...settings, token: record.addresses.token }
+  const second = await deploy(URL_, existing, contracts)
+  await checkRecord(URL_, existing, contracts, second)
+  const code = await rpc(URL_, 'eth_getCode', existing.token, 'latest')
+  await rpc(URL_, 'anvil_setCode', existing.token, code + '00')
+  await assert.rejects(checkRecord(URL_, existing, contracts, second), /another code hash: token$/)
+})
+
 test('the check names what an admin has changed since the deployment', async () => {
   const record = await deploy(URL_, settings, contracts)
   const { vault, vaultCode } = record.addresses

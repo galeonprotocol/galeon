@@ -68,7 +68,8 @@ node local.mjs check
 node local.mjs stop
 ```
 
-`check` compares the code of all contracts with `contracts.json`, and reads every setting and admin of the vault, its
+`check` compares the code of all contracts with `contracts.json`, compares every code hash in the record with the
+deployed code, the token's too, and reads every setting and admin of the vault, its
 release number, and the token's symbol and decimals. It also reads from the chain which code the vault runs. If
 an admin has changed something since the start, `check` fails and names it. `stop` ends the chain and removes `run/deployment.json`, because that vault is gone.
 
