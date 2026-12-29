@@ -8,6 +8,7 @@ const required = [
   'test-prover',
   'test-app',
   'test-circuits',
+  'test-contracts',
   'test-site',
   'proofs',
 ]
