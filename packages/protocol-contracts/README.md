@@ -5,31 +5,33 @@ code has had no review. It has no owner and no upgrade, and no deployed key can 
 can only change the approved root. Whoever made the test proof keys could forge a withdrawal, so these
 keys are for test money only.
 
-| Path                       | What it is                                                                             |
-| -------------------------- | -------------------------------------------------------------------------------------- |
-| `src/IGaleonVault.sol`     | Every call, read, event and error of the vault                                         |
-| `src/Poseidon.sol`         | How to call the hash contracts, and the field size check they need                     |
-| `src/LeanTree.sol`         | The tree that both the notes and the owners use                                        |
-| `src/VaultTrees.sol`       | The vault's trees, root records and root rules. Internal functions only                |
-| `test/`                    | Tests, and in `test/vectors/` the values of the wallet library to match                |
-| `abi/GaleonVault.json`     | The interface as a JSON ABI, for the app and the relay. Never edit it by hand          |
-| `abi/entries.txt`          | The reviewed list: one readable line per entry of the ABI. Edited by hand only         |
-| `test/VaultAbi.t.sol`      | Pins the hash of the compiler's ABI, and the bytes of a sample of each entry           |
-| `scripts/export-abi.mjs`   | Writes the JSON ABI, or checks it against the interface and the reviewed list          |
-| `scripts/abi-vectors.mjs`  | Makes the hashes in the ABI test with ethers, or checks them                           |
-| `generated/poseidon.json`  | Creation code of the two hash contracts. Never edit it by hand                         |
-| `scripts/poseidon.mjs`     | Generates that file, or checks it. `scripts/poseidon-constants.json` has its constants |
-| `src/GaleonVault.sol`      | The vault: fixed settings, operations and reads                                        |
-| `src/Bindings.sol`         | Proof contexts, running hashes and the owner's typed signatures                        |
-| `src/Verifiers.sol`        | How to call the three verifiers                                                        |
-| `generated/verifiers.json` | Source and creation code of the three verifiers. Never edit it by hand                 |
-| `scripts/verifiers.mjs`    | Generates that file from the keys in `packages/circuits/keys`, or checks it            |
-| `scripts/proofs.mjs`       | Writes the real proofs as call data for the tests, or checks them                      |
-| `test/RealCalls.sol`       | The calls with real proofs, and the same calls with one value changed                  |
-| `test/VaultModel.sol`      | What the vault should hold after each call, and the comparison with it                 |
-| `snapshots/VaultGas.json`  | Gas of whole transactions. `forge test` fails if it changes                            |
-| `snapshots/TreeGas.json`   | Gas of one insert in each tree. `forge test` fails if it changes                       |
-| `snapshots/CallSize.json`  | Bytes of each call. `forge test` fails if it changes                                   |
+| Path                        | What it is                                                                             |
+| --------------------------- | -------------------------------------------------------------------------------------- |
+| `src/IGaleonVault.sol`      | Every call, read, event and error of the vault                                         |
+| `src/Poseidon.sol`          | How to call the hash contracts, and the field size check they need                     |
+| `src/LeanTree.sol`          | The tree that both the notes and the owners use                                        |
+| `src/VaultTrees.sol`        | The vault's trees, root records and root rules. Internal functions only                |
+| `test/`                     | Tests, and in `test/vectors/` the values of the wallet library to match                |
+| `abi/GaleonVault.json`      | The interface as a JSON ABI, for the app and the relay. Never edit it by hand          |
+| `abi/entries.txt`           | The reviewed list: one readable line per entry of the ABI. Edited by hand only         |
+| `test/VaultAbi.t.sol`       | Pins the hash of the compiler's ABI, and the bytes of a sample of each entry           |
+| `scripts/export-abi.mjs`    | Writes the JSON ABI, or checks it against the interface and the reviewed list          |
+| `scripts/abi-vectors.mjs`   | Makes the hashes in the ABI test with ethers, or checks them                           |
+| `generated/poseidon.json`   | Creation code of the two hash contracts. Never edit it by hand                         |
+| `scripts/poseidon.mjs`      | Generates that file, or checks it. `scripts/poseidon-constants.json` has its constants |
+| `src/GaleonVault.sol`       | The vault: fixed settings, operations and reads                                        |
+| `src/Bindings.sol`          | Proof contexts, running hashes and the owner's typed signatures                        |
+| `src/Verifiers.sol`         | How to call the three verifiers                                                        |
+| `generated/verifiers.json`  | Source and creation code of the three verifiers. Never edit it by hand                 |
+| `scripts/verifiers.mjs`     | Generates that file from the keys in `packages/circuits/keys`, or checks it            |
+| `scripts/proofs.mjs`        | Writes the real proofs as call data for the tests, or checks them                      |
+| `test/RealCalls.sol`        | The calls with real proofs, and the same calls with one value changed                  |
+| `test/VaultModel.sol`       | What the vault should hold after each call, and the comparison with it                 |
+| `local/`                    | Runs the vault on a local chain: deployment, settings, one command to start, and tests |
+| `scripts/export-bundle.mjs` | Writes `local/` with the ABIs and compiled contracts into a new folder, without source |
+| `snapshots/VaultGas.json`   | Gas of whole transactions. `forge test` fails if it changes                            |
+| `snapshots/TreeGas.json`    | Gas of one insert in each tree. `forge test` fails if it changes                       |
+| `snapshots/CallSize.json`   | Bytes of each call. `forge test` fails if it changes                                   |
 
 It needs Foundry 1.11.0, which gets Solidity 0.8.39 by itself. From this folder:
 
@@ -41,6 +43,16 @@ pnpm abi:check
 node scripts/abi-vectors.mjs --check ../../node_modules/.pnpm/ethers@6.13.5/node_modules/ethers
 pnpm poseidon:check # downloads the pinned generator and compares the result
 pnpm verifiers:check # makes the verifiers again from the keys, and the call data of the real proofs
+```
+
+To run the vault on a local chain, write the bundle into a folder that doesn't exist yet and follow the
+[README](local/README.md) inside it. The deployment simulates by default, sends only to anvil on 127.0.0.1,
+and compares the code of every contract and every setting with the local build. Take the USDC address from
+its issuer's public list. Without one, the bundle only starts an empty chain with the test USDC.
+
+```sh
+pnpm local:export cache/bundle --usdc <address of USDC on Base Sepolia>
+pnpm local:test # starts and stops its own local chains
 ```
 
 `abi:check` also fails if the vault has a call or an error that the interface doesn't have, except the two

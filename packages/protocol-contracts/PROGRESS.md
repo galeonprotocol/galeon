@@ -18,14 +18,19 @@
 - The constructor tests both hash contracts and the three verifiers, and a wrong one stops the deployment. The README lists what it can't notice.
 - Tests for a USDC that blocks an address or pauses, and a chain without the BLS12-381 operations.
 - The suite with only the Yul optimizer off, `pnpm test:no-yul`: 192 of the 215 tests, all passed. It leaves out the 23 gas snapshot tests. The hash contracts and verifiers keep their stored code, which was built with the normal settings.
+- A deployment script for local chains. It simulates by default, sends only to anvil on 127.0.0.1, and compares the code of every contract, every setting and the token with what they should be.
+- A bundle without contract source that starts a copy of Base Sepolia, or an empty chain, with the vault on it.
+- By hand on a copy of Base Sepolia: the BLS12-381 operations work, and the verifiers accept their real proofs. With the code of its USDC, the main line runs with real proofs, and a deposit costs 8,676 more gas, or 12,643 with a fee.
+- That USDC blocks and pauses transfers in the same cases as the one in the tests, with other error texts. While paused it also refuses `approve`.
 
 ## Not done
 
 - CI doesn't install Foundry, so the contract tests and the ABI checks run by hand.
-- No test with the real USDC contract, or on a copy of Base Sepolia.
+- No deposit on the copy of Base Sepolia itself: it needs proofs for that chain, vault and token.
 - No test with the wallet, prover and relay together.
 - Not audited. The generated hash code has had no review, and the proof keys are for test money only.
-- No deployment script, and no check of the five contracts' code at deployment.
+- The deployment script can't send to a real network.
+- The USDC address of Base Sepolia hasn't been compared with Circle's public list.
 
 ## Next
 
