@@ -2,6 +2,7 @@
 // Everything that can go wrong, as a short list the screens have a message for.
 import { ProverError } from '@galeon/prover'
 import { WalletError } from '@galeon/wallet-core'
+import { NotSent } from '../chain/sender.js'
 import { ConnectionError } from '../vault/vault.js'
 
 export type Problem =
@@ -22,6 +23,12 @@ export type Problem =
   | 'download'
   /** A circuit file isn't the expected one. */
   | 'file'
+  /** The money is no longer in this wallet. */
+  | 'spent'
+  /** Whoever sends the calls turned this one down. */
+  | 'sender'
+  /** The wallet couldn't be registered, or nobody knows whether it was. */
+  | 'create'
   | 'failed'
 
 const REASONS: Readonly<Record<string, Problem>> = {
@@ -29,13 +36,16 @@ const REASONS: Readonly<Record<string, Problem>> = {
   balance: 'balance',
   destination: 'address',
   'waiting for approval': 'waiting',
+  spent: 'spent',
   'old root': 'changed',
+  deadline: 'changed',
   'artifact download': 'download',
   'artifact hash': 'file',
 }
 
 export function problemOf(err: unknown): Problem {
   if (err instanceof ConnectionError) return err.unanswered ? 'unknown' : 'offline'
+  if (err instanceof NotSent) return 'sender'
   if (err instanceof WalletError) return REASONS[err.reason] ?? 'failed'
   if (err instanceof ProverError) return REASONS[err.code] ?? 'failed'
   return 'failed'

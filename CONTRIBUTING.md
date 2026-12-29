@@ -35,11 +35,16 @@ Git identity. Omit tool credits and co-author trailers. Sign off each commit
 You license each contribution under the terms of the part it changes, as listed in
 [LICENSING.md](LICENSING.md). Identify copied material and keep its notices.
 
-Every PR requires the other engineer's approval. Leave review suggestions for
-the author to push, then review the final revision. Resolve all conversations.
-Review the full diff, each outgoing commit and message, and the PR text for public
-release. Keep private information and secrets out. Report security concerns
-[privately](SECURITY.md).
+Every PR requires the other engineer's approval, except screen-only changes. Leave
+review suggestions for the author to push, then review the final revision. Resolve
+all conversations. Review the full diff, each outgoing commit and message, and the
+PR text for public release. Keep private information and secrets out. Report
+security concerns [privately](SECURITY.md).
+
+A screen-only change touches only how the app or the site looks or reads. With
+green checks and an independent agent review, an admin can merge it and say so in
+the PR. Money, keys, addresses, network calls, dependencies, CI, and claims about
+privacy or security always need approval. When in doubt, ask.
 
 ### Emergency merges
 
@@ -87,7 +92,7 @@ cancelled jobs fail the gate. When adding a job, include it in the gate's `needs
 its required list and its tests.
 
 Line coverage is reported per suite in the job summary, without a percentage
-threshold. Stealth, wallet core, the prover, the circuits and the app have coverage suites. The public site and
+threshold. Stealth, wallet core, the prover, the circuits, the app and the relay have coverage suites. The public site and
 tooling have none. Keep unmeasured packages separate from scored results.
 
 ## Proof checks
