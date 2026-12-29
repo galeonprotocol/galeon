@@ -629,12 +629,27 @@ const scenarios = [
 /** Each one makes proofs, so a computer with few cores can't run them all at once. */
 const together = Math.max(3, availableParallelism() - 3)
 async function runNext() {
-  for (let next = scenarios.shift(); next; next = scenarios.shift()) await next()
+  for (let next = scenarios.shift(); next; next = scenarios.shift()) {
+    const start = performance.now()
+    await next()
+    console.log(`${next.name}: ${Math.round((performance.now() - start) / 1000)} s`)
+  }
+}
+
+/** What each open page shows, to know how far a scenario got before it failed. */
+async function showPages() {
+  for (const page of browser.contexts().flatMap((context) => context.pages())) {
+    const text = await page.locator('body').innerText({ timeout: 5000 }).catch(String)
+    console.error('---', text.replace(/\s+/g, ' ').slice(0, 300))
+  }
 }
 
 try {
   await Promise.all(Array.from({ length: together }, runNext))
   console.log('browser test passed')
+} catch (err) {
+  await showPages()
+  throw err
 } finally {
   await browser.close()
   await server.close()
