@@ -48,9 +48,9 @@ pragma solidity 0.8.39;
 /// publisher can publish zero.
 ///
 /// Fixed. The chain, the address, `token`, `configId`, `version`, `deploymentBlock`, `settingsMax`, the
-/// three verifiers and the two hash contracts never change. In a vault that can be upgraded, the upgrade
-/// compares them. That stops mistakes, not a dishonest upgrade admin. `IUpgradeableGaleonVault` has the
-/// reads and events of such a vault.
+/// three verifiers and the two hash contracts never change. In a vault that can be upgraded, an upgrade
+/// can't change the chain or the address, and it compares the others. That stops mistakes, not a dishonest
+/// upgrade admin. `IUpgradeableGaleonVault` has the reads and events of such a vault.
 ///
 /// Event order. In every transaction, `NoteAdded` comes before the `Deposit` or `Withdrawal` that made
 /// the note. The app stops reading a vault that breaks this order.

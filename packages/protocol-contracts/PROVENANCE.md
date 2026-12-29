@@ -79,8 +79,9 @@ copy, `packages/vault-abi/GaleonVault.json`, with the same bytes. `abi/entries.t
 
 ## Imported library
 
-`@openzeppelin/contracts` 5.6.1 from npm, by OpenZeppelin, under the MIT license. The release has an audit report of
-its own project. pnpm installs exactly this version and checks the package's SHA-512, which is in the lock file:
+`@openzeppelin/contracts` 5.6.1 from npm, by OpenZeppelin, under the MIT license. The audit report for release 5.6
+is by OpenZeppelin's own team, and it audits an earlier commit. The proxy files in 5.6.1 differ from that commit only
+in comments. pnpm installs exactly this version and checks the package's SHA-512, which is in the lock file:
 `Ly6SlsVJ3mj+b18W3R8gNufB7dTICT105fJhodGAGgyC2oqnBAhqSiNDJ8V8DLY05cCz81GLI0CU5vNYA1EC/w==`. Its code isn't copied
 here and never changed. The authored contracts import `ERC1967Utils`, `Initializable` and `UUPSUpgradeable`, and a
 deployment uses `ERC1967Proxy`. The tests also import `IERC1967` and `Errors`, for events and errors.

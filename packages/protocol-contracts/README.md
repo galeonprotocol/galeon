@@ -11,7 +11,7 @@ The vault is one address with OpenZeppelin's `ERC1967Proxy`, and the code behind
 
 | Path                             | What it is                                                                                     |
 | -------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `src/IGaleonVault.sol`           | Every call, read, event and error of the vault                                                 |
+| `src/IGaleonVault.sol`           | Every call, read, event and error that an app needs                                            |
 | `src/Poseidon.sol`               | How to call the hash contracts, and the field size check they need                             |
 | `src/LeanTree.sol`               | The tree that both the notes and the owners use                                                |
 | `src/VaultTrees.sol`             | The vault's trees, root records and root rules. Internal functions only                        |
@@ -50,7 +50,7 @@ folder:
 
 ```sh
 forge test
-pnpm test:no-yul # after forge test: the suite with only the Yul optimizer off, without the gas snapshots
+pnpm test:no-yul # after forge test: the suite with only the Yul optimizer off, without the gas snapshots and the 24,000 byte limit
 pnpm abi:export # after any change to the interface
 pnpm abi:check
 node scripts/abi-vectors.mjs --check ../../node_modules/.pnpm/ethers@6.13.5/node_modules/ethers
@@ -145,6 +145,8 @@ only the tests that use `vault-proofs.json` check it. The repository-wide `lint`
 - The settings admin can't give up its role, because a lost publisher could then never be replaced.
 - **The settings admin can stop withdrawals and private payments indirectly**, by naming a publisher that
   publishes zero. Public returns still work.
+- The settings admin can stop one handover of the upgrade admin, by naming the account that is waiting to accept as
+  publisher. The upgrade admin keeps its power and can name another account.
 - After `giveUpUpgrades` nobody can ever upgrade the vault, not even someone who was waiting to accept. The
   settings admin keeps its role.
 
@@ -164,14 +166,21 @@ events alone give the whole history of settings, admins and code.
 ### What never changes
 
 The chain, the address, the token, `configId`, `version`, the deployment block, the three verifiers, the two hash
-contracts and `settingsMax`. The upgrade itself checks this:
+contracts and `settingsMax`. An upgrade can't change the chain or the address, and it compares the others:
 
 - New code with another token, `configId`, `version`, maximum, verifier or hash contract is refused with
   `FixedValueChanged`.
 - New code without a higher release number is refused with `ReleaseNotHigher`.
-- After the switch, the vault reads all of them again through its own address, with the deployment block, the
-  summary, the total owed, the settings and the admins. If one differs, for example because a variable has
-  moved, the whole upgrade is undone with `StateChanged`.
+- After the switch, the vault reads all of them again through its own address. The release number must still be
+  higher, and the same one as before the switch.
+- Before and after the switch, the vault also reads the deployment block, the summary, the total owed, the settings,
+  the admins and `hiddenValues()`: the signing domain, the number of deposits, and one test record for each map of
+  roots, owners, notes and spent notes. If one differs, for example because a variable has moved or two maps have
+  changed places, the whole upgrade is undone with `StateChanged`.
+
+A test record is a fixed value in the storage slot of the map itself, written when the vault is created. Solidity
+never uses that slot, because every entry is at a hash. So no owner, note or nullifier leads to a test record, and
+no operation or other read can meet one. `test/TestRecords.t.sol` checks this with real calls.
 
 **This stops mistakes, not a dishonest upgrade admin.** Code can give all the right answers and still take the
 money, or give an owner a second nullifying key. `testWhatTheComparisonsMiss` shows it.
@@ -184,15 +193,35 @@ says nothing about what runs.
 1. Read `implementation()` and `release()` from the vault. Then read the proxy's own storage, which doesn't
    depend on what the code says: `cast implementation <vault>`. Both addresses must be the same.
 2. Build the release from its source, and compare the code at that address with it. The compiler leaves places
-   for the fixed values, so fill them in first. `node deploy.mjs --check` in `local/` does all of this for a vault
-   on a local chain.
-3. Watch `CodeReleased`, or the proxy's `Upgraded`. Every upgrade sends both, and it counts at once.
+   for the fixed values, so fill them in first. For a vault on a local chain, in a bundle that you exported from that
+   source, `node deploy.mjs --settings settings.plain.json --check` fills them in and compares the code.
+3. Watch `CodeReleased`, or the proxy's `Upgraded`. An upgrade from this release sends both, and it counts at once.
+   Dishonest new code could change the code again without an event, so also read the proxy's storage regularly, as
+   in step 1.
 
 ### Before an upgrade
 
+An upgrade may add operations that need no new verifier, hash or note format. A new kind of proof needs a new vault.
+
+The upgrade can't notice everything:
+
+- a change to the inner nodes of the two trees. Only their roots and sizes are compared;
+- a change to any record other than the test ones, such as one owner, note, spent note or past root, or to the fields
+  inside a record;
+- a new map, because it has no test record;
+- anything that a dishonest upgrade admin wants to hide.
+
+So a person checks each release by hand:
+
 - Review the whole new code. No function may change an owner's nullifying key.
+- No function, and no call that comes with the upgrade, changes a record or a tree node except as the operations do.
 - New variables only come after the last one. Add their lines to `abi/storage.txt` and to
-  `test/StorageOrder.t.sol`, and change no existing line.
+  `test/StorageOrder.t.sol`, and change no existing line. The structs stay as they are.
+- No `transient` variable comes before `entered`. The old code sets that guard, and the new code reads it in the same
+  transaction.
+- The signing domain, the typed messages, the tags and the order of what each hash covers stay the same. The upgrade
+  only compares the domain.
+- `Fixed`, `Hidden` and the test records stay the same.
 - Raise `release`. Going back to earlier code needs a higher number too, so have the last good code ready
   with one.
 - Rehearse two upgrades in a row on a local copy: to the new code, and from it to another. If the new code's

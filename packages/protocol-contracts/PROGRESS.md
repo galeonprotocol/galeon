@@ -9,10 +9,11 @@
 - The state tree and the keystore tree. Their roots match the wallet's library from 1 to 33 leaves and at the last place, and one leaf more is refused.
 - The root records and rules: 30 minutes for a replaced state root, every past keystore root, and only the current approved root.
 - Changeable settings: the cap, the largest deposit, the approvals publisher and the approvals encryption key. A settings admin changes them and can hand over its role.
-- Upgrades, with OpenZeppelin's `ERC1967Proxy` and `UUPSUpgradeable` 5.6.1. The upgrade admin can hand over its power or give it up for good. An upgrade is refused if a fixed value, the summary, the total owed, a setting or an admin would be another one, or if the release number doesn't go up.
+- Upgrades, with OpenZeppelin's `ERC1967Proxy` and `UUPSUpgradeable` 5.6.1. The upgrade admin can hand over its power or give it up for good. An upgrade is refused if a fixed value, the summary, the total owed, the deposit count, the signing domain, a setting or an admin would be another one, if two maps have changed places, or if the release number doesn't go up.
+- A test record for each map, in a slot that no operation can reach. With real proofs, each pair of swapped maps is refused, and no operation or read of the app touches a test record.
 - The same vault without upgrades, `FixedGaleonVault`. The main line runs on both.
 - Upgrades of a vault in use, with real proofs: after each call of the main line, two and three in a row, and every refusal. The code contract by itself, a second initialisation, another proxy type and an upgrade from inside a transfer are refused.
-- A list of the stored variables in `abi/storage.txt`, compared with the compiler's, and a test that fails above 24,000 bytes of code.
+- A list of the stored variables in `abi/storage.txt`, compared with the compiler's, and a test for each size limit: 24,000 bytes in the normal build, and 24,576 without the Yul optimizer.
 - Each check of an upgrade, of a caller and of a setting was removed once in a temporary copy. A test other than the gas snapshots noticed each one.
 - The three verifiers, generated from the committed keys by a script that refuses any other result. They accept one real proof each and refuse it with any signal or point altered.
 - Proof contexts, running hashes and typed signatures. They match every value of the calls the app shares.
@@ -25,12 +26,12 @@
 - Before each proof, a check that enough gas is left for the verifier. With less, the call gets `NotEnoughGas`, and the same proof works with more gas. A test measures what each verifier needs with real proofs, and fails if the vault's number is below it or far above it.
 - Real calls with many gas limits, from far too low to enough. None gets `InvalidProof`, and no refused call changes anything.
 - Tests for a USDC that blocks an address or pauses, and a chain without the BLS12-381 operations.
-- The suite with only the Yul optimizer off, `pnpm test:no-yul`: 277 of the 303 tests, all passed. It leaves out the 26 gas snapshot tests. The hash contracts and verifiers keep their stored code, which was built with the normal settings.
+- The suite with only the Yul optimizer off, `pnpm test:no-yul`: 287 of the 315 tests, all passed. It leaves out the 26 gas snapshot tests and the 2 of the 24,000 byte limit. The hash contracts and verifiers keep their stored code, which was built with the normal settings.
 - The configuration file behind `configId`, with its exact bytes. Tests compare it with the tree depths, envelope length, verification keys and signal order that the code uses. The deployment script refuses any `configId` that isn't the hash of the `config.json` it comes with.
 - Vaults with another `configId`, publisher, cap, token and deployment block. The tests fail if the vault ignores one of them.
 - The roots in the middle of both trees, the order of the stored variables, signatures with a high `s`, and the order of the checks in a public return.
 - The limits of this test vault, listed in the README.
-- A deployment script for local chains. It simulates by default, sends only to anvil on 127.0.0.1, and compares the code of every contract, every setting, both admins and the token with what they should be. It records the vault, its code, the release number and the hashes of both codes.
+- A deployment script for local chains. It simulates by default, sends only to anvil on 127.0.0.1, and compares the code of every contract, every setting, both admins and the token with what they should be. It records the vault, its code, the release number and the hash of every contract's code, and its check compares each hash with the deployed code.
 - A bundle without contract source that starts a copy of Base Sepolia, or an empty chain, with the vault on it.
 - By hand on a copy of Base Sepolia, with the vault before settings and upgrades: the BLS12-381 operations work, and the verifiers accept their real proofs. With the code of its USDC, the main line runs with real proofs, and a deposit costs 8,676 more gas, or 12,643 with a fee.
 - That USDC blocks and pauses transfers in the same cases as the one in the tests, with other error texts. While paused it also refuses `approve`.
