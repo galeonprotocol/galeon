@@ -86,21 +86,25 @@ A person's wallet can't pay network fees, so the app hands each call to the rela
 
 ### Put it online
 
-Two folders go to [Vercel](https://vercel.com/docs/cli/deploy) as they are, each to its own project. The app is built here, because the host has no Rust and no circuit files. The list of approvals has its own project so that an approval doesn't publish the app again.
+One folder goes to [Vercel](https://vercel.com/docs/cli/deploy) as it is, with the app and the list of approvals. The app is built here, because the host has no Rust and no circuit files.
 
 ```bash
 pnpm --filter @galeon/app host:app
-pnpm --filter @galeon/app host:approvals
 ```
 
-They write `apps/app/hosting/app` and `apps/app/hosting/approvals`, with the headers in `vercel.json`, and send nothing. A maintainer publishes a folder with this, which asks for the project the first time:
+It writes `apps/app/hosting/app`, with the headers in `vercel.json`, and sends nothing. It needs `apps/app/approvals.json`. For a new vault, write `{"leaves":[]}` there. A maintainer publishes the folder with this, which asks for the project the first time:
 
 ```bash
 vercel deploy --prod --cwd apps/app/hosting/app
 ```
 
-- The address of the app goes in the relay's `RELAY_ORIGINS`, and the address of the list in `approvalsUrl`.
-- Run `host:approvals` and publish its folder after every `approve`. Until then the app shows that money as waiting.
+After every `approve`, put the new list in the folder and publish it again. This replaces only the list, so the app online stays the one that was tested. Until then the app shows that money as waiting.
+
+```bash
+pnpm --filter @galeon/app host:approvals
+```
+
+- The address of the app goes in the relay's `RELAY_ORIGINS`, and `approvalsUrl` is `/approvals.json`. If the list moves to a service of its own, only that setting changes.
 - Download the title font before building, if the published app should have it.
 - The host sees the address and the time of every visit. Check its request logs before inviting anyone.
 

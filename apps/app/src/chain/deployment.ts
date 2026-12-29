@@ -24,7 +24,7 @@ export interface Deployment {
  *     readTag: 'latest',
  *     rpcUrl: 'https://…',
  *     logRange: 2000,
- *     approvalsUrl: 'https://…',
+ *     approvalsUrl: '/approvals.json',
  *     senderUrl: 'https://…', // the relay of apps/relay
  *   },
  *   binding: { … },

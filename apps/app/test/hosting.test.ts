@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The folders that go to the host, and the headers they ask for.
+// The folder that goes to the host, and the headers it asks for.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { approvalsJson } from '../scripts/lib/commands.js'
-import { appFolder, approvalsFolder } from '../scripts/lib/hosting.js'
+import { APPROVALS_PATH, appFolder, updateApprovals } from '../scripts/lib/hosting.js'
 import { httpApprovals } from '../src/chain/approvals.js'
 
 const root = mkdtempSync(join(tmpdir(), 'hosting-'))
@@ -25,12 +25,14 @@ function headersOf(folder: string, path: string): Record<string, string> {
   return Object.fromEntries(matching.flatMap((r) => r.headers.map((h) => [h.key, h.value])))
 }
 
-describe('the folder of the app', () => {
+describe('the folder that goes to the host', () => {
   const built = join(root, 'dist')
   const folder = join(root, 'app')
+  const list = join(folder, 'approvals.json')
 
   it('stops when the app is not built', () => {
-    expect(() => appFolder(built, folder)).toThrow('not built')
+    expect(() => appFolder(built, approvalsJson([]), folder)).toThrow('not built')
+    expect(() => updateApprovals(approvalsJson([]), folder)).toThrow('host:app')
     expect(existsSync(folder)).toBe(false)
   })
 
@@ -41,11 +43,12 @@ describe('the folder of the app', () => {
     mkdirSync(join(folder, '.vercel'), { recursive: true })
     writeFileSync(join(folder, '.vercel/project.json'), 'link')
     writeFileSync(join(folder, 'old.js'), '')
-    appFolder(built, folder)
+    appFolder(built, approvalsJson([5n]), folder)
     expect(readFileSync(join(folder, 'index.html'), 'utf8')).toBe('new')
     expect(existsSync(join(folder, 'assets/main-1.js'))).toBe(true)
     expect(existsSync(join(folder, 'old.js'))).toBe(false)
     expect(readFileSync(join(folder, '.vercel/project.json'), 'utf8')).toBe('link')
+    expect(readFileSync(list, 'utf8')).toBe(approvalsJson([5n]))
   })
 
   it('isolates every file, so the prover gets its threads', () => {
@@ -63,19 +66,17 @@ describe('the folder of the app', () => {
     for (const path of ['/', '/index.html', '/arkworks/a.wasm', '/fonts/switzer-300.woff2']) {
       expect(cache(path)).toBeUndefined()
     }
+    expect(cache(APPROVALS_PATH)).toBe('no-store')
   })
-})
 
-describe('the folder of the approvals', () => {
-  it('has a list the app reads from another address, never an old copy', async () => {
-    const folder = join(root, 'approvals')
-    approvalsFolder(approvalsJson([5n, 7n]), folder)
-    const body = readFileSync(join(folder, 'approvals.json'), 'utf8')
-    const served = () => Promise.resolve(new Response(body))
-    expect(await httpApprovals('https://list.example', served)()).toEqual([5n, 7n])
-    expect(headersOf(folder, '/approvals.json')).toMatchObject({
-      'Access-Control-Allow-Origin': '*',
-      'Cache-Control': 'no-store',
-    })
+  it('changes nothing but the list when there are new approvals', async () => {
+    // A build made since then must not go online with the approvals.
+    writeFileSync(join(built, 'index.html'), 'newer')
+    const headers = readFileSync(join(folder, 'vercel.json'), 'utf8')
+    updateApprovals(approvalsJson([5n, 7n]), folder)
+    expect(readFileSync(join(folder, 'index.html'), 'utf8')).toBe('new')
+    expect(readFileSync(join(folder, 'vercel.json'), 'utf8')).toBe(headers)
+    const served = () => Promise.resolve(new Response(readFileSync(list, 'utf8')))
+    expect(await httpApprovals(APPROVALS_PATH, served)()).toEqual([5n, 7n])
   })
 })
