@@ -71,6 +71,32 @@ export async function deriveKeys(
 }
 
 /**
+ * Lends the owner's signing key to `use` and clears it afterwards. The library may keep
+ * temporaries of its own.
+ */
+export function withOwnerKey<T>(
+  phrase: string,
+  config: VaultConfig,
+  options: DeriveOptions,
+  use: (key: Uint8Array) => T
+): T {
+  const { version } = vaultConfig(config)
+  const seed = phraseSeed(phrase, options.language)
+  try {
+    const path = ownerPath(version, bound('owner', options.index ?? 0))
+    const node = HDKey.fromMasterSeed(seed).derive(path)
+    try {
+      check(node.privateKey, 'owner key')
+      return use(node.privateKey)
+    } finally {
+      node.wipePrivateData()
+    }
+  } finally {
+    seed.fill(0)
+  }
+}
+
+/**
  * Keys of one owner index and rotation. Secret parts live in private fields and are
  * left out of JSON, structured clones and console output.
  */
