@@ -10,6 +10,14 @@ The three circuits the first test vault verifies, built for BLS12-381, with thro
 
 The circuits and their hash constants have had no security review. The constants come from an [open circomlib pull request](https://github.com/iden3/circomlib/pull/176), pinned to one commit.
 
+## How it connects
+
+- [`wallet-core`](../wallet-core) prepares the inputs of these circuits. The tests here use it to make theirs.
+- [`prover`](../prover) makes proofs from a circuit's `.wasm` and `.zkey`.
+- [`apps/app`](../../apps/app) doesn't use these keys yet. It makes its own with [`research/2027/bls12-381`](../../research/2027/README.md#bls12-381).
+
+The build uses [circom](https://github.com/iden3/circom) 2.2.3, which it downloads, and [snarkjs](https://github.com/iden3/snarkjs) 0.8.0.
+
 ## Verification keys
 
 [`keys/`](keys) holds one `<circuit>.vk.json` per circuit, as snarkjs 0.8.0 exports it. Numbers are decimal. Points are `[x, y, z]` with `z` equal to 1 (`[1, 0]` in G2), and each G2 coordinate is `[c0, c1]`, for `c0 + c1·u`. `IC` has one point more than there are public signals: the first is the constant term, and `IC[i + 1]` goes with signal `i`.

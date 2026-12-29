@@ -19,6 +19,23 @@ needs network access. The files are not committed; see [DESIGN.md](DESIGN.md#typ
 The site runs at [http://localhost:3000](http://localhost:3000). `NEXT_PUBLIC_SITE_URL` is
 optional; see `.env.example`.
 
+## Checks
+
+```bash
+pnpm --filter @galeon/site lint
+pnpm --filter @galeon/site typecheck
+pnpm --filter @galeon/site test
+pnpm --filter @galeon/site build
+```
+
+`test` covers the font download only. No test opens the pages.
+
+## How it connects
+
+The site shares only the lint rules in [`packages/eslint-config`](../../packages/eslint-config)
+with the rest of the repository. [Vercel](https://vercel.com) builds and hosts it, and the fonts come from
+[Fontshare](https://www.fontshare.com/fonts/switzer).
+
 ## Layout
 
 ```
