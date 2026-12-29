@@ -271,8 +271,9 @@ contract ApprovalsTest is VaultBase {
     }
 
     function testRefusesOtherCallers() external {
-        address[4] memory callers = [DEPLOYER, OWNER_A, STRANGER, address(0)];
-        for (uint256 i; i < 4; i++) {
+        address[6] memory callers =
+            [DEPLOYER, OWNER_A, STRANGER, address(0), SETTINGS_ADMIN, UPGRADE_ADMIN];
+        for (uint256 i; i < 6; i++) {
             watch();
             vm.prank(callers[i]);
             expect(abi.encodeWithSelector(V.CallerNotPublisher.selector, callers[i]));
