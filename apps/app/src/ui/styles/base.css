@@ -114,8 +114,8 @@ p .sentence {
 .quiet {
   background: var(--soft);
 }
-.main:active,
-.quiet:active {
+.main:active:not([aria-disabled='true']),
+.quiet:active:not([aria-disabled='true']) {
   transform: scale(0.975);
 }
 .main[aria-disabled='true'],

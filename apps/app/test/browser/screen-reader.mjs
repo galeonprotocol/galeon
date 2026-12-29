@@ -39,6 +39,7 @@ export async function screenReader({ open, texts }) {
       .locator('.phrase')
       .evaluateAll((all) => all.map((e) => globalThis.getComputedStyle(e).display))
     assert.deepEqual([...new Set(shapes)], ['inline'])
+    assert.ok(await page.locator('.phrase.whole').count(), 'no phrase is kept on one line')
   }
 
   await screen(texts.start.title)
@@ -106,6 +107,18 @@ export async function screenReader({ open, texts }) {
   assert.equal(await focused(), t.change)
   assert.equal(await address.inputValue(), destination, 'a second tap erases nothing')
   await page.waitForTimeout(600)
+  // One press of Enter works, and holding it does no more than that.
+  await page.keyboard.down('Enter')
+  await page.keyboard.up('Enter')
+  assert.equal(await address.inputValue(), '')
+  await address.fill(destination)
+  await page.getByRole('button', { name: t.next, exact: true }).focus()
+  await page.keyboard.down('Enter')
+  await page.getByRole('button', { name: t.change }).waitFor()
+  await page.waitForTimeout(600)
+  await page.keyboard.down('Enter')
+  await page.keyboard.up('Enter')
+  assert.equal(await address.inputValue(), destination, 'holding Enter erases nothing')
   await tap(t.change)
   assert.equal(await address.inputValue(), '')
   await context.close()

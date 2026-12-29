@@ -20,6 +20,8 @@ export const Button = ({ text, onClick, quiet = false, disabled = false }: Butto
     class={quiet ? 'quiet' : 'main'}
     aria-disabled={disabled}
     onClick={disabled ? undefined : onClick}
+    // Holding Enter would press it again and again, also after it turns into another button.
+    onKeyDown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()}
   >
     <Phrases text={text} />
   </button>
