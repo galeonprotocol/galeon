@@ -1,0 +1,106 @@
+# The vault on a local chain
+
+This folder starts a local chain with the first test vault on it. It has the ABIs and the compiled contracts,
+and no contract source. Test assets only: nothing here is audited, and the proof keys are throwaway test
+keys. Every command refuses to send unless anvil answers at `http://127.0.0.1`.
+
+It needs Node 26 and Foundry 1.11.0, with `anvil` and `cast` on the path. Run every command from this folder.
+
+## Start
+
+```sh
+node local.mjs up
+```
+
+This copies Base Sepolia at its latest block through the public RPC `https://sepolia.base.org`, keeps chain ID
+84532, and deploys the hash contracts, the verifiers and the vault. It uses the USDC that is already there. It
+only reads from the network. Without a network, start an empty chain with a test USDC instead:
+
+```sh
+node local.mjs up --plain
+```
+
+The copy needs `settings.fork.json`, which is only here if this folder was exported with a USDC address. Compare
+that address with the public list of Circle, the issuer of USDC.
+
+Both leave the chain running at `http://127.0.0.1:8545`, with automatic blocks, and write
+`run/deployment.json`. Options: `--port 8600`, `--fork-url <another RPC>`, and `--block <number>`, which
+copies a fixed block. The public RPC may not keep the state of an old block.
+
+**Read the vault's address from `run/deployment.json` after each start.** On a copy it changes with the block,
+because it depends on how many transactions the deployer has sent. With `--plain` or the same `--block` it is
+always the same. A proof is made for one vault address, one chain and one token.
+
+## Fund
+
+Each of anvil's ten test accounts starts with 10,000 ETH and 1,000 USDC. To set the USDC balance of any address:
+
+```sh
+node local.mjs fund 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC 250.5
+```
+
+It sets the balance and doesn't add to it. To give ETH to another address, 1 ETH here:
+
+```sh
+cast rpc anvil_setBalance <address> 0xde0b6b3a7640000 --rpc-url http://127.0.0.1:8545
+```
+
+A deposit needs an allowance first. The funder approves the vault for the value plus the fee.
+
+| Test account | Role                                                             |
+| ------------ | ---------------------------------------------------------------- |
+| 0            | Deployer. It has no power over the vault                         |
+| 1            | Approvals publisher, the only one that can call publishApprovals |
+| 2 to 9       | Free to use                                                      |
+
+They come from anvil's standard phrase, `test test test test test test test test test test test junk`. Never send
+real money to them. On public chains some of them have code that acts in their name. `up` removes it from the copy.
+
+The approvals encryption key is the X25519 public key of the private key made of 32 bytes `0x0a`, so anyone can
+open the approvals records. To use another one, change `approvalsEncryptionKey` in the settings file before `up`.
+
+## Check and stop
+
+```sh
+node local.mjs check
+node local.mjs stop
+```
+
+`check` compares the code of all contracts with `contracts.json`, and reads every setting of the vault and the
+token's symbol and decimals. `stop` ends the chain and removes `run/deployment.json`, because that vault is gone.
+
+## Step by step
+
+To run the chain yourself, start anvil in one terminal:
+
+```sh
+anvil --network base --chain-id 84532 --fork-url https://sepolia.base.org
+```
+
+Then deploy from another one. The first command only simulates, and the second deploys. Leave out `--fork-url`
+above and use `settings.plain.json` for an empty chain.
+
+```sh
+node deploy.mjs --settings settings.fork.json
+node deploy.mjs --settings settings.fork.json --send
+node deploy.mjs --settings settings.fork.json --check
+```
+
+The record goes to `deployment.json`, and a second deployment doesn't replace it: move it, or name another file
+with `--out`. Stop anvil with Ctrl+C. `local.mjs` doesn't manage a chain started this way.
+
+## Files
+
+| File                                        | What it is                                                                              |
+| ------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `GaleonVault.abi.json`                      | The vault's calls, events and errors                                                    |
+| `TestUsdc.abi.json`                         | The test USDC. Anyone can mint. It has no `name`, no permit and no ERC-3009             |
+| `contracts.json`                            | Creation code and deployed code of every contract, with their hashes                    |
+| `settings.fork.json`, `settings.plain.json` | The settings, public values only. `token` is an address, or `test` for the test USDC    |
+| `example.fork.json`, `example.plain.json`   | Records of finished local deployments, to show the format. Those vaults no longer exist |
+| `local.mjs`, `deploy.mjs`, `chain.mjs`      | The commands above                                                                      |
+| `run/`                                      | Made by `up`: the record, the log and the process of the running chain                  |
+
+In a record, `addresses` has every contract, and `codeHashes` the Keccak-256 of the code at each address. The
+vault's hash depends on its settings, its block and the other addresses. For a copied USDC it is the hash of the proxy
+only. Start reading events at `deploymentBlock`.

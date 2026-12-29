@@ -8,6 +8,8 @@
     "abi:export": "node scripts/export-abi.mjs && prettier --write abi/GaleonVault.json",
     "abi:check": "node scripts/export-abi.mjs --check",
     "test:no-yul": "FOUNDRY_PROFILE=no-yul forge test --no-match-contract 'VaultGasTest|TreeGasTest'",
+    "local:export": "node scripts/export-bundle.mjs",
+    "local:test": "node --test local/*.test.mjs",
     "poseidon:generate": "node scripts/poseidon.mjs",
     "poseidon:check": "node scripts/poseidon.mjs --check",
     "verifiers:generate": "node scripts/verifiers.mjs && prettier --write generated/verifiers.json",
