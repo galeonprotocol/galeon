@@ -85,17 +85,14 @@ small {
   color: var(--ink);
   font-weight: 600;
 }
-.phrase {
-  display: inline-block;
-}
-.phrase.wraps {
-  display: inline;
+.phrase.whole {
+  white-space: nowrap;
 }
 p .sentence {
   display: block;
 }
 .notice .sentence {
-  display: inline-block;
+  display: inline;
 }
 
 .main,
@@ -121,8 +118,8 @@ p .sentence {
 .quiet:active {
   transform: scale(0.975);
 }
-.main:disabled,
-.quiet:disabled {
+.main[aria-disabled='true'],
+.quiet[aria-disabled='true'] {
   opacity: 0.55;
   cursor: default;
 }
@@ -207,7 +204,8 @@ p .sentence {
   font-weight: 600;
 }
 /* An empty alert stays for screen readers, without a gap of its own. */
-.problem:empty {
+.problem:empty,
+main > div:empty {
   position: absolute;
 }
 progress {
@@ -236,6 +234,7 @@ dialog {
 }
 dialog[open] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
 }
 /* Answers that open one at a time, and the way to the site. */
@@ -259,10 +258,12 @@ dialog[open] {
 }
 .questions summary::after {
   content: '+';
+  content: '+' / ''; /* a screen reader already says whether it is open */
   font: 300 1.75rem/1 var(--letters);
 }
 .questions [open] summary::after {
   content: '–';
+  content: '–' / '';
 }
 .questions details p {
   padding: 6px 0 22px;

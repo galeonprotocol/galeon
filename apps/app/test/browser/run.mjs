@@ -9,6 +9,7 @@ import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
 import { en } from '../../src/ui/texts/en.ts'
 import { es } from '../../src/ui/texts/es.ts'
+import { screenReader } from './screen-reader.mjs'
 
 /** The texts as people read them, without the marks for line breaks. */
 const read = (value) => {
@@ -275,6 +276,7 @@ async function withdrawRest(app, destination) {
   await tap(texts.dock.back)
   await page.getByRole('textbox').fill(destination)
   await tap(texts.withdraw.next)
+  await page.waitForTimeout(600) // a tap right after the warning doesn't count
   await tap(texts.withdraw.change)
   assert.equal(await page.getByRole('textbox').inputValue(), '')
   await tap(texts.withdraw.made)
@@ -575,6 +577,36 @@ async function otherLanguage() {
   await context.close()
 }
 
+/** With letters twice as big, a phrase that doesn't fit wraps, also in an answer that opens later. */
+async function largeText() {
+  const app = await open(
+    (page) =>
+      page.addInitScript(() =>
+        globalThis.addEventListener('DOMContentLoaded', () => {
+          globalThis.document.documentElement.style.fontSize = '32px'
+        })
+      ),
+    base,
+    { viewport: { width: 320, height: 568 } }
+  )
+  const { page, tap, context } = app
+  await tap(texts.dock.help)
+  for (const { question, answer } of Object.values(texts.help.questions)) {
+    await page.getByText(question).click()
+    await page.getByText(answer.split('. ')[0]).waitFor()
+    await page.waitForTimeout(100)
+    const cut = await page
+      .getByRole('dialog')
+      .evaluate((dialog) =>
+        [dialog, ...dialog.querySelectorAll('h2, p, summary, a')]
+          .filter((e) => e.checkVisibility() && e.scrollWidth > e.clientWidth + 1)
+          .map((e) => e.textContent)
+      )
+    assert.deepEqual(cut, [], 'the help is cut')
+  }
+  await context.close()
+}
+
 try {
   await Promise.all([
     journey(),
@@ -588,6 +620,8 @@ try {
     inEnglish(),
     lostAnswer(),
     otherLanguage(),
+    largeText(),
+    screenReader({ open, texts }),
   ])
   console.log('browser test passed')
 } finally {

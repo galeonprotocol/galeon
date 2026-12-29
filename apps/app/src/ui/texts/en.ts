@@ -44,6 +44,7 @@ export const en: Texts = {
       },
     ],
     site: 'About Galeon',
+    newTab: 'opens in another tab',
   },
   address: {
     all: 'Show the full address',
@@ -92,6 +93,7 @@ export const en: Texts = {
     destination: (amount) => `Where do you send | ${amount} USDC?`,
     destinationHint: 'Paste the address | where you want to receive it.',
     made: 'Use a made-up one for the test',
+    filled: 'The field now has an address.',
     used: 'You already sent money | to this address. If you repeat it, | it is easier to tell | that the withdrawals are yours.',
     change: 'Use another',
     repeat: 'Repeat it',

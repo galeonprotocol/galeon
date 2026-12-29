@@ -12,6 +12,7 @@
 - One sky behind every screen: the balance is at night, where nobody sees it, and a withdrawal comes out into the day, where the amount and the address show. Help says so in words, and links to the site in its own tab. The engraving keeps one size on a phone and glides from screen to screen.
 - The balance starts covered. A withdrawal goes through amount, address and review. Each screen repeats what is already decided, so there is no step indicator. It refuses the wallet's own address, and asks again before it repeats one that got money since the page opened. Mixed-case addresses must match their ERC-55 checksum.
 - Tried on a Galaxy A07 with Chrome 159: three withdrawals took 9.4 to 9.9 seconds with the simulated vault, the sky moves at 90 frames a second, and the field and the main button stay above the keyboard, also with large text.
+- A first pass for screen readers, from what Chrome and Safari on an iPhone simulator pass on to them: whole sentences, balances and problems that are said when they appear, and a focus that doesn't get lost. The browser test checks part of it, in Chrome.
 - Every wait shows progress. The ink that fills the engraving follows the usual time, not the proof.
 - arkworks on an isolated page, with a run through the real screens in Chrome.
 - A deployed vault over RPC: events, summary, key registration, withdrawal and a sender interface. Tested against a double with real proofs and signatures.
@@ -33,11 +34,11 @@
 - The progress doesn't say how far a proof is, because the prover doesn't report it. A proof can't be cancelled either.
 - Circuit files are downloaded again each time the page opens, [#94](https://github.com/galeonprotocol/galeon/issues/94). Android may also close the page in the background, and that ends the wallet.
 - The main script is 1.5 MB, 590 KB compressed.
-- No security review, and no test with a screen reader or with recipients.
+- No security review, and no test with recipients or with someone who uses a screen reader every day. TalkBack and VoiceOver haven't been heard on a phone either.
 
 ## Next
 
-- Try the design on the reference phone and with recipients.
+- Try the design with recipients, and with TalkBack on the reference phone.
 - Published circuits and keys, [#92](https://github.com/galeonprotocol/galeon/issues/92).
 - The ABI of the test vault, then the whole flow on a test network, [#27](https://github.com/galeonprotocol/galeon/issues/27).
 - Restore, receive links and the testnet.
