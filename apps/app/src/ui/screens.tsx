@@ -5,6 +5,7 @@ import type { App, AppState, Screen } from '../app/app.js'
 import { parseAddress } from '../app/format.js'
 import { type Ui, UiContext, useUi } from './context.js'
 import { Home } from './home.js'
+import { followKeyboard } from './keyboard.js'
 import { Page } from './page.js'
 import { AddressRow, Alert, Amount, Button, Row, Text } from './parts.js'
 import { type Language, LANGUAGES, plain } from './texts/index.js'
@@ -48,15 +49,16 @@ function Wait({ screen: { task } }: Props<'wait'>) {
     return () => clearInterval(timer)
   }, [])
   const step = task === 'create' ? task : task.step
-  const usual = task === 'create' ? t.seconds : t.usual
+  const usual = step === 'create' || step === 'check' ? t.seconds : t.usual
   return (
     <Page
-      {...{ look: 'wait', topic: 'wait', title: t[step], canExit: false }}
+      {...{ look: 'wait', topic: task === 'create' ? 'start' : 'wait', title: t[step] }}
+      canExit={false}
       filled={inkAfter(seconds)}
     >
       <progress class="unseen" aria-label={plain(t[step])} />
       <div role="status">
-        {task !== 'create' && task.parts > 1 && (
+        {task !== 'create' && step !== 'check' && task.parts > 1 && (
           <Text strong text={t.part(task.part, task.parts)} />
         )}
         {step === 'prepare again' && <Text text={t.again} />}
@@ -70,6 +72,8 @@ function Stopped({ app, screen: { problem, sent, amount } }: Props<'stopped'>) {
   const { texts, money } = useUi()
   const t = texts.stopped
   const unknown = problem === 'unknown'
+  // All of it was seen in the vault, and the last look failed.
+  const unsure = unknown && sent === amount
   const actions = (
     <>
       <Button onClick={() => app.retry()} text={unknown ? t.check : t.retry} />
@@ -79,12 +83,15 @@ function Stopped({ app, screen: { problem, sent, amount } }: Props<'stopped'>) {
   return (
     <Page
       {...{ look: 'result', topic: 'wait', actions, canExit: !unknown }}
-      title={unknown ? t.unknownTitle : t.title}
+      title={unsure ? t.unsureTitle : unknown ? t.unknownTitle : t.title}
       filled={unknown || sent > 0n ? 0.85 : 0.3}
     >
-      <Alert problem={problem} />
+      <Alert problem={unsure ? undefined : problem} />
       {sent > 0n && <Text strong text={t.partSent(money(sent), money(amount))} />}
-      {sent > 0n && problem !== 'spent' && <Text text={unknown ? t.restUnknown : t.restKept} />}
+      {unsure && <Text text={t.unsure} />}
+      {sent > 0n && !unsure && problem !== 'spent' && (
+        <Text text={unknown ? t.restUnknown : t.restKept} />
+      )}
       {sent === 0n && !unknown && problem !== 'spent' && <Text text={t.nothingSent} />}
     </Page>
   )
@@ -127,13 +134,19 @@ export function Root({ app, state, leave, ...first }: RootProps) {
   }, [screen.name])
   const used = useRef(new Set<bigint>())
   useEffect(() => {
-    const sent = screen.name === 'stopped' && (screen.sent > 0n || screen.problem === 'unknown')
+    const sent = screen.name === 'stopped' && screen.sent > 0n
     const destination = parseAddress(draft.destination)
     if ((sent || screen.name === 'done') && destination) used.current.add(destination)
   }, [screen])
   useEffect(() => {
     document.documentElement.lang = language
   }, [language])
+  // The browser's own bar continues the sky.
+  useEffect(() => {
+    const bar = document.querySelector<HTMLMetaElement>('meta[name=theme-color]')
+    if (bar) bar.content = screen.name === 'home' ? '#0e1a26' : '#f1f5f5'
+  }, [screen.name])
+  useEffect(followKeyboard, [])
   const ui: Ui = useMemo(() => ({ language, setLanguage, leave }), [language, leave])
   return (
     <UiContext.Provider value={ui}>

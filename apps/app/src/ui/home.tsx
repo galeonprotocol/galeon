@@ -16,14 +16,9 @@ interface CoverProps {
   readonly setShown: (shown: boolean) => void
 }
 
-/** The balance starts covered, and covers itself again. */
+/** The balance starts covered. */
 function Cover({ shown, setShown }: CoverProps) {
   const t = useUi().texts.home
-  useEffect(() => {
-    if (!shown) return
-    const timer = setTimeout(() => setShown(false), COVER_AFTER_MS)
-    return () => clearTimeout(timer)
-  }, [shown])
   return (
     <button
       type="button"
@@ -97,23 +92,30 @@ function Actions({ app, state, screen }: HomeProps) {
 export function Home({ app, state, screen }: HomeProps) {
   const t = useUi().texts.home
   const { problem } = screen
-  // While it is read again nobody knows the balance, so the old one isn't shown as if it were.
+  // While it is read again nobody knows the balance, so the old one isn't shown.
   const updating = state.outdated && !problem
+  const known = !state.outdated
   const { balance } = state.wallet
   const [shown, setShown] = useState(false)
+  // It covers itself again, also while the balance is read anew.
+  useEffect(() => {
+    if (!shown) return
+    const timer = setTimeout(() => setShown(false), COVER_AFTER_MS)
+    return () => clearTimeout(timer)
+  }, [shown])
   return (
     <Page
       {...{ look: 'home', topic: 'home', title: t.title, quietTitle: true }}
       actions={<Actions {...{ app, state, screen }} />}
     >
-      {!updating && <Balance value={balance} shown={shown || balance === 0n} />}
-      {!updating && balance > 0n && <Cover {...{ shown, setShown }} />}
+      {known && <Balance value={balance} shown={shown || balance === 0n} />}
+      {known && balance > 0n && <Cover {...{ shown, setShown }} />}
       {/* It stays when the news change, so that a screen reader says them. */}
       <div role="status">
         {updating && <Moving text={t.updating} />}
         {!updating && !problem && <News state={state} />}
       </div>
-      {!updating && state.wallet.setAside > 0 && <Text text={t.setAside} />}
+      {known && state.wallet.setAside > 0 && <Text text={t.setAside} />}
       {problem && <Text text={t.outdated} />}
       <Alert problem={problem} />
       <div>

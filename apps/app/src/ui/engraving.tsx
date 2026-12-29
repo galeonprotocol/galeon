@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The mark as an engraving: rings for the moon and the water, rows for the sails.
+import { useRef } from 'preact/hooks'
+import { useGlide } from './glide.js'
 import { JIB, MAIN, MOON, VIEW_BOX, WATER } from './mark.js'
 
 const PITCH = 0.42
@@ -46,13 +48,17 @@ const Lines = () => (
 )
 
 /** `filled` is the share, from 0 to 1, that is solid ink. */
-export const Engraving = ({ filled = 0 }: { filled?: number }) => (
-  <div class="engraving" aria-hidden="true" style={{ '--filled': `${filled * 100}%` }}>
-    <div>
-      <Lines />
-      <svg class="ink" viewBox={VIEW_BOX}>
-        <path d={MOON + WATER + MAIN + JIB} fill="currentColor" />
-      </svg>
+export function Engraving({ filled = 0 }: { filled?: number }) {
+  const room = useRef<HTMLDivElement>(null)
+  useGlide(room)
+  return (
+    <div ref={room} class="engraving" aria-hidden="true" style={{ '--filled': `${filled * 100}%` }}>
+      <div>
+        <Lines />
+        <svg class="ink" viewBox={VIEW_BOX}>
+          <path d={MOON + WATER + MAIN + JIB} fill="currentColor" />
+        </svg>
+      </div>
     </div>
-  </div>
-)
+  )
+}

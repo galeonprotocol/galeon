@@ -135,17 +135,20 @@ export class SimulatedVault implements PayingVault {
       checkHeader(envelope)
       checkHeader(aspEnvelope)
       require(await this.#verify('deposit', call.proof), 'proof')
-      return this.#emit<DepositEvent>((at) => ({
-        kind: 'deposit',
-        funder,
-        token,
-        value,
-        context,
-        outputs: this.#leaf(cm, at),
-        envelopes: [envelope],
-        aspEnvelope,
-        publicSignals: call.proof.publicSignals,
-      }))
+      return this.#emit<DepositEvent>(
+        (at) => ({
+          kind: 'deposit',
+          funder,
+          token,
+          value,
+          context,
+          outputs: this.#leaf(cm, at),
+          envelopes: [envelope],
+          aspEnvelope,
+          publicSignals: call.proof.publicSignals,
+        }),
+        call.deadline
+      )
     })
   }
 
@@ -169,15 +172,18 @@ export class SimulatedVault implements PayingVault {
       require(this.#isNew(cm), 'commitment')
       checkHeader(envelope)
       require(await this.#verify('transact_1x1', call.proof), 'proof')
-      const receipt = this.#emit<TransactEvent>((at) => ({
-        kind: 'transact_1x1',
-        nullifier,
-        amountOut: amount,
-        context,
-        outputs: this.#leaf(cm, at),
-        envelopes: [envelope],
-        publicSignals: call.proof.publicSignals,
-      }))
+      const receipt = this.#emit<TransactEvent>(
+        (at) => ({
+          kind: 'transact_1x1',
+          nullifier,
+          amountOut: amount,
+          context,
+          outputs: this.#leaf(cm, at),
+          envelopes: [envelope],
+          publicSignals: call.proof.publicSignals,
+        }),
+        call.deadline
+      )
       this.#paid.set(destination, this.paidTo(destination) + amount)
       return receipt
     })
@@ -202,14 +208,20 @@ export class SimulatedVault implements PayingVault {
     return result
   }
 
-  #emit<T extends WalletEvent>(fields: Fields<T> | ((at: EventPosition) => Fields<T>)): Receipt {
+  /** Checks `deadline` with the event's own time: checking a proof can take longer than it allows. */
+  #emit<T extends WalletEvent>(
+    fields: Fields<T> | ((at: EventPosition) => Fields<T>),
+    deadline?: bigint
+  ): Receipt {
+    const time = BigInt(this.#now())
+    require(deadline === undefined || time < deadline, 'deadline')
     const { chain, vault, version } = this.identity
     const at: EventPosition = {
       height: this.#log.length + 1,
       tx: random32(),
       index: 0,
       blockHash: random32(),
-      time: BigInt(this.#now()),
+      time,
       final: true,
       chain,
       vault,

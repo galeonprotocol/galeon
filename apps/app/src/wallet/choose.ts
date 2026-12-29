@@ -10,7 +10,8 @@ export interface Part {
   readonly amount: bigint
 }
 
-type Choice = Pick<Held, 'nullifier' | 'approved' | 'small'> & {
+/** What choosing needs to know about a note. */
+export type Choice = Pick<Held, 'nullifier' | 'approved' | 'small'> & {
   readonly note: { readonly value: bigint }
 }
 
