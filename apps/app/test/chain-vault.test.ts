@@ -15,14 +15,14 @@ import { SimulatedVault } from './double/simulated-vault.js'
 import { ConnectionError } from '../src/vault/vault.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
 import { Withdrawal } from '../src/wallet/withdrawal.js'
-import { chainOver, pack, unpack } from './double/chain.js'
+import { PUBLISHER, chainOver, pack, unpack } from './double/chain.js'
 import { PAYER, SHOP, USDC, VAULT, prover, refusal, verify } from './setup.js'
 
 async function network() {
   let clock = 1_800_000_000
   const vault = new SimulatedVault({ identity: VAULT, verify, now: () => clock++ })
   const chain = chainOver(vault)
-  const connected = chain.connect()
+  const connected = chain.connect({ sender: chain.as(PAYER) })
   const approvals = await ApprovalService.start(connected, chain.approve, [PAYER])
   const organisation = new Organisation(connected, prover, approvals, PAYER)
   const pay = async (owner: bigint, value: bigint) =>
@@ -58,6 +58,25 @@ describe('a vault over RPC', () => {
     )()
     expect(vault.paidTo(SHOP)).toBe(80n * USDC)
     expect((await ana.view()).balance).toBe(0n)
+  })
+
+  it('is told who makes a call that only one account may make', async () => {
+    const { chain, organisation, wallet, approvals } = await network()
+    const ana = await wallet()
+    // Without the account, and from the wrong one, the vault refuses before anything is sent.
+    for (const address of [undefined, PUBLISHER]) {
+      const sender = { address, send: vi.fn(chain.send) }
+      const other = new Organisation(chain.connect({ sender }), prover, approvals, PAYER)
+      expect(await refusal(other.pay(ana.owner, USDC))).toBe('caller')
+      expect(sender.send).not.toHaveBeenCalled()
+    }
+    for (const address of [undefined, PAYER]) {
+      const sender = { address, send: vi.fn(chain.send) }
+      const publishing = chain.connect({ sender }).publishApprovals({ root: 0n, size: 0 })
+      expect(await refusal(publishing)).toBe('caller')
+      expect(sender.send).not.toHaveBeenCalled()
+    }
+    expect(await approvals.review(await organisation.pay(ana.owner, USDC))).toBe(true)
   })
 
   it('knows its owner record and gives refusals their reason', async () => {
