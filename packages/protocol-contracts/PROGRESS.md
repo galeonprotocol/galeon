@@ -17,6 +17,7 @@
 - The gas of every operation, normal and worst case, in `snapshots/`, and the size of every call. A test fails if one changes.
 - The constructor tests both hash contracts and the three verifiers, and a wrong one stops the deployment. The README lists what it can't notice.
 - Tests for a USDC that blocks an address or pauses, and a chain without the BLS12-381 operations.
+- The suite with only the Yul optimizer off, `pnpm test:no-yul`: 192 of the 215 tests, all passed. It leaves out the 23 gas snapshot tests. The hash contracts and verifiers keep their stored code, which was built with the normal settings.
 
 ## Not done
 
@@ -25,7 +26,6 @@
 - No test with the wallet, prover and relay together.
 - Not audited. The generated hash code has had no review, and the proof keys are for test money only.
 - No deployment script, and no check of the five contracts' code at deployment.
-- The whole test suite hasn't run without the Yul optimizer. The real calls give the same results with and without it.
 
 ## Next
 

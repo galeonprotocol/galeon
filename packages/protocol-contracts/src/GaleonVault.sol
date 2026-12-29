@@ -141,7 +141,8 @@ contract GaleonVault is V, VaultTrees {
 
     /// @dev The answer must be exactly one word with the expected value. An address without code answers
     /// nothing, so it is refused too. This notices a contract in the wrong place, not every wrong
-    /// contract: one that is right for this call only, or a verifier made from another key, passes.
+    /// contract: one that is right for this call only, one whose behaviour can change later, or a verifier
+    /// made from another key, passes.
     function _requireAnswer(address account, bytes memory data, uint256 expected) private view {
         (bool success, bytes memory answer) = account.staticcall(data);
         if (!success || answer.length != 32 || abi.decode(answer, (uint256)) != expected) {

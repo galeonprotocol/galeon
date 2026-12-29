@@ -1,8 +1,9 @@
 # Protocol contracts
 
-The first test vault, written independently. Test assets only. It has no owner and no upgrade, and no
-deployed key can move funds: the publisher can only change the approved root. Whoever made the test proof
-keys could forge a withdrawal, so these keys are for test money only.
+The first test vault, written independently. Test assets only: it isn't audited, and the generated hash
+code has had no review. It has no owner and no upgrade, and no deployed key can move funds: the publisher
+can only change the approved root. Whoever made the test proof keys could forge a withdrawal, so these
+keys are for test money only.
 
 | Path                       | What it is                                                                             |
 | -------------------------- | -------------------------------------------------------------------------------------- |
@@ -34,6 +35,7 @@ It needs Foundry 1.11.0, which gets Solidity 0.8.39 by itself. From this folder:
 
 ```sh
 forge test
+pnpm test:no-yul # after forge test: the suite with only the Yul optimizer off, without the gas snapshots
 pnpm abi:export # after any change to the interface
 pnpm abi:check
 node scripts/abi-vectors.mjs --check ../../node_modules/.pnpm/ethers@6.13.5/node_modules/ethers
@@ -50,8 +52,11 @@ catch a change in their order.
 
 The tests read only files of this folder and what Foundry has just built in `out/`. `test/VaultBase.sol`
 fixes one chain, time, set of accounts and vault address for all vault tests, because real proofs are
-made for them. Two harnesses can set the size of a tree, a counter or a record, to reach limits that
-would take too many calls. They skip no check, and refuse to deploy outside Foundry's local chain.
+made for them. `test:no-yul` builds in `cache/no-yul/`, but its ABI test still reads `out/`, so it needs a
+normal build first. It uses the stored code of the hash contracts and verifiers.
+
+Two harnesses can set the size of a tree, a counter or a record, to reach limits that would take too many
+calls. They skip no check, and refuse to deploy outside Foundry's local chain.
 
 `test/vectors/vault-proofs.json` has those real proofs, written by `scripts/proofs.mjs`. `verifiers:check`
 compares only `proofs.json`. If a proof or one of its values in `vault-proofs.json` changes, the vault
@@ -109,11 +114,12 @@ with those names.
 - Two errors aren't in the ABI of the app: `WrongSetting`, only when the vault is deployed, and
   `ReentrantCall`, when a call comes from inside another operation.
 - The constructor asks both hash contracts for one known hash, and each verifier about an empty proof,
-  which must get `false`. Any other answer, or none, is `WrongSetting`. It can't notice a verifier made
-  from another key, a contract that is right for that one question only, a wrong token, or a chain
-  without the BLS12-381 operations. So whoever deploys the vault should also compare the code of all
-  five contracts and the token's address, and try a deposit, a withdrawal and a public return with a
-  second owner before sharing the address.
+  which must get `false`. Any other answer, or none, stops the deployment, normally with `WrongSetting`.
+  One that uses up the gas stops it without that error. The constructor can't notice a verifier made from
+  another key, a contract that is right for that one question only, one whose behaviour can change later,
+  a wrong token, or a chain without the BLS12-381 operations. So whoever deploys the vault should also
+  compare the code of all five contracts and the token's address, and try a deposit, a withdrawal and a
+  public return with a second owner before sharing the address.
 
 ## Start with an isolated checkout
 
