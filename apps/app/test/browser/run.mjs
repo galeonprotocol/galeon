@@ -3,11 +3,21 @@
 // prover's `build:wasm` and `build`.
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
-import { texts } from '../../src/ui/texts.ts'
+import { en } from '../../src/ui/texts/en.ts'
+import { es } from '../../src/ui/texts/es.ts'
+
+/** The texts as people read them, without the marks for line breaks. */
+const read = (value) => {
+  if (typeof value === 'string') return value.replaceAll(' | ', ' ')
+  if (typeof value === 'function') return (...args) => read(value(...args))
+  return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, read(inner)]))
+}
+const texts = read(es)
+const english = read(en)
 
 const root = join(import.meta.dirname, '../..')
 process.chdir(root)
@@ -15,14 +25,25 @@ await build({ logLevel: 'error' })
 const server = await preview({ logLevel: 'error', preview: { port: 0, strictPort: false } })
 const base = `http://localhost:${server.httpServer.address().port}/`
 
-/** The same app with a higher limit, so that the 75 USDC of the test payment count as small. */
+/**
+ * The same app with a higher limit, so that the 75 USDC of the test payment count as small. After
+ * `loseAnswer`, the next withdrawal reaches the vault and the connection drops before its answer.
+ */
 const small = mkdtempSync(join(tmpdir(), 'galeon-app-'))
+const swap = (code, from, to) => {
+  assert.equal(code.split(from).length, 2, from)
+  return code.replace(from, to)
+}
 const settings = {
-  name: 'higher-limit',
-  transform: (code, id) =>
-    id.endsWith('/src/wallet/settings.ts')
-      ? 'export const SMALL_PAYMENT = 100_000_000n'
-      : undefined,
+  name: 'test-settings',
+  transform(code, id) {
+    if (id.endsWith('/src/wallet/settings.ts')) return 'export const SMALL_PAYMENT = 100_000_000n'
+    if (!id.endsWith('/src/demo/connection.ts')) return undefined
+    const result = 'const result = await Promise.allSettled([run()])'
+    const drop = 'if (sends && globalThis.loseAnswer) globalThis.dropped = true'
+    const drops = swap(code, result, `${result}; ${drop}`)
+    return drops.replaceAll('!online()', '(globalThis.dropped || !online())')
+  },
 }
 const other = { logLevel: 'error', build: { outDir: small, emptyOutDir: true } }
 await build({ ...other, plugins: [settings] })
@@ -32,70 +53,235 @@ const smallBase = `http://localhost:${smallServer.httpServer.address().port}/`
 const browser = await chromium.launch({ channel: 'chrome' })
 
 /** Opens the app in a clean profile. `messages` collects everything the page logs. */
-async function open(prepare = async () => {}, address = base) {
-  const context = await browser.newContext({ viewport: { width: 360, height: 640 } })
+async function open(prepare = async () => {}, address = base, options = {}) {
+  const t = options.locale && options.locale !== 'es-CO' ? english : texts
+  const context = await browser.newContext({
+    viewport: { width: 360, height: 640 },
+    locale: 'es-CO',
+    ...options,
+  })
   const page = await context.newPage()
-  page.setDefaultTimeout(60_000)
+  page.setDefaultTimeout(120_000)
   const messages = []
   page.on('console', (m) => messages.push(m.text()))
   page.on('pageerror', (e) => messages.push(String(e)))
   await prepare(page)
   await page.goto(address)
   /** Waits for a screen, and checks that it says the vault is simulated and fits the width. */
-  const screen = async (title) => {
+  const marks = new Set()
+  const screen = async (title, { simulated } = t) => {
     await page.getByRole('heading', { name: title, exact: true }).waitFor()
-    assert.equal(await page.getByText(texts.simulated).isVisible(), true, title)
-    const wide = await page.evaluate(() => {
-      const { document, innerWidth } = globalThis
-      return document.documentElement.scrollWidth > innerWidth
+    const mark = await page.locator('.engraving > div').evaluate((e) => e.offsetWidth)
+    if (mark) marks.add(mark)
+    assert.equal(await page.getByText(simulated).isVisible(), true, title)
+    // The page clips what sticks out, so each part is measured.
+    const wide = await page.evaluate(() =>
+      [
+        ...globalThis.document.querySelectorAll(
+          '.body, main, main :not(.unseen, .unseen *), .actions, .dock'
+        ),
+      ]
+        .filter((e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1)
+        .map((e) => e.className || e.tagName)
+    )
+    assert.deepEqual(wide, [], title + ' is too wide')
+    // Text is trimmed to its letters, so texts that touch are already on top of each other.
+    const crowded = await page.evaluate(() => {
+      const texts = [
+        ...globalThis.document.querySelectorAll(
+          'main :is(h1, h2, p, .panel, .options):not(.unseen)'
+        ),
+      ]
+      const boxes = texts.map((e) => [e, e.getBoundingClientRect()]).filter(([, b]) => b.height)
+      return boxes
+        .filter(([e, box], i) => {
+          const [before, above] = boxes[i - 1] ?? []
+          return above && !before.contains(e) && box.top >= above.top && box.top < above.bottom + 8
+        })
+        .map(([e]) => e.textContent)
     })
-    assert.equal(wide, false, title + ' is too wide')
+    assert.deepEqual(crowded, [], title + ' has crowded text')
   }
+  /** Waits until the sky stops, this many screens below the night. */
+  const sky = (screens) =>
+    page.waitForFunction((goal) => {
+      const { document, getComputedStyle, DOMMatrix, innerHeight } = globalThis
+      const { transform } = getComputedStyle(document.querySelector('.sky'))
+      return Math.abs(new DOMMatrix(transform).m42 + goal * innerHeight) < 1
+    }, screens)
   const tap = (name) => page.getByRole('button', { name, exact: true }).click()
-  const alert = (text) => page.getByRole('alert').getByText(text).waitFor()
-  return { context, page, messages, screen, tap, alert }
+  /** Something counts only if the whole of it can be seen. */
+  const inView = async (element, name) => {
+    const share = await element.evaluate((e) => {
+      const look = (done) => new globalThis.IntersectionObserver(([x]) => done(x)).observe(e)
+      return new Promise(look).then((x) => x.intersectionRatio)
+    })
+    assert.ok(share > 0.99, `${name} is hidden: ${share}`)
+  }
+  const seen = (text) => inView(page.locator('.problem', { hasText: text }), text)
+  const alert = async (text) => {
+    await page.getByRole('alert').getByText(text).waitFor()
+    await seen(text)
+  }
+  /** The balance is covered until the person asks for it. */
+  const balance = async (amount) => {
+    const shown = page.getByRole('button', { name: t.home.hideLabel })
+    if (!(await shown.isVisible())) await tap(t.home.showLabel)
+    await page.getByRole('main').getByText(t.usdc(amount), { exact: true }).waitFor()
+  }
+  /** From the amount to the review, with what is chosen by default. */
+  const review = async (amount) => {
+    await tap(t.withdraw.nextWith(amount))
+    await screen(t.withdraw.destination(amount))
+    if (!(await page.getByRole('textbox').inputValue())) await tap(t.withdraw.made)
+    await tap(t.withdraw.next)
+    await screen(t.withdraw.review)
+  }
+  const withdrawAll = async (amount) => {
+    await tap(t.home.withdraw)
+    await screen(t.withdraw.title)
+    await review(amount)
+    await tap(t.withdraw.submit(amount))
+  }
+  return {
+    context,
+    page,
+    messages,
+    screen,
+    tap,
+    alert,
+    balance,
+    marks,
+    seen,
+    inView,
+    sky,
+    review,
+    withdrawAll,
+    t,
+  }
 }
 
 /** From the first screen to an approved payment. */
-async function receive({ page, screen, tap }) {
-  await screen(texts.start.title)
-  await tap(texts.start.create)
-  await screen(texts.home.title)
-  await page.getByText(texts.home.empty).waitFor()
-  await tap(texts.home.receive)
-  await page.getByText(texts.home.reviewing('75')).waitFor()
-  assert.equal(await page.getByRole('button', { name: texts.home.withdraw }).count(), 0)
-  await page.getByText(texts.home.available('75')).waitFor()
+async function receive({ page, screen, tap, balance, t }) {
+  await screen(t.start.title)
+  await tap(t.start.create)
+  await screen(t.home.title)
+  await page.getByText(t.home.empty).waitFor()
+  await screen(t.home.title)
+  await tap(t.home.receive)
+  await page.getByText(t.home.reviewing.split('. ')[0]).waitFor()
+  assert.equal(await page.getByRole('button', { name: t.home.withdraw }).count(), 0)
+  await page.getByText(t.home.ready).waitFor()
+  assert.equal(await page.getByText('75').count(), 0, 'the balance starts covered')
+  await balance('75')
 }
 
 async function withdrawPart(app) {
   const { page, screen, tap } = app
+  await app.sky(0)
   await tap(texts.home.withdraw)
   await screen(texts.withdraw.title)
+  await app.sky(2)
   assert.equal(await page.getByRole('radio').first().isChecked(), true, 'all is the default')
   await page.getByLabel(texts.withdraw.part).check()
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems.amount.split('. ')[0])
+  await page.getByLabel(texts.withdraw.amount).fill('all')
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems.amount.split('. ')[0])
   await page.getByLabel(texts.withdraw.amount).fill('80')
-  await tap(texts.withdraw.submit)
-  await app.alert(texts.problems.balance)
+  await tap(texts.withdraw.nextWith('80'))
+  await app.alert(texts.problems.balance.split('. ')[0])
   await page.getByLabel(texts.withdraw.amount).fill('30,50')
-  const destination = await page.getByLabel(texts.withdraw.destination).inputValue()
-  await tap(texts.withdraw.submit)
+  await page.getByText(texts.usdc('44,50')).waitFor()
+  // The keyboard takes half of the screen, and the button has to stay above it.
+  const { width, height } = page.viewportSize()
+  for (const left of [height - 100, height - 200, 341]) {
+    await page.setViewportSize({ width, height: left }) // some keyboards open little by little
+    await page.waitForTimeout(50)
+  }
+  assert.equal(await page.getByRole('navigation').isVisible(), false, 'the tools make room')
+  const button = page.getByRole('button', { name: texts.withdraw.nextWith('30,50') })
+  await page.waitForTimeout(100)
+  const { y, height: tall } = await button.boundingBox()
+  assert.ok(y + tall <= 341, 'the button is behind the keyboard')
+  await app.inView(page.getByLabel(texts.withdraw.amount), 'the field above the keyboard')
+  await page.getByLabel(texts.withdraw.amount).press('Enter')
+  await page.setViewportSize({ width, height })
+  await screen(texts.withdraw.destination('30,50'))
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems.address.split('. ')[0])
+  await page.getByRole('textbox').fill('0x12')
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems.address.split('. ')[0])
+  // The same mistake again brings the message back into view.
+  await page.setViewportSize({ width, height: 400 })
+  await page.getByRole('main').evaluate((e) => e.scrollTo(0, 0))
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems.address.split('. ')[0])
+  await page.setViewportSize({ width, height })
+  await tap(texts.withdraw.made)
+  // The button that sends the money comes up in the same place, and the second tap must miss it.
+  await page.getByRole('button', { name: texts.withdraw.next, exact: true }).dblclick()
+  await screen(texts.withdraw.review)
+  await page.waitForTimeout(300)
+  await screen(texts.withdraw.review)
+  // A short screen without a keyboard keeps the way back, because the other button sends the money.
+  await page.setViewportSize({ width: 320, height: 454 })
+  const back = page.getByRole('button', { name: texts.dock.back, exact: true })
+  await app.inView(back, 'the way back on a short screen')
+  await page.setViewportSize({ width, height })
+  // Going back keeps what was chosen.
+  await tap(texts.dock.back)
+  await tap(texts.dock.back)
+  assert.equal(await page.getByLabel(texts.withdraw.amount).inputValue(), '30,50')
+  await app.review('30,50')
+  const destination = await reviewed(page)
+  await tap(texts.withdraw.submit('30,50'))
   await screen(texts.wait.prepare)
   await page.getByRole('progressbar').waitFor()
   await screen(texts.done.title)
-  await page.getByText(texts.done.body('30,50')).waitFor()
-  await page.getByText(destination).waitFor()
+  await page.getByText(texts.usdc('30,50')).waitFor()
+  await page.getByText(texts.usdc('44,50')).waitFor()
+  assert.equal(await fullAddress(page), destination)
   await tap(texts.done.close)
-  await page.getByText(texts.home.available('44,50')).waitFor()
+  await app.balance('44,50')
   return destination
+}
+
+const WHOLE = /^0x[0-9a-f]{40}$/
+/** The review shows the whole address, for the last look before the money leaves. */
+const reviewed = (page) => page.getByRole('main').getByText(WHOLE).textContent()
+/** Afterwards only the start and the end show at first. */
+async function fullAddress(page) {
+  await page.getByText(/^0x[0-9a-f]{4}…[0-9a-f]{4}$/).waitFor()
+  await page.getByRole('button', { name: texts.address.all }).click()
+  const address = await page.getByText(WHOLE).textContent()
+  return address
 }
 
 /** The connection drops while the proof is made, and comes back. */
 async function withdrawRest(app, destination) {
   const { page, screen, tap, context } = app
   await tap(texts.home.withdraw)
-  assert.notEqual(await page.getByLabel(texts.withdraw.destination).inputValue(), destination)
-  await tap(texts.withdraw.submit)
+  await tap(texts.withdraw.nextWith('44,50'))
+  await screen(texts.withdraw.destination('44,50'))
+  // The same address again takes a second decision.
+  await page.getByRole('textbox').fill(destination)
+  await tap(texts.withdraw.next)
+  await page.getByText(texts.withdraw.used.split('. ')[0]).waitFor()
+  await tap(texts.withdraw.repeat)
+  await screen(texts.withdraw.review)
+  await tap(texts.dock.back)
+  await page.getByRole('textbox').fill(destination)
+  await tap(texts.withdraw.next)
+  await tap(texts.withdraw.change)
+  assert.equal(await page.getByRole('textbox').inputValue(), '')
+  await tap(texts.withdraw.made)
+  await tap(texts.withdraw.next)
+  await screen(texts.withdraw.review)
+  assert.notEqual(await reviewed(page), destination)
+  await tap(texts.withdraw.submit('44,50'))
   await screen(texts.wait.prepare)
   await context.setOffline(true)
   await screen(texts.stopped.title)
@@ -128,6 +314,7 @@ async function journey() {
   assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true)
   await withdrawRest(app, await withdrawPart(app))
   assert.equal(keys.length, 1, 'the files are downloaded once')
+  assert.equal(app.marks.size, 1, `the engraving changes size: ${[...app.marks]}`)
 
   const kept = await page.evaluate(async () => {
     const { localStorage, sessionStorage, indexedDB, caches, document } = globalThis
@@ -155,11 +342,10 @@ async function wrongFile() {
   )
   const { page, screen, tap, messages, context } = app
   await receive(app)
-  await tap(texts.home.withdraw)
-  await tap(texts.withdraw.submit)
+  await app.withdrawAll('75')
   await screen(texts.stopped.title)
   await app.alert(texts.problems.file)
-  await page.getByText(texts.stopped.nothingSent).waitFor()
+  await page.getByText(texts.stopped.nothingSent.split('. ')[0]).waitFor()
   altered = false
   await tap(texts.stopped.retry)
   await screen(texts.done.title)
@@ -174,11 +360,10 @@ async function failedDownload() {
   const { page, screen, tap, context } = app
   await receive(app)
   assert.equal(await page.getByRole('alert').textContent(), '')
-  await tap(texts.home.withdraw)
-  await tap(texts.withdraw.submit)
+  await app.withdrawAll('75')
   await screen(texts.stopped.title)
   await app.alert(texts.problems.download)
-  await page.getByText(texts.stopped.nothingSent).waitFor()
+  await page.getByText(texts.stopped.nothingSent.split('. ')[0]).waitFor()
   await page.unroute(files)
   await tap(texts.stopped.retry)
   await screen(texts.done.title)
@@ -191,10 +376,9 @@ async function stalledDownload() {
   const app = await open((page) =>
     page.route('**/transact_1x1.zkey', (route) => (++asked > 1 ? route.continue() : undefined))
   )
-  const { screen, tap, context } = app
+  const { screen, context } = app
   await receive(app)
-  await tap(texts.home.withdraw)
-  await tap(texts.withdraw.submit)
+  await app.withdrawAll('75')
   await screen(texts.wait.prepare)
   await screen(texts.done.title)
   assert.equal(asked, 2)
@@ -210,11 +394,10 @@ async function ordinaryPage() {
       await route.fulfill({ response, headers })
     })
   )
-  const { page, screen, tap, messages, context } = app
+  const { page, screen, messages, context } = app
   await receive(app)
   assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), false)
-  await tap(texts.home.withdraw)
-  await tap(texts.withdraw.submit)
+  await app.withdrawAll('75')
   await screen(texts.done.title)
   assert.equal(await page.locator('#app').getAttribute('data-engine'), 'snarkjs')
   assert.deepEqual(messages, [])
@@ -237,69 +420,199 @@ async function start() {
 }
 
 /** Small payments stay out of "Todo" until the person adds them. */
+/** On a phone on its side, where the buttons don't fit and have to scroll. */
 async function smallPayments() {
-  const app = await open(undefined, smallBase)
+  const app = await open(undefined, smallBase, {
+    viewport: { width: 568, height: 320 },
+    locale: 'es-CO',
+  })
   const { page, screen, tap, context } = app
+  const refused = () => app.alert(texts.problems['only small'].split('. ')[0])
   await receive(app)
   await tap(texts.home.withdraw)
   await page.getByLabel(texts.withdraw.all('0'), { exact: true }).waitFor()
-  await tap(texts.withdraw.submit)
-  await app.alert(texts.problems['only small'])
+  await tap(texts.withdraw.next)
+  await refused()
   await page.getByLabel(texts.withdraw.part).check()
   await page.getByLabel(texts.withdraw.amount).fill('30')
-  await tap(texts.withdraw.submit)
-  await app.alert(texts.problems['only small'])
+  // The keyboard leaves almost nothing of a phone on its side.
+  await page.setViewportSize({ width: 568, height: 110 })
+  await page.waitForTimeout(100)
+  await app.inView(page.getByLabel(texts.withdraw.amount), 'the field on a phone on its side')
+  await page.setViewportSize({ width: 568, height: 320 })
+  await tap(texts.withdraw.nextWith('30'))
+  await refused()
   await page.getByLabel(texts.withdraw.small('75', '100')).check()
-  await tap(texts.withdraw.submit)
+  await app.review('30')
+  await tap(texts.withdraw.submit('30'))
   await screen(texts.done.title)
   await tap(texts.done.close)
-  await page.getByText(texts.home.available('45')).waitFor()
+  await app.balance('45')
   await tap(texts.home.withdraw)
   await page.getByLabel(texts.withdraw.small('45', '100')).check()
   await page.getByLabel(texts.withdraw.all('45'), { exact: true }).waitFor()
-  await tap(texts.withdraw.submit)
+  await app.review('45')
+  await tap(texts.withdraw.submit('45'))
   await screen(texts.done.title)
-  await page.getByText(texts.done.body('45')).waitFor()
+  await page.getByText(texts.usdc('45')).waitFor()
   await context.close()
 }
 
-/** Two payments, and the connection drops during the second: one part went out, one didn't. */
+/** Two payments on the narrowest phone, and the connection drops during the second: one part went out, one didn't. */
 async function partSent() {
-  const app = await open()
+  const app = await open(undefined, base, { viewport: { width: 320, height: 568 } })
   const { page, screen, tap, context } = app
   await receive(app)
   await tap(texts.home.receive)
-  await page.getByText(texts.home.available('150')).waitFor()
+  await page.getByText(texts.home.ready).waitFor()
+  await app.balance('150')
   await tap(texts.home.withdraw)
-  await tap(texts.withdraw.submit)
+  await app.review('150')
+  const destination = await reviewed(page)
+  await tap(texts.withdraw.submit('150'))
   await page.getByText(texts.wait.part(2, 2)).waitFor()
   await screen(texts.wait.prepare)
   await context.setOffline(true)
   await screen(texts.stopped.title)
   await page.getByText(texts.stopped.partSent('75', '150')).waitFor()
   await page.getByText(texts.stopped.restKept).waitFor()
-  assert.equal(await page.getByText(texts.stopped.nothingSent).count(), 0)
+  assert.equal(await page.getByText(texts.stopped.nothingSent.split('. ')[0]).count(), 0)
   await tap(texts.back)
-  await page.getByText(texts.home.outdated).waitFor()
+  await page.getByText(texts.home.outdated.split('. ')[0]).waitFor()
+  // Part of the money left, so the balance from before isn't shown at all.
+  assert.equal(await page.getByRole('button', { name: texts.home.showLabel }).count(), 0)
   assert.equal(await page.getByRole('button', { name: texts.home.withdraw }).count(), 0)
   await context.setOffline(false)
   await tap(texts.home.check)
-  await page.getByText(texts.home.available('75')).waitFor()
+  await app.balance('75')
+  // What was sent went to this address, and the warning has to fit on this phone too.
+  await tap(texts.home.withdraw)
+  await tap(texts.withdraw.nextWith('75'))
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems.address.split('. ')[0])
+  await page.getByRole('textbox').fill(destination)
+  await tap(texts.withdraw.next)
+  await page.getByText(texts.withdraw.used.split('. ')[0]).waitFor()
+  await app.seen(texts.withdraw.used.split('. ')[0])
   await context.close()
 }
 
+/** The connection drops right after the money goes out, so nobody knows whether it did. */
+async function lostAnswer() {
+  const app = await open(undefined, smallBase)
+  const { page, screen, tap, context } = app
+  await receive(app)
+  await page.evaluate(() => (globalThis.loseAnswer = true))
+  await tap(texts.home.withdraw)
+  await page.getByLabel(texts.withdraw.small('75', '100')).check()
+  await app.review('75')
+  await tap(texts.withdraw.submit('75'))
+  await screen(texts.stopped.unknownTitle)
+  await app.alert(texts.problems.unknown.split('. ')[0])
+  for (const name of [texts.back, texts.dock.exit, texts.dock.back]) {
+    assert.equal(await page.getByRole('button', { name, exact: true }).count(), 0, name)
+  }
+  await page.evaluate(() => (globalThis.dropped = globalThis.loseAnswer = false))
+  await tap(texts.stopped.check)
+  await screen(texts.done.title)
+  await page.getByText(texts.usdc('0'), { exact: true }).waitFor()
+  await context.close()
+}
+
+/** The language of the device, the switch, a computer, and leaving from the screen. */
+async function inEnglish() {
+  const wide = { locale: 'en-US', viewport: { width: 1280, height: 760 } }
+  const app = await open(undefined, base, wide)
+  const { page, screen, tap, context, t } = app
+  await screen(t.start.title)
+  await tap(t.dock.otherLanguage)
+  await page.getByRole('heading', { name: texts.start.title, exact: true }).waitFor()
+  await tap(texts.dock.otherLanguage)
+  await page.locator('html[lang=en]').waitFor()
+  await receive(app)
+  await tap(t.home.withdraw)
+  await page.getByLabel(t.withdraw.part).check()
+  await page.getByLabel(t.withdraw.amount).fill('30.50')
+  await app.review('30.50')
+  // The language changes in the middle of the form, and nothing is lost.
+  await tap(t.dock.otherLanguage)
+  await screen(texts.withdraw.review, texts)
+  await page.getByRole('button', { name: texts.withdraw.submit('30,50') }).waitFor()
+  assert.equal(await page.locator(':focus').textContent(), texts.dock.otherLanguage)
+  await tap(texts.dock.otherLanguage)
+  await screen(t.withdraw.review)
+  await tap(t.dock.help)
+  await page.getByText(t.help.questions[1].question).click()
+  await page.getByText(t.help.questions[1].answer.split('. ')[0]).waitFor()
+  const site = page.getByRole('link', { name: t.help.site })
+  assert.equal(await site.getAttribute('target'), '_blank', 'the wallet stays open')
+  await tap(t.help.close)
+  await tap(t.withdraw.submit('30.50'))
+  await screen(t.done.title)
+  await page.getByText(t.usdc('44.50')).waitFor()
+  await tap(t.done.close)
+  await tap(t.dock.exit)
+  await tap(t.exit.stay)
+  const focused = page.locator(':focus')
+  assert.equal(await focused.textContent(), t.dock.exit, 'the focus comes back')
+  await screen(t.home.title)
+  await tap(t.dock.exit)
+  await tap(t.exit.leave)
+  await screen(t.start.title)
+  await context.close()
+}
+
+/** A device in a language the app doesn't speak gets English, also while the app loads. */
+async function otherLanguage() {
+  const script = '**/assets/index-*.js'
+  const cut = (page) => page.route(script, (route) => route.abort())
+  const { page, screen, context } = await open(cut, base, { locale: 'fr-FR' })
+  await page.getByText(english.loading).waitFor()
+  assert.equal(await page.getByText(texts.loading).isVisible(), false)
+  await page.unroute(script)
+  await page.reload()
+  await screen(english.start.title)
+  await context.close()
+}
+
+/** The first one mostly waits, so it starts first. */
+const scenarios = [
+  stalledDownload,
+  journey,
+  wrongFile,
+  failedDownload,
+  ordinaryPage,
+  start,
+  partSent,
+  smallPayments,
+  inEnglish,
+  lostAnswer,
+  otherLanguage,
+]
+/** Each one makes proofs, so a computer with few cores can't run them all at once. */
+const together = Math.max(3, availableParallelism() - 3)
+async function runNext() {
+  for (let next = scenarios.shift(); next; next = scenarios.shift()) {
+    const start = performance.now()
+    await next()
+    console.log(`${next.name}: ${Math.round((performance.now() - start) / 1000)} s`)
+  }
+}
+
+/** What each open page shows, to know how far a scenario got before it failed. */
+async function showPages() {
+  for (const page of browser.contexts().flatMap((context) => context.pages())) {
+    const text = await page.locator('body').innerText({ timeout: 5000 }).catch(String)
+    console.error('---', text.replace(/\s+/g, ' ').slice(0, 300))
+  }
+}
+
 try {
-  await Promise.all([
-    journey(),
-    wrongFile(),
-    failedDownload(),
-    stalledDownload(),
-    ordinaryPage(),
-    start(),
-    partSent(),
-    smallPayments(),
-  ])
+  await Promise.all(Array.from({ length: together }, runNext))
   console.log('browser test passed')
+} catch (err) {
+  await showPages()
+  throw err
 } finally {
   await browser.close()
   await server.close()

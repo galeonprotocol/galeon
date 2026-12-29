@@ -1,6 +1,6 @@
 # @galeon/app
 
-The recipient app: a person creates a wallet, receives a payment and withdraws all or part of it. It is in Spanish and made for low-end Android devices.
+The recipient app: a person creates a wallet, receives a payment and withdraws all or part of it. It is made for low-end Android devices and speaks Spanish and English.
 
 > **Demo.** The vault, the payer and the approval service are simulated inside the page, and every screen says so. The proofs are real, but anyone who built the proving keys could forge one. Nothing here has had a security review. Do not use it with real funds.
 
@@ -25,6 +25,16 @@ pnpm --filter @galeon/app preview
 Open <http://localhost:4173>. `pnpm --filter @galeon/app dev:demo` serves the source with live changes instead.
 
 These scripts are `build:demo` and `dev:demo`, and there is no `test`, because the repository-wide `build`, `dev` and `test` run without circuits or Rust.
+
+### The font of the titles
+
+Titles and digits use Switzer, as the site does. Its [license](https://www.fontshare.com/licenses/itf-ffl) lets us host the official files on our own site and forbids passing them on, so they are not in this repository. This downloads and checks them:
+
+```bash
+pnpm --filter @galeon/app fonts
+```
+
+It is optional. Without the files, Atkinson Hyperlegible Next sets everything. A build that contains Switzer is for our own site: don't publish it or give it to others.
 
 ### On a phone over USB
 
@@ -91,14 +101,14 @@ arkworks needs threads, and browsers give threads only to isolated pages. `vite.
 
 | Folder       | What it holds                                                                            |
 | ------------ | ---------------------------------------------------------------------------------------- |
-| `src/ui`     | Screens, all the text in `texts.ts` and all the styling in `styles.css`                  |
+| `src/ui`     | Screens, with the text in `texts` and the styling in `styles`                            |
 | `src/app`    | `App`: the state the screens draw and the methods they call. No text and no markup       |
 | `src/wallet` | The open wallet, the choice of notes and a withdrawal from start to finish               |
 | `src/vault`  | What the app needs from a vault, the simulated one and the proof check                   |
 | `src/chain`  | A deployed vault over RPC, and the place where the contract's ABI goes                   |
 | `src/demo`   | The simulated organisation, its approval service and the phone's connection to the vault |
 
-A new design replaces `src/ui`. A contract replaces `simulated-vault.ts` behind the `Vault` interface.
+A new language is one more file in `src/ui/texts`, with the same entries as `es.ts`. In every text, `|` marks where a line may break. A contract replaces `simulated-vault.ts` behind the `Vault` interface.
 
 Vite builds the app into static files, because it has no server and no pages to render ahead. Preact draws the screens. It is one small dependency, which matters on a slow phone.
 
@@ -125,8 +135,9 @@ Vite builds the app into static files, because it has no server and no pages to 
 ## Tests
 
 ```bash
+pnpm --filter @galeon/prover build:native
 pnpm --filter @galeon/app test:coverage
 pnpm --filter @galeon/app test:browser
 ```
 
-Every proof in both is real. The tests of `src/chain` put the simulated vault behind JSON-RPC, with an encoding of their own. The network double in `test/unruly-vault.ts` drops, delays and reorders answers from a seed, and checks that what left the vault is what the person was told. `PAID_ONCE=101-200` before the first command tries other seeds. `test:browser` builds the app and goes through its screens in Chrome, with a dropped connection, an altered key file and a higher limit for small payments. The coverage report leaves out `src/ui` and `src/demo/demo.ts`, which only that test runs.
+Every proof in both is real. The first command builds the prover as a program that makes them on one core. Without it, snarkjs makes them, with several times the work. In CI the tests stop without it. snarkjs verifies them either way. The tests of `src/chain` put the simulated vault behind JSON-RPC, with an encoding of their own. The network double in `test/unruly-vault.ts` drops, delays and reorders answers from a seed, and checks that what left the vault is what the person was told. `PAID_ONCE=101-200` before the first command tries other seeds. `test:browser` builds the app and goes through its screens in Chrome, with a dropped connection, an altered key file and a higher limit for small payments. The coverage report leaves out `src/ui` and `src/demo/demo.ts`, which only that test runs.

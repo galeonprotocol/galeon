@@ -8,6 +8,8 @@ export type Problem =
   /** Not an amount, or zero. */
   | 'amount'
   | 'address'
+  /** The address of this same wallet. */
+  | 'own address'
   /** "All" is no longer the amount the form showed. */
   | 'amount changed'
   /** "All" leaves small payments out, and nothing else is approved. */

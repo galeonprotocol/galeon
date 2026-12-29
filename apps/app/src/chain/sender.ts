@@ -8,6 +8,11 @@ export { NotSent }
 
 export interface Sender {
   /**
+   * Account that signs the transactions. Missing when the app doesn't know it, as with a service
+   * that sends for others.
+   */
+  readonly address?: bigint
+  /**
    * Sends the call and returns the transaction's hash, without `0x`. Throws `NotSent` only when
    * it is certain that nothing went out. After any other error, nobody knows.
    */

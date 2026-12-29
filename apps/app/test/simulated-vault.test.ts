@@ -14,7 +14,7 @@ import {
   withdrawContext,
 } from '@galeon/wallet-core'
 import { describe, expect, it, vi } from 'vitest'
-import { Organisation } from '../src/demo/organisation.js'
+import { ApprovalService, Organisation } from '../src/demo/organisation.js'
 import { SimulatedVault } from '../src/vault/simulated-vault.js'
 import {
   type DepositCall,
@@ -34,6 +34,10 @@ async function readyToWithdraw() {
   const { call } = await ana.prove(part, SHOP)
   return { ...all, ana, call }
 }
+
+/** The same bytes with the last bit changed. */
+const flipped = (hex: string): string =>
+  hex.slice(0, -1) + (parseInt(hex.slice(-1), 16) ^ 1).toString(16)
 
 /** The same points claiming another public signal. */
 const claiming = (proof: Proof, at: number, value: bigint): Proof =>
@@ -90,7 +94,7 @@ describe('withdrawals', () => {
       [{ ...call, amount: 0n }, 'amount'],
       [{ ...call, deadline: call.deadline + 1n }, 'public signals'],
       [{ ...call, deadline: 1_800_000_000n }, 'deadline'],
-      [{ ...call, envelope: call.envelope.slice(0, -2) + '00' }, 'public signals'],
+      [{ ...call, envelope: flipped(call.envelope) }, 'public signals'],
       [{ ...call, proof: altered(call.proof, 0) }, 'proof'],
       [{ ...call, proof: altered(call.proof, 0, MODULUS) }, 'proof'],
       [{ ...call, proof: altered(call.proof, 1) }, 'proof'],
@@ -128,6 +132,60 @@ describe('withdrawals', () => {
     const { vault, ana, pay, call } = await readyToWithdraw()
     await pay(ana.owner, USDC)
     expect(await refusal(vault.withdraw(call))).toBe('old root')
+  })
+})
+
+describe('a proof check that outlasts the deadline', () => {
+  /** A vault whose next proof check waits for `release`, after the real check passed. */
+  async function slow() {
+    let clock = 1_800_000_000
+    let held: Promise<void> | undefined
+    const checked = vi.fn()
+    const slowly: typeof verify = async (...args) => {
+      const valid = await verify(...args)
+      if (held) checked(valid)
+      await held
+      return valid
+    }
+    const vault = new SimulatedVault({ identity: VAULT, verify: slowly, now: () => clock })
+    const approvals = await ApprovalService.start(vault, (leaf) => vault.approve(leaf), [PAYER])
+    const organisation = new Organisation(vault, prover, approvals, PAYER)
+    const ana = await WalletSession.create(vault, prover, newPhrase())
+    const hold = () => {
+      let release = () => {}
+      held = new Promise((done) => (release = done))
+      return release
+    }
+    const wait = (seconds: number) => void (clock += seconds)
+    const started = () => vi.waitFor(() => expect(checked).toHaveBeenCalledWith(true), 20_000)
+    return { vault, approvals, organisation, ana, hold, wait, started }
+  }
+
+  it('pays nothing once the wallet says that it expired', async () => {
+    const { vault, approvals, organisation, ana, hold, wait, started } = await slow()
+    await approvals.review(await organisation.pay(ana.owner, 75n * USDC))
+    const [part] = await ana.plan('all')
+    const prepared = await ana.prove(part, SHOP)
+    const release = hold()
+    const sent = refusal(vault.withdraw(prepared.call))
+    await started()
+    wait(Number(prepared.call.deadline - (await vault.history()).time))
+    expect(await ana.outcome(prepared)).toBe('expired')
+    release()
+    expect(await sent).toBe('deadline')
+    expect(vault.paidTo(SHOP)).toBe(0n)
+    expect((await ana.view()).balance).toBe(75n * USDC)
+  })
+
+  it('takes no deposit', async () => {
+    const { vault, organisation, ana, hold, wait, started } = await slow()
+    const release = hold()
+    const paid = refusal(organisation.pay(ana.owner, 75n * USDC))
+    await started()
+    wait(86_400)
+    release()
+    expect(await paid).toBe('deadline')
+    expect((await vault.history()).log.some((e) => e.kind === 'deposit')).toBe(false)
   })
 })
 
