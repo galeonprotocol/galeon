@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import type { AddressInfo } from 'node:net'
+import { type AddressInfo, connect } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
+import { ClientLimits } from '../src/clients'
 import { RelayError } from '../src/errors'
 import { createHandler } from '../src/handler'
 import { createNodeServer } from '../src/node-server'
@@ -8,13 +9,17 @@ import { TARGET, setup, ticket } from './helpers'
 
 const ORIGIN = 'https://app.example'
 
-function handlerFor(relay: Partial<ReturnType<typeof setup>['relay']> = setup().relay) {
+function handlerFor(
+  relay: Partial<ReturnType<typeof setup>['relay']> = setup().relay,
+  clients?: ClientLimits
+) {
   const lines: string[] = []
   const handler = createHandler({
     relay: async () => relay as ReturnType<typeof setup>['relay'],
     origins: [ORIGIN],
     vault: TARGET,
     maxDataBytes: 1_000,
+    clients,
     log: (line) => lines.push(line),
   })
   return { handler, lines }
@@ -90,6 +95,27 @@ describe('the handler', () => {
     expect(sender.signed).toBe(0)
   })
 
+  it('keeps one busy client from using up what everyone shares', async () => {
+    const { relay } = setup({ requestsPerMinute: 6 })
+    const limit = { header: 'x-real-ip', requestsPerMinute: 3 }
+    const { handler, lines } = handlerFor(relay, new ClientLimits(limit, () => 0))
+    const ask = async (address: string, path: string, body: object) => {
+      const headers = { origin: ORIGIN, 'content-type': 'application/json', 'x-real-ip': address }
+      return (await (await handler(request(body, { headers }, path))).json()) as object
+    }
+    const unknown = { id: `0x${'11'.repeat(32)}` }
+    for (const [path, body] of [
+      ['/', { ...call, data: '0xdeadbeef' }],
+      ['/', call],
+      ['/status', unknown],
+    ] as const)
+      for (let i = 0; i < 20; i++) await ask('192.0.2.1', path, body)
+    expect(await ask('192.0.2.1', '/', call)).toEqual({ error: 'busy' })
+    expect(await ask('192.0.2.2', '/', call)).toMatchObject({ status: 'done' })
+    expect(await ask('192.0.2.2', '/status', unknown)).toEqual({ error: 'not_found' })
+    expect(lines).toEqual([])
+  })
+
   // The README promises this for these codes, and apps start a new payment because of them.
   it.each(['bad_request', 'too_large', 'call_not_allowed', 'origin_not_allowed'])(
     'answers %s before anything can be sent',
@@ -160,8 +186,8 @@ describe('the handler', () => {
 describe('the Node server', () => {
   let close = () => {}
   afterEach(() => close())
-  async function listen(handler: Parameters<typeof createNodeServer>[0]) {
-    const server = createNodeServer(handler)
+  async function listen(...args: Parameters<typeof createNodeServer>) {
+    const { server } = createNodeServer(...args)
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     close = () => {
       server.closeAllConnections()
@@ -188,6 +214,125 @@ describe('the Node server', () => {
     expect(await response.json()).toMatchObject({ status: 'done' })
     expect(seen.sort()).toEqual(['content-type', 'origin'])
     expect((await fetch(url, { headers })).status).toBe(405)
+  })
+
+  it('refuses a body that is too long and keeps serving', async () => {
+    const url = await listen(handlerFor().handler)
+    const headers = { origin: ORIGIN, 'content-type': 'application/json' }
+    for (const bytes of [2_000, 3_000_000]) {
+      const body = JSON.stringify({ ...call, data: `0x${'00'.repeat(bytes)}` })
+      const response = await fetch(url, { method: 'POST', headers, body })
+      expect(response.status).toBe(413)
+      expect(await response.json()).toEqual({ error: 'too_large' })
+      // The rest of a long body was never read, so the client can't use this connection again.
+      if (bytes > 1_000_000) expect(response.headers.get('connection')).toBe('close')
+    }
+    const next = await fetch(url, { method: 'POST', headers, body: JSON.stringify(call) })
+    expect(await next.json()).toMatchObject({ status: 'done' })
+  })
+
+  it('passes on the one header that is named for the client', async () => {
+    let seen: Headers | undefined
+    const url = await listen(async (r) => {
+      seen = r.headers
+      return new Response('{}')
+    }, 'x-real-ip')
+    const headers = { 'x-real-ip': '192.0.2.1', 'x-forwarded-for': '192.0.2.9' }
+    await fetch(url, { headers })
+    expect([...seen!]).toEqual([['x-real-ip', '192.0.2.1']])
+  })
+
+  /** A server whose handler waits until the test lets go. */
+  async function heldServer() {
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    let reached = () => {}
+    const asked = new Promise<void>((resolve) => (reached = resolve))
+    const state = { finished: false, stopped: false }
+    const { server, stop } = createNodeServer(async (request) => {
+      reached()
+      await (request.method === 'POST' ? request.text() : released)
+      state.finished = true
+      return new Response('{}')
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const { port } = server.address() as AddressInfo
+    const stopWithin = (ms: number) => stop(ms).then(() => void (state.stopped = true))
+    return { port, url: `http://127.0.0.1:${port}`, asked, release, state, stopWithin, server }
+  }
+
+  it('lets an open request finish when it stops', async () => {
+    const { url, asked, release, state, stopWithin, server } = await heldServer()
+    const open = fetch(url)
+    await asked
+    const stopping = stopWithin(10_000)
+    expect(server.listening).toBe(false)
+    expect(state.stopped).toBe(false)
+    release()
+    const response = await open
+    expect(response.headers.get('connection')).toBe('close')
+    expect(await response.text()).toBe('{}')
+    await stopping
+  })
+
+  it('finishes a request that arrives behind another one while it stops', async () => {
+    const answers: string[] = []
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    const { server, stop } = createNodeServer(async (request) => {
+      const { pathname } = new URL(request.url)
+      await (pathname === '/1' ? released : new Promise((resolve) => setTimeout(resolve, 100)))
+      answers.push(pathname)
+      return new Response('{}')
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const socket = connect((server.address() as AddressInfo).port, '127.0.0.1')
+    socket.on('error', () => {}).resume()
+    const get = (path: string) => `GET ${path} HTTP/1.1\r\nhost: relay\r\n\r\n`
+    await new Promise<void>((resolve) => socket.write(get('/1'), () => resolve()))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const stopping = stop(10_000)
+    socket.write(get('/2'))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const started = answers.length
+    release()
+    await stopping
+    expect(started).toBe(0)
+    // Whatever began was finished, and nothing begins after the end.
+    const finished = [...answers]
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(answers).toEqual(finished)
+    expect(finished[0]).toBe('/1')
+  })
+
+  it('finishes a request when it stops even if the client has left', async () => {
+    const { url, asked, release, state, stopWithin } = await heldServer()
+    const client = new AbortController()
+    const open = fetch(url, { signal: client.signal }).catch(() => 'left')
+    await asked
+    client.abort()
+    expect(await open).toBe('left')
+    const stopping = stopWithin(10_000)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(state).toEqual({ finished: false, stopped: false })
+    release()
+    await stopping
+    expect(state).toEqual({ finished: true, stopped: true })
+  })
+
+  it.each([
+    ['half its headers', 'GET / HTTP/1.1\r\nhost: relay\r\n', 10_000],
+    ['half its body', 'POST / HTTP/1.1\r\nhost: relay\r\ncontent-length: 9\r\n\r\n{', 200],
+  ])('does not wait for a client that sent only %s', async (_name, text, deadline) => {
+    const { port, stopWithin } = await heldServer()
+    const socket = connect(port, '127.0.0.1')
+    const ended = new Promise((resolve) => socket.on('close', resolve).on('error', () => {}))
+    await new Promise<void>((resolve) => socket.write(text, () => resolve()))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const started = Date.now()
+    await stopWithin(deadline)
+    await ended
+    expect(Date.now() - started).toBeLessThan(2_000)
   })
 
   it('answers when the handler itself fails', async () => {

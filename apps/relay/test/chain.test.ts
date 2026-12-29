@@ -2,9 +2,11 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { encodeErrorResult, parseAbi } from 'viem'
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { foundry } from 'viem/chains'
 import { afterEach, expect, it } from 'vitest'
 import { connect, simulate } from '../src/chain'
+import { createFundedSender } from '../src/funded-sender'
 import { RECIPIENT, TARGET } from './helpers'
 
 let close = () => {}
@@ -46,4 +48,12 @@ it('tells a revert from a node that refuses to answer', async () => {
   close()
   const empty = await node({ code: -32000, message: 'out of gas' })
   await expect(run(empty.url)).rejects.toMatchObject({ code: 'would_revert' })
+})
+
+it('says that the chain is unavailable when a funded account cannot reach it', async () => {
+  const owner = privateKeyToAccount(generatePrivateKey())
+  const sender = createFundedSender(connect(foundry, 'http://127.0.0.1:9'), owner, TARGET)
+  const unavailable = { code: 'unavailable', source: 'chain' }
+  await expect(sender.outcome(`0x${'11'.repeat(32)}`)).rejects.toMatchObject(unavailable)
+  await expect(sender.quote('0x', '0x', 0n)).rejects.toMatchObject(unavailable)
 })
