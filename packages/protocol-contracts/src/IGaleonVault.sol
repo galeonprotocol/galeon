@@ -230,6 +230,20 @@ interface IGaleonVault {
     /// @notice X25519 public key that approvals records are sealed to.
     function approvalsEncryptionKey() external view returns (bytes32);
 
+    /// @notice The contract that checks the proofs of deposits. Fixed at deployment, like the two other
+    /// verifiers and the two hash contracts below, so anyone can compare the code at all five addresses.
+    function depositVerifier() external view returns (address);
+
+    function withdrawalVerifier() external view returns (address);
+
+    function publicReturnVerifier() external view returns (address);
+
+    /// @notice The contract that hashes two inputs.
+    function hash2() external view returns (address);
+
+    /// @notice The contract that hashes three inputs.
+    function hash3() external view returns (address);
+
     // ---------------------------------------------------------------------------------------------
     // Events
     // ---------------------------------------------------------------------------------------------

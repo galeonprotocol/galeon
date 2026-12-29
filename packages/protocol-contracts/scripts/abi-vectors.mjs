@@ -33,6 +33,7 @@ const FUNDER = fill(20, '33')
 const FEE_RECIPIENT = fill(20, '44')
 const DESTINATION = fill(20, '55')
 const OWNER = '0xc9449b4d0cFe205F29b3FdeE5929449342fed03F'
+const HASH_3 = fill(20, '66')
 const KEY = fill(32, 'ab')
 const CM = 1234567890123456789012345678901234567890n
 const DEADLINE = 1800000000n
@@ -141,6 +142,11 @@ const reads = {
   deploymentBlock: [{}, 123n],
   approvalsPublisher: [{}, OWNER],
   approvalsEncryptionKey: [{}, KEY],
+  depositVerifier: [{}, FUNDER],
+  withdrawalVerifier: [{}, FEE_RECIPIENT],
+  publicReturnVerifier: [{}, DESTINATION],
+  hash2: [{}, OWNER],
+  hash3: [{}, HASH_3],
 }
 
 const events = {

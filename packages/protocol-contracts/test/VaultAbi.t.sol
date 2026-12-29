@@ -40,13 +40,14 @@ contract VaultAbiTest {
     address constant FEE_RECIPIENT = 0x4444444444444444444444444444444444444444;
     address constant DESTINATION = 0x5555555555555555555555555555555555555555;
     address constant OWNER = 0xc9449b4d0cFe205F29b3FdeE5929449342fed03F;
+    address constant HASH_3 = 0x6666666666666666666666666666666666666666;
     bytes32 constant VIEWING_KEY =
         0xabababababababababababababababababababababababababababababababab;
     uint256 constant COMMITMENT = 1234567890123456789012345678901234567890;
     uint256 constant DEADLINE = 1800000000;
 
     // Printed by scripts/abi-vectors.mjs, which also compares them with --check
-    bytes32 constant ABI = 0x8575cd99e13f4c73611967ca77bdf4b079bc8f98a8b47a24e82007e3c90d1c59;
+    bytes32 constant ABI = 0xa5da9a9a68018a7351acdd392fbaaa4e8fb7537fd1aea98d90069345e2ad6707;
     bytes32 constant REGISTER = 0x93686eed35f46a038ba054f8cd0441bb7c92a1ce04a82d5a99664f95842efc8c;
     bytes32 constant DEPOSIT = 0x9699db35f23dfae82237401354d4582d2d8bd78efcc8096415be2aafa59fcb30;
     bytes32 constant PUBLISH = 0x7868fe521f45a8a43660ccde8f462bf67138dd59f09dc1d64d2211f0f861cdf2;
@@ -54,9 +55,9 @@ contract VaultAbiTest {
     bytes32 constant PUBLIC_RETURN =
         0x6b6a96314bce59498942f0e77b44fc492a15d78d559fe84bb1db0889a52101c8;
     bytes32 constant READ_CALLS =
-        0xd76d3a1b7dc6455c41232ce5a72b8268e3c3848c0c5e13efae053a9b6e3e5c01;
+        0x13d9296c3fd2b5ba59c53b71aa304c1dd8fe567eef4264cd2be5e68704fd31ea;
     bytes32 constant READ_ANSWERS =
-        0x7121cb63c763e31cf3a7970d965bdbca6261bf062f13cdb943dee5037e73ff60;
+        0x58955426e26508679ca7774df81803f50e81a32f36cd3d78c71e886b370281e0;
     bytes32 constant EVENTS = 0x455884dbd1758f5aadc72551142db42ea5034b2189ec74107ea4719553a31c4d;
     bytes32 constant ERRORS = 0x4e9635b0f9b5e1dcb914adfaad677f487420cc7c3cce8f9da1d4ef17f7a48f8f;
 
@@ -192,7 +193,14 @@ contract VaultAbiTest {
             abi.encodeCall(V.approvalsPublisher, ()),
             abi.encodeCall(V.approvalsEncryptionKey, ())
         );
-        check(bytes.concat(records, identity), READ_CALLS);
+        bytes memory contracts = bytes.concat(
+            abi.encodeCall(V.depositVerifier, ()),
+            abi.encodeCall(V.withdrawalVerifier, ()),
+            abi.encodeCall(V.publicReturnVerifier, ()),
+            abi.encodeCall(V.hash2, ()),
+            abi.encodeCall(V.hash3, ())
+        );
+        check(bytes.concat(records, identity, contracts), READ_CALLS);
     }
 
     /// @dev The types here are written by hand. `testWholeAbi` pins the declared return types.
@@ -233,7 +241,14 @@ contract VaultAbiTest {
             abi.encode(OWNER),
             abi.encode(VIEWING_KEY)
         );
-        check(bytes.concat(records, identity), READ_ANSWERS);
+        bytes memory contracts = bytes.concat(
+            abi.encode(FUNDER),
+            abi.encode(FEE_RECIPIENT),
+            abi.encode(DESTINATION),
+            abi.encode(OWNER),
+            abi.encode(HASH_3)
+        );
+        check(bytes.concat(records, identity, contracts), READ_ANSWERS);
     }
 
     function testEvents() external {

@@ -638,4 +638,24 @@ contract GaleonVault is V, VaultTrees {
     function adapter() external pure returns (address) {
         return address(0);
     }
+
+    function depositVerifier() external view returns (address) {
+        return address(DEPOSIT_VERIFIER);
+    }
+
+    function withdrawalVerifier() external view returns (address) {
+        return address(WITHDRAWAL_VERIFIER);
+    }
+
+    function publicReturnVerifier() external view returns (address) {
+        return address(PUBLIC_RETURN_VERIFIER);
+    }
+
+    function hash2() external view returns (address) {
+        return address(HASH_2);
+    }
+
+    function hash3() external view returns (address) {
+        return address(HASH_3);
+    }
 }

@@ -232,7 +232,7 @@ test('the check notices changed code, and any setting that differs', async () =>
   }
   await assert.rejects(check(URL_, plan, contracts, record.deploymentBlock + 1, true), /Other code/)
 
-  // The verifiers have no read call, so only the code shows which ones the vault uses.
+  // The code holds the addresses of the verifiers, so it shows which ones the vault uses.
   const { depositVerifier, withdrawalVerifier } = plan.at
   const crossed = { depositVerifier: withdrawalVerifier, withdrawalVerifier: depositVerifier }
   await assert.rejects(

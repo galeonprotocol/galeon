@@ -72,6 +72,32 @@ contract RegisterTest is VaultBase {
         eq(vault.deploymentBlock(), block.number, "block");
     }
 
+    /// @dev The first five contracts that the deployer creates, each with its own code.
+    function testTheFiveContracts() external view {
+        address[5] memory found = [
+            vault.hash2(),
+            vault.hash3(),
+            vault.depositVerifier(),
+            vault.withdrawalVerifier(),
+            vault.publicReturnVerifier()
+        ];
+        address[5] memory expected = [
+            address(settings.hash2),
+            address(settings.hash3),
+            address(settings.depositVerifier),
+            address(settings.withdrawalVerifier),
+            address(settings.publicReturnVerifier)
+        ];
+        for (uint256 i; i < 5; i++) {
+            require(found[i] == expected[i], "address");
+            require(found[i] == vm.computeCreateAddress(DEPLOYER, i), "created");
+            for (uint256 j; j < i; j++) {
+                require(found[i] != found[j], "the same address twice");
+                require(found[i].codehash != found[j].codehash, "the same code twice");
+            }
+        }
+    }
+
     function testEmptyReads() external view {
         V.Summary memory empty;
         require(keccak256(abi.encode(vault.summary())) == keccak256(abi.encode(empty)), "summary");

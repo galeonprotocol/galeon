@@ -80,6 +80,7 @@ interface Vm {
     function stopPrank() external;
     function roll(uint256 number) external;
     function getNonce(address account) external view returns (uint64);
+    function computeCreateAddress(address deployer, uint256 nonce) external pure returns (address);
     function warp(uint256 time) external;
     function chainId(uint256 id) external;
     function expectRevert(bytes calldata data) external;

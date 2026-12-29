@@ -6,10 +6,14 @@ function commitmentRecord(uint256 commitment) view returns ((bool issued, bool f
 function configId() view returns (bytes32)
 function deploymentBlock() view returns (uint256)
 function deposit((address funder, uint256 commitment, uint256 value, uint256 fee, address feeRecipient, uint256 deadline) terms, bytes envelope, bytes approvalsRecord, bytes proof) nonpayable
+function depositVerifier() view returns (address)
+function hash2() view returns (address)
+function hash3() view returns (address)
 function isSpent(uint256 nullifier) view returns (bool)
 function keystore() view returns (address)
 function ownerRecord(address owner) view returns ((bool registered, uint256 nullifyingKeyHash, uint256 authDigest, bytes32 viewingKey, uint256 nonce))
 function publicReturn(uint256 nullifier, (uint256 commitment, uint256 keystoreRoot, address owner, uint256 value, uint256 label, uint256 fee, address feeRecipient, uint256 deadline) terms, bytes signature, bytes proof) nonpayable
+function publicReturnVerifier() view returns (address)
 function publishApprovals(uint256 root, uint256 size) nonpayable
 function register(address owner, uint256 nullifyingKeyHash, uint256 authDigest, bytes32 viewingKey, uint256 nonce, uint256 deadline, bytes signature) nonpayable
 function rootRecord(uint8 tree, uint256 root) view returns ((bool known, uint256 retiredAt))
@@ -18,6 +22,7 @@ function token() view returns (address)
 function totalOwed() view returns (uint256)
 function version() view returns (uint64)
 function withdraw(uint256 nullifier, uint256 commitment, (uint256 state, uint256 keystore, uint256 approved) roots, (uint256 shape, address destination, uint256 amountOut, uint256 fee, address feeRecipient, address adapter, bytes32 quoteId, uint256 deadline) terms, bytes[] envelopes, bytes proof) nonpayable
+function withdrawalVerifier() view returns (address)
 event Deposit(uint256 indexed commitment, address indexed funder, uint256 value, uint256 fee, address feeRecipient, bytes approvalsRecord)
 event KeysRegistered(uint256 indexed leafIndex, address indexed owner, uint256 nullifyingKeyHash, uint256 authDigest, bytes32 viewingKey, uint256 position)
 event NoteAdded(uint256 indexed leafIndex, uint256 indexed commitment, uint256 timestamp, bytes envelope)

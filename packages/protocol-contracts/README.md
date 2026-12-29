@@ -146,7 +146,8 @@ only the tests that use `vault-proofs.json` check it. The repository-wide `lint`
   with `NotEnoughGas`. The constructor can't notice a verifier made from
   another key, a contract that is right for that one question only, one whose behaviour can change later,
   a wrong token, or a chain without the BLS12-381 operations. So whoever deploys the vault should also
-  compare the code of all five contracts and the token's address, and try a deposit, a withdrawal and a
+  compare the code of all five contracts, whose addresses anyone can read from the vault (`depositVerifier`,
+  `withdrawalVerifier`, `publicReturnVerifier`, `hash2` and `hash3`), and the token's address, and try a deposit, a withdrawal and a
   public return with a second owner before sharing the address.
 
 ## Start with an isolated checkout
