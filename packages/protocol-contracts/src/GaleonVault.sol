@@ -623,7 +623,7 @@ abstract contract GaleonVault is V, VaultTrees {
     // Shared checks
     // ---------------------------------------------------------------------------------------------
 
-    function _vaultId() private view returns (Bindings.VaultId memory) {
+    function _vaultId() internal view returns (Bindings.VaultId memory) {
         return Bindings.VaultId(block.chainid, address(this), configId);
     }
 

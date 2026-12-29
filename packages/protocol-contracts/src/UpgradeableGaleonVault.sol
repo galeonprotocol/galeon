@@ -6,6 +6,7 @@ import {ERC1967Utils} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Utils.s
 import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
 import {UUPSUpgradeable} from "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
 
+import {Bindings} from "./Bindings.sol";
 import {GaleonVault} from "./GaleonVault.sol";
 import {IGaleonVault as V, IUpgradeableGaleonVault as U} from "./IGaleonVault.sol";
 
@@ -21,6 +22,8 @@ import {IGaleonVault as V, IUpgradeableGaleonVault as U} from "./IGaleonVault.so
 /// - no function changes the nullifying key of an owner, because another key gives the same note a second
 ///   nullifier, and it could be spent twice;
 /// - new variables only come after the last one, as `abi/storage.txt` shows;
+/// - no `transient` variable comes before `entered`: the old code sets that guard, and the new code reads it
+///   in the same transaction;
 /// - its own upgrade function works, with a rehearsal of two upgrades in a row. No later upgrade can repair
 ///   a broken one.
 contract UpgradeableGaleonVault is GaleonVault, U, Initializable, UUPSUpgradeable {
@@ -32,12 +35,20 @@ contract UpgradeableGaleonVault is GaleonVault, U, Initializable, UUPSUpgradeabl
         address pendingAdmin;
     }
 
+    /// @dev What the vault stores or signs with, and no read of the app shows. An upgrade compares it word by
+    /// word, so this struct never changes.
+    struct Hidden {
+        bytes32 signingDomain;
+        uint256 depositCount;
+        uint256[4] testRecords; // of `replacedAt`, `keysOf`, `commitments` and `spent`
+    }
+
     bytes32 private constant UPGRADE_STATE_SLOT = keccak256(
         abi.encode(uint256(keccak256("galeon.vault.upgrade")) - 1)
     ) & ~bytes32(uint256(0xff));
 
-    /// @dev What an upgrade must leave as it was: the selectors of twelve reads, eight in the first word and
-    /// four in the second. As constants they take much less code than an array.
+    /// @dev What an upgrade must leave as it was: the selectors of thirteen reads, eight in the first word and
+    /// five in the second. As constants they take much less code than an array.
     uint256 private constant READS_1 = (uint256(uint32(GaleonVault.fixedValues.selector)) << 224)
         | (uint256(uint32(V.deploymentBlock.selector)) << 192)
         | (uint256(uint32(V.summary.selector)) << 160)
@@ -48,7 +59,8 @@ contract UpgradeableGaleonVault is GaleonVault, U, Initializable, UUPSUpgradeabl
     uint256 private constant READS_2 = (uint256(uint32(V.settingsAdmin.selector)) << 224)
         | (uint256(uint32(V.pendingSettingsAdmin.selector)) << 192)
         | (uint256(uint32(U.upgradeAdmin.selector)) << 160)
-        | (uint256(uint32(U.pendingUpgradeAdmin.selector)) << 128);
+        | (uint256(uint32(U.pendingUpgradeAdmin.selector)) << 128)
+        | (uint256(uint32(UpgradeableGaleonVault.hiddenValues.selector)) << 96);
 
     error CallerNotUpgradeAdmin(address caller);
 
@@ -59,7 +71,8 @@ contract UpgradeableGaleonVault is GaleonVault, U, Initializable, UUPSUpgradeabl
     /// @param position The place in `Fixed` of the first value that differs, from zero.
     error FixedValueChanged(uint256 position);
 
-    /// @notice After the switch, one of the values in `_picture` was another one.
+    /// @notice After the switch, one of the values in `_picture` was another one, or the new code answers two
+    /// release numbers: one directly and another as the code of the vault.
     error StateChanged();
 
     error ReleaseNotHigher(uint64 current, uint64 offered);
@@ -74,6 +87,7 @@ contract UpgradeableGaleonVault is GaleonVault, U, Initializable, UUPSUpgradeabl
         _upgradeState().admin = firstUpgradeAdmin;
         emit U.UpgradeAdminChanged(address(0), firstUpgradeAdmin);
         _start(first);
+        _writeTestRecords();
         emit U.CodeReleased(0, release(), implementation());
     }
 
@@ -96,6 +110,32 @@ contract UpgradeableGaleonVault is GaleonVault, U, Initializable, UUPSUpgradeabl
 
     function pendingUpgradeAdmin() external view returns (address) {
         return _upgradeState().pendingAdmin;
+    }
+
+    /// @notice For the comparison of an upgrade. An app doesn't need it.
+    function hiddenValues() external view returns (Hidden memory hidden) {
+        hidden.signingDomain = Bindings.domainOf(_vaultId());
+        hidden.depositCount = depositCount;
+        uint256[4] memory records = hidden.testRecords;
+        assembly ("memory-safe") {
+            mstore(records, sload(replacedAt.slot))
+            mstore(add(records, 0x20), sload(keysOf.slot))
+            mstore(add(records, 0x40), sload(commitments.slot))
+            mstore(add(records, 0x60), sload(spent.slot))
+        }
+    }
+
+    /// @dev One value per map, so that an upgrade notices new code with two maps in each other's place. It is
+    /// in the slot of the map itself. Solidity never uses that slot and puts every entry at a hash, so no key
+    /// leads to it: no operation and no other read can meet it, whoever calls and whatever they send. The
+    /// values are above any count or amount, so a map in the place of a counter shows too.
+    function _writeTestRecords() private {
+        assembly ("memory-safe") {
+            sstore(replacedAt.slot, not(1))
+            sstore(keysOf.slot, not(2))
+            sstore(commitments.slot, not(3))
+            sstore(spent.slot, not(4))
+        }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -144,13 +184,17 @@ contract UpgradeableGaleonVault is GaleonVault, U, Initializable, UUPSUpgradeabl
     function upgradeToAndCall(address newImplementation, bytes memory data)
         public
         payable
+        virtual
         override
         nonReentrant
     {
         bytes32 before = _picture();
         super.upgradeToAndCall(newImplementation, data);
-        if (_picture() != before) revert StateChanged();
-        emit U.CodeReleased(release(), _releaseOf(address(this)), newImplementation);
+        uint64 offered = _higherRelease(address(this));
+        if (_picture() != before || _higherRelease(newImplementation) != offered) {
+            revert StateChanged();
+        }
+        emit U.CodeReleased(release(), offered, newImplementation);
     }
 
     /// @dev The library calls it before the switch. After it, the library checks the type of the proxy.
@@ -166,14 +210,16 @@ contract UpgradeableGaleonVault is GaleonVault, U, Initializable, UUPSUpgradeabl
             }
             if (!same) revert FixedValueChanged(i / 32 - 1);
         }
-        uint64 offered = _releaseOf(newImplementation);
-        if (offered <= release()) revert ReleaseNotHigher(release(), offered);
+        _higherRelease(newImplementation);
     }
 
-    function _releaseOf(address account) private view returns (uint64) {
+    /// @dev The release number that an address answers. It must be above the one of the code that is running
+    /// this, which is still the old code after the switch.
+    function _higherRelease(address account) private view returns (uint64 offered) {
         bytes memory answer = _ask(account, this.release.selector);
         if (answer.length != 32) revert NotAVault(account);
-        return abi.decode(answer, (uint64));
+        offered = abi.decode(answer, (uint64));
+        if (offered <= release()) revert ReleaseNotHigher(release(), offered);
     }
 
     function _ask(address account, bytes4 read) private view returns (bytes memory) {
@@ -182,8 +228,8 @@ contract UpgradeableGaleonVault is GaleonVault, U, Initializable, UUPSUpgradeabl
         return answer;
     }
 
-    /// @dev The hash of all fixed values, the summary, the total owed, the settings and the admins, as
-    /// anyone reads them.
+    /// @dev The hash of all fixed values, the summary, the total owed, the settings, the admins and the hidden
+    /// values, as anyone reads them.
     function _picture() private view returns (bytes32) {
         return _addReads(_addReads(0, READS_1), READS_2);
     }

@@ -59,6 +59,12 @@ contract StorageOrderTest is AdminCalls {
         eq(slot(entry(signals(Id.W1)[1], 57)), 1, "a note that isn't a deposit");
         eq(slot(entry(signals(Id.W1)[0], 58)), 1, "spent");
 
+        // No entry of a map is in the slot of the map itself. The vault keeps its test records there.
+        eq(slot(50), type(uint256).max - 1, "replacedAt itself");
+        eq(slot(56), type(uint256).max - 2, "keysOf itself");
+        eq(slot(57), type(uint256).max - 3, "commitments itself");
+        eq(slot(58), type(uint256).max - 4, "spent itself");
+
         eq(slot(59), uint256(30e6) << 128 | 700e6, "cap and maxDeposit");
         eq(slot(60), uint160(PUBLISHER), "approvalsPublisher");
         eq(slot(61), 5, "approvalsEncryptionKey");

@@ -28,6 +28,9 @@ abstract contract VaultModel is SettingsModel {
     bytes32 spentHash;
     bytes32 deliveredHash;
     mapping(address owner => bool) registered;
+    mapping(address owner => V.OwnerRecord) owners;
+    address[] allOwners;
+    uint256 depositTotal;
 
     /// @dev Every event of the vault so far, as recorded.
     Vm.Log[] history;
@@ -164,6 +167,8 @@ abstract contract VaultModel is SettingsModel {
 
     function expectRegister(Bindings.Registration memory m) private {
         registered[m.owner] = true;
+        owners[m.owner] = V.OwnerRecord(true, m.nullifyingKeyHash, m.authDigest, m.viewingKey, 1);
+        allOwners.push(m.owner);
         uint256 index = keystoreLeaves.length;
         keystoreLeaves.push(
             hash3.poseidon([uint256(uint160(m.owner)), m.nullifyingKeyHash, m.authDigest])
@@ -176,6 +181,7 @@ abstract contract VaultModel is SettingsModel {
 
     function expectDeposit(DepositCall memory c) private {
         owed += c.terms.value;
+        depositTotal++;
         expectNote(c.terms.commitment, c.note, true, c.terms.value);
         emit V.Deposit(
             c.terms.commitment,
@@ -294,6 +300,7 @@ abstract contract VaultModel is SettingsModel {
         require(s.spentHash == spentHash && s.deliveredHash == deliveredHash, "running hash");
         eq(vault.totalOwed(), owed, "total owed");
         compareSettings();
+        compareHidden();
 
         address[9] memory accounts = [
             DEPLOYER,
@@ -320,8 +327,32 @@ abstract contract VaultModel is SettingsModel {
         for (uint256 i; i < allNullifiers.length; i++) {
             require(vault.isSpent(allNullifiers[i]), "nullifier");
         }
+        for (uint256 i; i < allOwners.length; i++) {
+            require(
+                keccak256(abi.encode(vault.ownerRecord(allOwners[i])))
+                    == keccak256(abi.encode(owners[allOwners[i]])),
+                "owner"
+            );
+        }
         // The cap can go below what is owed, but the maximum of the cap never changes.
         require(money[VAULT] >= owed && owed <= CAP, "owes too much");
+    }
+
+    /// @dev The slots of the four maps, and what the vault with upgrades writes there. The other vault leaves
+    /// them empty.
+    function mapRecord(uint256 map) internal pure returns (uint256 slot, uint256 value) {
+        slot = [uint256(50), 56, 57, 58][map];
+        value = hasUpgrades() ? type(uint256).max - 1 - map : 0;
+    }
+
+    /// @dev What no public read of the app shows, read from storage: the number of deposits, and the test
+    /// record of each map.
+    function compareHidden() private view {
+        eq(uint256(vm.load(VAULT, bytes32(uint256(52)))), depositTotal, "deposit count");
+        for (uint256 i; i < 4; i++) {
+            (uint256 slot, uint256 value) = mapRecord(i);
+            eq(uint256(vm.load(VAULT, bytes32(slot))), value, "test record");
+        }
     }
 
     /// @dev What the recorded events give on their own, without the model.

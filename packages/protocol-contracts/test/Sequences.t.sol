@@ -318,7 +318,7 @@ contract SequencesTest is AdminCalls {
             sender = model.upgradeAdmin == address(0) ? UPGRADE_ADMIN : model.upgradeAdmin;
             data = which == 9
                 ? upgradeCall(vaultCode, "")
-                : upgradeCall(changing, abi.encodeCall(ChangingRelease.change, (1 + pick(12))));
+                : upgradeCall(changing, abi.encodeCall(ChangingRelease.change, (1 + pick(17))));
         }
         // A change that would go below zero already fails in the new code.
         (bool accepted,) = send(sender, data);

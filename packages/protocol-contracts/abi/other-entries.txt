@@ -19,6 +19,7 @@ function acceptSettingsAdmin() nonpayable
 function acceptUpgradeAdmin() nonpayable
 function fixedValues() view returns ((address token, uint256 settingsMax, uint64 version, bytes32 configId, address hash2, address hash3, address depositVerifier, address withdrawalVerifier, address publicReturnVerifier))
 function giveUpUpgrades() nonpayable
+function hiddenValues() view returns ((bytes32 signingDomain, uint256 depositCount, uint256[4] testRecords) hidden)
 function initialize((uint256 cap, uint256 maxDeposit, address approvalsPublisher, bytes32 approvalsEncryptionKey, address settingsAdmin) first, address firstUpgradeAdmin) nonpayable
 function nameSettingsAdmin(address pending) nonpayable
 function nameUpgradeAdmin(address pending) nonpayable

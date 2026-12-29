@@ -2,6 +2,8 @@
 // Provenance: P-055
 pragma solidity 0.8.39;
 
+import {UUPSUpgradeable} from "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
+
 import {UpgradeableGaleonVault} from "../src/UpgradeableGaleonVault.sol";
 import {TestUsdc} from "./TestUsdc.sol";
 
@@ -40,9 +42,23 @@ contract FourthRelease is ThirdRelease {
     }
 }
 
+/// @notice Upgrades like the library alone: it compares nothing after the switch. It shows what new code would
+/// do that the vault's own comparison refuses.
+contract CarelessRelease is SecondRelease {
+    constructor(Fixed memory values) SecondRelease(values) {}
+
+    function upgradeToAndCall(address newImplementation, bytes memory data)
+        public
+        payable
+        override
+    {
+        UUPSUpgradeable.upgradeToAndCall(newImplementation, data);
+    }
+}
+
 /// @notice Its call that comes with the upgrade changes one thing that must stay.
 contract ChangingRelease is SecondRelease {
-    uint256 public constant CHANGES = 13;
+    uint256 public constant CHANGES = 18;
 
     constructor(Fixed memory values) SecondRelease(values) {}
 
@@ -64,6 +80,13 @@ contract ChangingRelease is SecondRelease {
             slot = uint256(keccak256(abi.encode(slot))) & ~uint256(0xff);
             assembly ("memory-safe") {
                 sstore(add(slot, 1), address()) // the pending upgrade admin
+            }
+        }
+        if (which == 13) depositCount -= 1;
+        if (which >= 14 && which < 18) {
+            uint256 slot = [uint256(50), 56, 57, 58][which - 14]; // the test record of one map
+            assembly ("memory-safe") {
+                sstore(slot, xor(sload(slot), 1))
             }
         }
     }
@@ -95,7 +118,7 @@ contract StuckRelease is UpgradeableGaleonVault {
     }
 }
 
-/// @notice Passes every comparison, takes the money and replaces a nullifying key.
+/// @notice Passes every comparison, takes the money, and changes a nullifying key and a node inside a tree.
 contract ThievingRelease is UpgradeableGaleonVault {
     constructor(Fixed memory values) UpgradeableGaleonVault(values) {}
 
@@ -106,6 +129,7 @@ contract ThievingRelease is UpgradeableGaleonVault {
     function take(address to, address owner) external {
         TestUsdc(token).transfer(to, TestUsdc(token).balanceOf(address(this)));
         keysOf[owner].nullifyingKeyHash = 1;
+        stateTree.left[0] = 1;
     }
 }
 
@@ -116,7 +140,9 @@ contract OddRelease {
         OtherAnswer,
         Reverts,
         Longer,
-        Shorter
+        Shorter,
+        Above64Bits, // of a release number, whose last 64 bits stay right
+        One // the number of the first release
     }
 
     address private immutable SELF = address(this);
@@ -145,6 +171,11 @@ contract OddRelease {
         if (msg.sig != READ || (address(this) == SELF) != DIRECTLY) return answer;
         require(KIND != Kind.Reverts, "odd");
         if (KIND == Kind.Longer) return bytes.concat(answer, new bytes(32));
+        if (KIND == Kind.One) return abi.encode(1);
+        if (KIND == Kind.Above64Bits) {
+            answer[23] = 0x01;
+            return answer;
+        }
         if (KIND == Kind.OtherAnswer) {
             answer[answer.length - 1] ^= 0x01;
             return answer;

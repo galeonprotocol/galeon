@@ -231,8 +231,25 @@ contract UpgradesTest is AdminCalls {
             OddRelease.Kind kind = OddRelease.Kind(i);
             address next = odd(GaleonVault.fixedValues.selector, kind, true);
             refuseUpgrade(next, "", notAVault(next));
-            next = odd(U.release.selector, kind, true);
-            refuseUpgrade(next, "", notAVault(next));
+        }
+        refuseOddReleases(true);
+    }
+
+    /// @dev Each way to answer the release number wrongly, on one side of the switch. The real number is 2 or
+    /// 3. A number that is higher too, but not the same on both sides, is only noticed after the switch.
+    function refuseOddReleases(bool directly) internal {
+        bytes4 read = U.release.selector;
+        address[2] memory reals = [address(second), address(third)];
+        for (uint256 i; i < 2; i++) {
+            for (uint256 j; j < 6; j++) {
+                OddRelease.Kind kind = OddRelease.Kind(j);
+                address next = odd(reals[i], read, kind, directly);
+                bytes memory error_ = notAVault(directly ? next : VAULT);
+                if (kind == OddRelease.Kind.OtherAnswer) error_ = stateChanged();
+                if (kind == OddRelease.Kind.Above64Bits) error_ = "";
+                if (kind == OddRelease.Kind.One) error_ = notHigher(1, 1);
+                refuseUpgrade(next, "", error_);
+            }
         }
     }
 
@@ -294,15 +311,20 @@ contract UpgradesTest is AdminCalls {
     }
 
     function odd(bytes4 read, OddRelease.Kind kind, bool directly) internal returns (address) {
-        return address(
-            new OddRelease(address(second), read, kind, directly, ERC1967Utils.IMPLEMENTATION_SLOT)
-        );
+        return odd(address(second), read, kind, directly);
+    }
+
+    function odd(address real, bytes4 read, OddRelease.Kind kind, bool directly)
+        internal
+        returns (address)
+    {
+        return address(new OddRelease(real, read, kind, directly, ERC1967Utils.IMPLEMENTATION_SLOT));
     }
 
     /// @dev Each read that is compared, with each way to answer wrongly, and only through the proxy.
     function testRefusesEachOddReadAfterTheSwitch() external {
         runTo(Id.R1);
-        bytes4[12] memory reads = [
+        bytes4[13] memory reads = [
             GaleonVault.fixedValues.selector,
             V.deploymentBlock.selector,
             V.summary.selector,
@@ -314,7 +336,8 @@ contract UpgradesTest is AdminCalls {
             V.settingsAdmin.selector,
             V.pendingSettingsAdmin.selector,
             U.upgradeAdmin.selector,
-            U.pendingUpgradeAdmin.selector
+            U.pendingUpgradeAdmin.selector,
+            UpgradeableGaleonVault.hiddenValues.selector
         ];
         for (uint256 i; i < reads.length; i++) {
             for (uint256 j; j < 4; j++) {
@@ -325,10 +348,7 @@ contract UpgradesTest is AdminCalls {
                 );
             }
         }
-        for (uint256 j = 1; j < 4; j++) {
-            address next = odd(U.release.selector, OddRelease.Kind(j), false);
-            refuseUpgrade(next, "", notAVault(VAULT));
-        }
+        refuseOddReleases(false);
     }
 
     function testRefusesAnotherProxyType() external {
@@ -368,6 +388,7 @@ contract UpgradesTest is AdminCalls {
         eq(usdc.balanceOf(VAULT), 0, "nothing left");
         eq(vault.totalOwed(), 150e6, "and still owed");
         eq(vault.ownerRecord(OWNER_A).nullifyingKeyHash, 1, "another nullifying key");
+        eq(uint256(vm.load(VAULT, bytes32(uint256(2)))), 1, "another node in the state tree");
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -574,6 +595,34 @@ contract UpgradesTest is AdminCalls {
             accept(Id(i));
         }
         rebuild();
+    }
+
+    /// @dev Written by hand, next to the comparison with the model after every call.
+    function testRolesAndUpgradesKeepDepositsAndOwners() external {
+        runTo(Id.W3);
+        nameAdmin(DESTINATION);
+        nameUpgradeAdmin(STRANGER);
+        keptDepositsAndOwners();
+        acceptAdmin();
+        keptDepositsAndOwners();
+        acceptUpgradeAdmin();
+        keptDepositsAndOwners();
+        upgrade(address(second), "");
+        keptDepositsAndOwners();
+        giveUpUpgrades();
+        keptDepositsAndOwners();
+    }
+
+    function keptDepositsAndOwners() internal view {
+        eq(uint256(vm.load(VAULT, bytes32(uint256(52)))), 2, "deposit count");
+        for (uint256 i; i < 2; i++) {
+            Bindings.Registration memory m = registerCall(Id(i)).message;
+            V.OwnerRecord memory record = vault.ownerRecord(m.owner);
+            require(record.registered && record.viewingKey == m.viewingKey, "record");
+            eq(record.nullifyingKeyHash, m.nullifyingKeyHash, "nullifying key");
+            eq(record.authDigest, m.authDigest, "digest");
+            eq(record.nonce, 1, "nonce");
+        }
     }
 
     /// @dev The library's event comes first, then ours with both numbers and the same code.

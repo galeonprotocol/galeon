@@ -66,7 +66,7 @@ contract VaultWithoutUpgradesTest is AdminCalls {
     function testHasNoUpgradeFunctions() external {
         runTo(Id.R1);
         address next = address(new SecondRelease(fixedValues));
-        bytes[10] memory calls = [
+        bytes[11] memory calls = [
             upgradeCall(next, ""),
             startCall(),
             abi.encodeCall(UpgradeableGaleonVault.nameUpgradeAdmin, (UPGRADE_ADMIN)),
@@ -76,7 +76,8 @@ contract VaultWithoutUpgradesTest is AdminCalls {
             abi.encodeCall(U.release, ()),
             abi.encodeCall(U.implementation, ()),
             abi.encodeCall(U.upgradeAdmin, ()),
-            abi.encodeCall(U.pendingUpgradeAdmin, ())
+            abi.encodeCall(U.pendingUpgradeAdmin, ()),
+            abi.encodeCall(UpgradeableGaleonVault.hiddenValues, ())
         ];
         address[4] memory senders = [address(0), UPGRADE_ADMIN, SETTINGS_ADMIN, DEPLOYER];
         for (uint256 i; i < calls.length; i++) {

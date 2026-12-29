@@ -135,11 +135,15 @@ library Bindings {
         );
     }
 
-    function _digest(VaultId memory id, bytes32 message) private pure returns (bytes32) {
-        bytes32 domain = keccak256(
+    /// @notice The EIP-712 domain of every signature for one vault.
+    function domainOf(VaultId memory id) internal pure returns (bytes32) {
+        return keccak256(
             abi.encode(DOMAIN_TYPE, keccak256("Galeon"), keccak256("1"), id.chainId, id.vault)
         );
-        return keccak256(abi.encodePacked(hex"1901", domain, message));
+    }
+
+    function _digest(VaultId memory id, bytes32 message) private pure returns (bytes32) {
+        return keccak256(abi.encodePacked(hex"1901", domainOf(id), message));
     }
 
     /// @notice Reverts unless the 65 bytes r, s, v are `signer`'s signature of `digest`.
