@@ -66,7 +66,7 @@ In `paths`, `position` is where the leaf is in the tree. `index` is what the cir
 | `deposit`      | `outputCommitment`, `value`                       | The terms `commitment` and `value`                                           |
 | `deposit`      | `tokenId`                                         | The vault's token                                                            |
 | `transact_1x1` | `amountOut`                                       | The term of that name                                                        |
-| `transact_1x1` | `tokenIdOut`                                      | The vault's token, when `amountOut` isn't 0                                  |
+| `transact_1x1` | `tokenIdOut`                                      | The vault's token. If `amountOut` is 0, this wallet always proves 0          |
 | `ragequit`     | `tokenId`                                         | The vault's token                                                            |
 | `ragequit`     | `commitment`                                      | A note the vault made. This proof has no state root, so it doesn't show that |
 | All with one   | `context`                                         | The context of the terms                                                     |
@@ -105,6 +105,8 @@ A refusal is the call named `call`, sent after the calls in `after`, at the bloc
 - `signals`: the full list, in place of the call's.
 - `proof`: the name of another proof, in `proofs` or `altered`.
 
+The registrations and approvals of steps 1 and 3 are in place for all of them, also when `after` is empty.
+
 | `reason`       | What is wrong                                                                 |
 | -------------- | ----------------------------------------------------------------------------- |
 | `noncanonical` | A signal is at or above `r`                                                   |
@@ -125,9 +127,11 @@ Passing every vector doesn't show that a contract is complete. These have no cas
 - A `fee` above `amountOut`, an amount of 2^128 or more, and a context of 0.
 - `tokenIdOut` or a public exit's `tokenId` that names another token.
 - `B` and `C` off the curve, outside the subgroup or badly encoded. Only `A` is altered that way.
+- A call with a `fee`, `feeRecipient`, `adapter` or `quoteId` other than zero, or another shape. Only the contexts in `calls.json` have them.
+- A public exit or a withdrawal that spends change. Notes made by a withdrawal count as notes the vault made.
 - Registrations to refuse: another signer, a used nonce, a late signature.
 
-The wallet leaves some rules to the vault, so the vectors don't decide them. Among them are whether an older root is accepted, whether a withdrawal can pay out nothing and what `tokenIdOut` is then, whether a commitment can repeat, whether a deposit's `fee` is part of `value`, and who may send a public exit and where it pays.
+The wallet leaves some rules to the vault, so the vectors don't decide them. Among them are whether an older root is accepted, whether a withdrawal can pay out nothing, whether a commitment can repeat, whether a deposit's `fee` is part of `value`, and who may send a public exit and where it pays. If older roots are accepted, the wallet's default history check still works, but its `full` mode, kept for debugging, refuses them.
 
 ## Making them again
 
