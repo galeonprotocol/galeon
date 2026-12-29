@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // How to talk to the deployed vault: its exported ABI on one side, the app's words on the other.
 // Nothing else in the app knows the contract's names or how it packs its data.
-import abi from '@galeon/vault-abi'
+import abi from '@galeon/vault-abi/GaleonVault.json'
 import { type Proof, shapeWord } from '@galeon/wallet-core'
 import {
   type EventMethodUntyped,
@@ -155,6 +155,7 @@ const settings: { [K in keyof VaultSettings]: ReturnType<typeof setting<VaultSet
 
 export const galeonVault: VaultBinding = {
   settings,
+  release: { known: [1n], ...setting('release', number) },
   summary: {
     encode: () => encode('summary'),
     decode: (data) =>

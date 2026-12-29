@@ -107,7 +107,8 @@ export class ChainVault implements PayingVault {
     return this.#send(this.#options.binding.encodeWithdraw(args), false)
   }
 
-  deposit(call: DepositCall): Promise<Receipt> {
+  async deposit(call: DepositCall): Promise<Receipt> {
+    await this.checkRelease()
     return this.#send(this.#options.binding.encodeDeposit(call))
   }
 
@@ -133,6 +134,17 @@ export class ChainVault implements PayingVault {
     const { rpc, binding } = this.#options
     const call = { to: this.identity.vault, data: binding.owner.encode(owner) }
     return binding.owner.decode(await rpc.read(call, at))
+  }
+
+  /**
+   * Stops unless this app knows the code that runs at the vault now. The code can be replaced, so
+   * new money waits until the app is updated. Everything else goes on.
+   */
+  async checkRelease(): Promise<void> {
+    const { rpc, binding } = this.#options
+    const { known, encode, decode } = binding.release
+    const release = decode(await rpc.read({ to: this.identity.vault, data: encode() }))
+    if (!known.includes(release)) throw new WalletError('unknown release')
   }
 
   /** The vault's own account of its approvals, as of now. */

@@ -138,6 +138,8 @@ export async function commands(s: Settings) {
       return last.owner
     },
     async pay(owner: bigint, value: bigint): Promise<string> {
+      // The deposit asks again. This is before the allowance and the proof.
+      await paying.checkRelease()
       // Sealed to another key, nobody could open the payment's record, and so approve it.
       if ((await readSetting(rpc, s, 'approvalsKey')) !== service.pub) {
         throw new Error('the approval seed is not the one of this vault')
@@ -180,5 +182,6 @@ export async function checkNetwork(
   const registered = latestKeys(log)
   // Nobody has address 1, so without registrations its record has to be empty.
   await vault.payeeKey(registered.at(-1)?.owner ?? 1n)
+  await vault.checkRelease()
   return `ok: ${log.length} events, ${registered.length} people registered`
 }

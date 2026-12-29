@@ -225,6 +225,28 @@ describe('paying from the command line', () => {
     expect(from).toEqual([])
   })
 
+  it('makes no payment to code it does not know, and the rest goes on', async () => {
+    const { vault, chain, run, allowed } = await organisation()
+    const app = new App({ vault: chain.connect(), prover }, () => {})
+    await app.create()
+    const owner = await run.lastOwner()
+    const tx = await run.pay(owner, 75n * USDC)
+    chain.upgrade(2n)
+    const before = (await vault.history()).log.length
+    expect(await refusal(run.pay(owner, 5n * USDC))).toBe('unknown release')
+    expect(allowed()).toBe(75n * USDC)
+    // The vault's own call stops too, whoever makes it.
+    expect(await refusal(chain.connect().deposit({} as never))).toBe('unknown release')
+    expect((await vault.history()).log).toHaveLength(before)
+
+    expect(await run.approve(tx)).toBe(true)
+    await app.check()
+    expect(app.state.wallet.available).toBe(75n * USDC)
+    app.openWithdraw()
+    await app.withdraw({ amount: 'all', destination: formatAddress(SHOP) })
+    expect(vault.paidTo(SHOP)).toBe(75n * USDC)
+  })
+
   it('keeps the approval key, and stops on a damaged list', async () => {
     const [one, two] = [await organisation(), await organisation()]
     expect(one.run.approvalKey).toBe(two.run.approvalKey)
@@ -274,6 +296,12 @@ describe('checking a deployment', () => {
       [{ keystore: 5n }, 'another keystore'],
     ]
     for (const [change, message] of cases) await expect(check(change)).rejects.toThrow(message)
+  })
+
+  it('notices code that this app does not know', async () => {
+    const { chain, check } = await network()
+    chain.upgrade(2n)
+    expect(await refusal(check())).toBe('unknown release')
   })
 
   it('notices another chain, a late start block and a wrong owner record', async () => {

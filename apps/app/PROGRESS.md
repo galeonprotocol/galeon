@@ -19,6 +19,7 @@
 - Calls go through the relay of `apps/relay`. Tested against the relay's own server on a local chain, with repeated calls, lost answers, reverts and expired calls.
 - Reads are tied to one block by its hash, and only a finalized block ends a withdrawal whose answer was lost. Tested against a node that changes branch, mixes blocks, answers without end and swaps keys.
 - The encoding of the test vault, in `src/chain/galeon-vault.ts`, from the ABI in `packages/vault-abi`. Tested against viem and the shared vectors, valid and altered, and in the whole flow against a double with the same ABI.
+- New payments stop when the vault runs a release that the app doesn't know. Reading and withdrawing go on.
 - A script for the organisation's side of a test network.
 - A CI job with the published test keys of `packages/circuits`, the ones the vault verifies with.
 

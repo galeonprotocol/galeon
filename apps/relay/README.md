@@ -126,6 +126,10 @@ Pimlico counts credits for each request, and its [free plan](https://docs.pimlic
 | `callsPerDay`           | Calls sent to the paymaster, on top of the quote |          800 |
 | `RELAY_LOOKUPS_PER_DAY` | Questions about how a call ended                 |           10 |
 
+The functions of the first test vault, with these caps, are in
+[`relay-functions.json`](../../packages/vault-abi/relay-functions.json). `RELAY_FUNCTIONS` takes it on one
+line.
+
 The first two belong to each function in `RELAY_FUNCTIONS`, so one function can't use up what another one
 needs. After them the answer is `daily_limit`, for everyone, until the next day (UTC). Past the third, the
 relay reads the outcome from the chain, through the RPC node. No request to Pimlico is repeated by itself,

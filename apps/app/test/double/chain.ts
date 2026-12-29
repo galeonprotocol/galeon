@@ -167,7 +167,8 @@ export function chainOver(
   }
 
   const { identity } = vault
-  const fixed: Readonly<Record<string, unknown>> = {
+  const fixed: Record<string, unknown> = {
+    release: 1n,
     ...{ token: hexAddress(identity.token), keystore: hexAddress(identity.vault) },
     ...{ version: identity.version, configId: '0x' + identity.configId, deploymentBlock: 1n },
     approvalsEncryptionKey: '0x' + approvalsKey,
@@ -289,5 +290,7 @@ export function chainOver(
     leaves.push(leaf)
     await connect({ sender: as(publisher) }).publishApprovals(approvalSummary(leaves))
   }
-  return { connect, transport, send, as, approve, leaves, seen, network }
+  /** Replaces the vault's code, as far as the app can see. */
+  const upgrade = (release: bigint) => void (fixed.release = release)
+  return { connect, transport, send, as, approve, leaves, seen, network, upgrade }
 }

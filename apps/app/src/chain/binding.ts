@@ -20,7 +20,10 @@ export interface Summary {
   readonly deliveredHash: string
 }
 
-/** What was fixed when the vault was deployed. A script compares it with the network file. */
+/**
+ * What the vault says about itself. A script compares it with the network file. All of it is fixed
+ * when the vault is deployed, except the approvals key, which can change.
+ */
 export interface VaultSettings {
   readonly token: bigint
   readonly keystore: bigint
@@ -80,6 +83,8 @@ export interface VaultBinding {
       decode(data: string): VaultSettings[K]
     }
   }
+  /** The number of the code that runs at the vault now, and the ones this app was made for. */
+  release: { readonly known: readonly bigint[]; encode(): string; decode(data: string): bigint }
   summary: { encode(): string; decode(data: string): Summary }
   owner: { encode(owner: bigint): string; decode(data: string): OwnerRecord }
   encodeRegister(args: RegisterArgs): string

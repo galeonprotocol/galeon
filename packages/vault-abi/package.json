@@ -1,10 +1,9 @@
 {
   "name": "@galeon/vault-abi",
-  "version": "0.0.1",
+  "version": "0.0.0",
   "private": true,
   "license": "GPL-3.0-or-later",
   "exports": {
-    ".": "./GaleonVault.json",
-    "./relay-functions.json": "./relay-functions.json"
+    "./GaleonVault.json": "./GaleonVault.json"
   }
 }

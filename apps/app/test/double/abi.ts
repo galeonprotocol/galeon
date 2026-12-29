@@ -2,7 +2,7 @@
 // The contract's side of its ABI, for tests. It uses viem, the relay's library, and none of the
 // app's encoding, so that a mistake in one shows in the other.
 import { createRequire } from 'node:module'
-import abi from '@galeon/vault-abi'
+import abi from '@galeon/vault-abi/GaleonVault.json'
 import type { Proof } from '@galeon/wallet-core'
 
 type Hex = `0x${string}`

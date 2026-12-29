@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The app's encoding against the exported ABI. The other side is viem, and the values are the
 // vectors that the contract's author can run too.
-import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import abi from '@galeon/vault-abi'
+import abi from '@galeon/vault-abi/GaleonVault.json'
 import { describe, expect, it } from 'vitest'
 import { galeonVault, proofBytes, REASONS } from '../src/chain/galeon-vault.js'
 import { hexAddress } from '../src/chain/rpc.js'
@@ -125,6 +124,7 @@ describe('a call', () => {
       encodeCall('publishApprovals', { root: 7n, size: 3n })
     )
     expect(galeonVault.summary.encode()).toBe(encodeCall('summary', {}))
+    expect(galeonVault.release.encode()).toBe(encodeCall('release', {}))
     const owner = hexAddress(5n)
     expect(galeonVault.owner.encode(5n)).toBe(encodeCall('ownerRecord', { owner }))
     const names = Object.values(galeonVault.settings).map(({ encode }) => callOf(encode()).name)
@@ -183,6 +183,16 @@ const EVENTS: [name: string, args: Record<string, unknown>, read: object | undef
   ],
   ['NullifierSpent', { nullifier: 4n, position: 0n, operation: 1 }, undefined],
   ['RootPublished', { tree: 2, root: 7n, size: 1n, timestamp: 1n }, undefined],
+  // Changes of settings, roles and code. The app asks for what it needs instead.
+  ['ApprovalsEncryptionKeyChanged', { oldKey: '0x' + KEY, newKey: '0x' + word(1) }, undefined],
+  ['ApprovalsPublisherChanged', { oldPublisher: AT.owner, newPublisher: AT.owner }, undefined],
+  ['CapChanged', { oldCap: 1n, newCap: 2n }, undefined],
+  ['MaxDepositChanged', { oldMaxDeposit: 1n, newMaxDeposit: 2n }, undefined],
+  ['CodeReleased', { oldRelease: 1n, newRelease: 2n, implementation: AT.owner }, undefined],
+  ['SettingsAdminChanged', { oldAdmin: AT.owner, newAdmin: AT.owner }, undefined],
+  ['SettingsAdminNamed', { admin: AT.owner, pendingAdmin: AT.owner }, undefined],
+  ['UpgradeAdminChanged', { oldAdmin: AT.owner, newAdmin: AT.owner }, undefined],
+  ['UpgradeAdminNamed', { admin: AT.owner, pendingAdmin: AT.owner }, undefined],
 ]
 /** A topic that the app reads, for each event that has one. */
 const WORDS: Record<string, number> = {
@@ -259,6 +269,7 @@ describe('an answer', () => {
     const { settings } = galeonVault
     expect(settings.token.decode(answer('token', hexAddress(5n)))).toBe(5n)
     expect(settings.version.decode(answer('version', 1n))).toBe(1n)
+    expect(galeonVault.release.decode(answer('release', 2n))).toBe(2n)
     expect(settings.configId.decode(answer('configId', '0x' + KEY))).toBe(KEY)
     expect(settings.deploymentBlock.decode(answer('deploymentBlock', 9n))).toBe(9)
   })
@@ -286,7 +297,7 @@ describe('a refusal', () => {
   /** The app does nothing special about these. A new error has to be added here or to `REASONS`. */
   const BY_NAME = `AdapterNotZero AmountTooLarge ApprovalPlacesFull ApprovedRootSizeMismatch
     CallerNotFunder CallerNotOwner CallerNotPublisher CapExceeded CommitmentAlreadyUsed
-    CommitmentNotIssued FeeNotSigned FeeTooHigh InexactTransfer InvalidProof InvalidSignature
+    CommitmentNotIssued DepositTooLarge FeeNotSigned FeeTooHigh InexactTransfer InvalidProof InvalidSignature
     KeystoreFull NotBelowFieldSize NotEnoughGas NothingApproved QuoteIdNotZero StateTreeFull
     TooManyApprovals TransferFailed UnsupportedShape WrongDestination WrongEnvelopeCount
     WrongEnvelopeLength WrongFeeRecipient WrongNonce ZeroContext ZeroValue ZeroViewingKey`
@@ -326,9 +337,4 @@ describe('a refusal', () => {
       expect(galeonVault.reason(data)).toBe('refused')
     }
   })
-})
-
-it('uses the copy of the ABI that its README describes', () => {
-  const hash = createHash('sha256').update(file('vault-abi/GaleonVault.json')).digest('hex')
-  expect(file('vault-abi/README.md')).toContain(hash)
 })

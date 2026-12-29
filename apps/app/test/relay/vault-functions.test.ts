@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The relay's settings for the vault, through the checks that the relay makes when it starts.
 import { randomBytes } from 'node:crypto'
-import abi from '@galeon/vault-abi'
-import functions from '@galeon/vault-abi/relay-functions.json'
+import abi from '@galeon/vault-abi/GaleonVault.json'
+import functions from '../../../../packages/vault-abi/relay-functions.json'
 import { describe, expect, it } from 'vitest'
 import { hexAddress } from '../../src/chain/rpc.js'
 import { encodeCall } from '../double/abi.js'
@@ -40,7 +40,7 @@ const env = {
   ...{ RELAY_PRIVATE_KEY: '0x' + randomBytes(32).toString('hex'), RELAY_SENDER: 'funded' },
   // The other values of the relay's `.env.example`.
   ...{ RELAY_MAX_GAS: '8000000', RELAY_ETH_PER_DAY: '0.01', RELAY_REQUESTS_PER_MINUTE: '60' },
-  ...{ RELAY_MAX_DATA_BYTES: '8192', RELAY_WAIT_SECONDS: '25' },
+  ...{ RELAY_LOOKUPS_PER_DAY: '300', RELAY_MAX_DATA_BYTES: '8192', RELAY_WAIT_SECONDS: '25' },
 }
 
 const [ANA, NOBODY] = [hexAddress(5n), hexAddress(0n)]
