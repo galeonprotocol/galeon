@@ -47,6 +47,10 @@ describe('texts', () => {
     }
   })
 
+  it('have no mark right after a sentence, where it would show on the screen', () => {
+    for (const [path, text] of languages.flat()) expect(text, path).not.toMatch(/[.?!] \| /)
+  })
+
   it('write decimals as each language does', () => {
     expect(localAmount('es', '30,50')).toBe('30,50')
     expect(localAmount('en', '30,50')).toBe('30.50')

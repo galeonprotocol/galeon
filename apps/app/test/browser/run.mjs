@@ -188,7 +188,7 @@ async function receive({ page, screen, tap, balance, paid, t }) {
   await screen(t.home.title)
   const approve = await paid()
   await page.getByText(t.home.reviewing.split('. ')[0]).waitFor()
-  assert.equal(await page.getByRole('button', { name: t.home.withdraw }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: t.home.withdraw, exact: true }).count(), 0)
   await approve()
   await page.getByText(t.home.ready).waitFor()
   assert.equal(await page.getByText(t.usdc('75')).count(), 0, 'the balance starts covered')

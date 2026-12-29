@@ -19,7 +19,7 @@ export const es = {
   },
   exit: {
     title: '¿Salir y perder | esta billetera?',
-    body: 'Esta página borra las claves. | El dinero de prueba queda en la red, | y nadie puede volver a sacarlo.',
+    body: 'Esta página borra las claves. El dinero de prueba queda en la red, | y nadie puede volver a sacarlo.',
     stay: 'Quedarme',
     leave: 'Salir y borrar',
   },
@@ -66,7 +66,7 @@ export const es = {
     empty: 'Todavía no | le ha llegado dinero',
     emptyHint: 'Cuando llegue un pago, | lo verá aquí.',
     reviewing: 'Le llegó un pago. Lo estamos revisando.',
-    returning: 'Falta confirmar | un pago que sacó en público.',
+    returning: 'Falta confirmar | un retiro sin privacidad.',
     ready: 'Ya puede retirar | su dinero.',
     partReady: 'Una parte | todavía está en revisión.',
     withdraw: 'Retirar',
@@ -106,27 +106,26 @@ export const es = {
     submit: (amount: string) => `Retirar ${amount} USDC`,
   },
   return: {
-    open: 'Sacarlo en público',
-    title: 'Sacar un pago | en público',
+    open: 'Retirar sin privacidad',
+    title: 'Retirar | sin privacidad',
     choose: 'Elija el pago',
     waiting: 'En revisión',
     checked: 'Ya revisado',
     returning: 'Enviado, sin confirmar',
-    unknown: 'Se cortó la conexión | al enviarlo, y no sabemos | si salió.',
+    unknown: 'Se cortó la conexión | al enviarlo.',
     again:
-      'Si no llegó, | puede intentarlo otra vez. | Solo puede salir una vez, | y siempre a su propia dirección.',
+      'Si no llegó, | puede intentarlo otra vez. Solo puede salir una vez, | y siempre a su dirección.',
     yours: 'Su dirección',
-    warning:
-      'Todos podrán ver, | para siempre, | que este pago era suyo: | quién lo envió, el monto | y su dirección.',
+    warning: 'Todos podrán ver, | para siempre, | quién le pagó, cuánto | y su dirección.',
     changeWarning:
-      'Todos podrán ver, | para siempre, | que este dinero era suyo, | con el monto y su dirección. | También que era suyo | el retiro del que sobró.',
+      'Todos podrán ver, | para siempre, | este monto, su dirección | y que el retiro | del que sobró era suyo.',
+    leftover: 'Sobró de un retiro, y se verá que fue suyo.',
     wait: 'Si espera la revisión, | puede retirarlo en privado.',
     to: 'Llega a su propia dirección',
-    stays:
-      'Esta prueba | no puede mover el dinero | desde esa dirección. Si cierra la página, | lo pierde.',
-    needs: 'Para enviarlo, | su dirección necesita | un poco de ETH de prueba.',
-    submit: (amount: string) => `Sacar ${amount} USDC en público`,
-    done: 'El dinero está | en su propia dirección, | a la vista de todos.',
+    stays: 'Después no podrá moverlo. Al cerrar la página, | se pierde.',
+    needs: 'Su dirección necesita | un poco de ETH de prueba, | la moneda que paga el envío.',
+    submit: (amount: string) => `Retirar ${amount} USDC | sin privacidad`,
+    done: 'El dinero está | en su dirección, | a la vista de todos. Esta prueba | no puede moverlo, | y al cerrar la página se pierde.',
   },
   wait: {
     create: 'Creando | su billetera',
@@ -180,7 +179,7 @@ export const es = {
     spent: 'Ese dinero ya salió | de esta billetera. Revise su saldo.',
     sender: 'El servicio | que envía los retiros | no está disponible. Intente más tarde.',
     'no gas':
-      'Para sacarlo en público, | su dirección necesita | un poco de ETH de prueba, | y no tiene suficiente.',
+      'Falta ETH de prueba | para pagar el envío. Pida que envíen un poco | a su dirección | e intente otra vez.',
     create: 'No se pudo crear | la billetera. Intente otra vez.',
     update:
       'El sistema cambió | y esta aplicación todavía no | está al día. Por ahora | no se pueden crear billeteras. Intente más tarde.',

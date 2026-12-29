@@ -29,9 +29,12 @@ export function PublicReturn({ app, screen: { notes } }: Props) {
         />
       }
     >
-      {notes.length === 1 ? (
-        <Amount value={value} />
-      ) : (
+      {notes.length === 1 && <Amount value={value} />}
+      {!chosen.approved && !chosen.returning && <Text text={t.wait} />}
+      <Text strong text={chosen.change ? t.changeWarning : t.warning} />
+      <Text strong text={t.stays} />
+      <Text text={t.needs} />
+      {notes.length > 1 && (
         <div class="options" role="radiogroup" aria-label={plain(t.choose)}>
           {notes.map((note) => (
             <Option
@@ -39,15 +42,12 @@ export function PublicReturn({ app, screen: { notes } }: Props) {
               {...{ group: 'payment', checked: note === chosen }}
               title={note.returning ? t.returning : note.approved ? t.checked : t.waiting}
               value={texts.usdc(money(note.note.value))}
+              hint={note.change ? t.leftover : undefined}
               choose={() => setChosen(note)}
             />
           ))}
         </div>
       )}
-      <Text strong text={chosen.change ? t.changeWarning : t.warning} />
-      <Text strong text={t.stays} />
-      <Text text={t.needs} />
-      {!chosen.approved && !chosen.returning && <Text text={t.wait} />}
       <div class="panel">
         <WholeAddressRow name={t.to} address={parseAddress(app.address ?? '') ?? 0n} />
       </div>
