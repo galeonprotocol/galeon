@@ -3,6 +3,7 @@
 pragma solidity 0.8.39;
 
 import {GaleonVault} from "../src/GaleonVault.sol";
+import {UpgradeableGaleonVault} from "../src/UpgradeableGaleonVault.sol";
 import {Vm} from "./TreeBase.sol";
 import {VaultBase} from "./VaultBase.sol";
 
@@ -40,11 +41,13 @@ contract OtherHash {
 }
 
 /// @notice The vault is only deployed with the hash contracts and verifiers it was written for. Every
-/// refusal is `WrongSetting`, also when the wrong contract reverts or answers something else.
+/// refusal is `WrongSetting`, also when the wrong contract reverts or answers something else. The code
+/// contract checks them in its constructor, so no proxy is needed here.
 contract WrongContractsTest is VaultBase {
-    // Words of the settings: two hashes, then the verifiers of deposits, withdrawals and public returns.
-    uint256 constant FIRST = 6;
-    uint256 constant LAST = 10;
+    // Words of the fixed values: two hashes, then the verifiers of deposits, withdrawals and public
+    // returns.
+    uint256 constant FIRST = 4;
+    uint256 constant LAST = 8;
     uint8 constant STATIC_CALL = 3; // how Foundry names the kind of a call
 
     function wordOf(bytes memory encoded, uint256 word) internal pure returns (address account) {
@@ -60,7 +63,7 @@ contract WrongContractsTest is VaultBase {
     }
 
     function deployVault(bytes calldata encoded) external returns (address) {
-        return address(new GaleonVault(abi.decode(encoded, (GaleonVault.Settings))));
+        return address(new UpgradeableGaleonVault(abi.decode(encoded, (GaleonVault.Fixed))));
     }
 
     /// @dev With the gas of one transaction, because a hash contract uses all it gets when it doesn't know
@@ -73,14 +76,14 @@ contract WrongContractsTest is VaultBase {
     /// @dev Puts one contract in each of the five places in turn.
     function refuseEverywhere(address account) internal {
         for (uint256 word = FIRST; word <= LAST; word++) {
-            bytes memory encoded = abi.encode(settings);
+            bytes memory encoded = abi.encode(fixedValues);
             setWord(encoded, word, account);
             refuse(encoded);
         }
     }
 
     function testTheRightContracts() external {
-        address other = this.deployVault{gas: 10_000_000}(abi.encode(settings));
+        address other = this.deployVault{gas: 10_000_000}(abi.encode(fixedValues));
         require(other.code.length != 0, "not deployed");
     }
 
@@ -93,7 +96,7 @@ contract WrongContractsTest is VaultBase {
             question("verifyProof(uint256[4],uint256[8],uint256[4],uint256[8])", 8),
             question("verifyProof(uint256[4],uint256[8],uint256[4],uint256[7])", 7)
         ];
-        bytes memory encoded = abi.encode(settings);
+        bytes memory encoded = abi.encode(fixedValues);
         watch();
         address other = this.deployVault(encoded);
         Vm.AccountAccess[] memory calls = vm.stopAndReturnStateDiff();
@@ -120,7 +123,7 @@ contract WrongContractsTest is VaultBase {
         uint256 pairs;
         for (uint256 one = FIRST; one < LAST; one++) {
             for (uint256 two = one + 1; two <= LAST; two++) {
-                bytes memory encoded = abi.encode(settings);
+                bytes memory encoded = abi.encode(fixedValues);
                 address first = wordOf(encoded, one);
                 setWord(encoded, one, wordOf(encoded, two));
                 setWord(encoded, two, first);
@@ -136,7 +139,7 @@ contract WrongContractsTest is VaultBase {
         for (uint256 from = FIRST; from <= LAST; from++) {
             for (uint256 to = FIRST; to <= LAST; to++) {
                 if (from == to) continue;
-                bytes memory encoded = abi.encode(settings);
+                bytes memory encoded = abi.encode(fixedValues);
                 setWord(encoded, to, wordOf(encoded, from));
                 refuse(encoded);
             }
@@ -146,7 +149,7 @@ contract WrongContractsTest is VaultBase {
     function testAHashWithOtherResults() external {
         address other = address(new OtherHash());
         for (uint256 word = FIRST; word < FIRST + 2; word++) {
-            bytes memory encoded = abi.encode(settings);
+            bytes memory encoded = abi.encode(fixedValues);
             setWord(encoded, word, other);
             refuse(encoded);
         }
@@ -176,7 +179,7 @@ contract WrongContractsTest is VaultBase {
                 answers[0][i] = right[i];
             }
             for (uint256 i; i < 3; i++) {
-                bytes memory encoded = abi.encode(settings);
+                bytes memory encoded = abi.encode(fixedValues);
                 setWord(encoded, word, address(new FixedAnswer(answers[i], false)));
                 refuse(encoded);
             }
@@ -186,7 +189,7 @@ contract WrongContractsTest is VaultBase {
     /// @dev A revert that carries the right value is still a revert.
     function testARevertWithTheRightAnswer() external {
         for (uint256 word = FIRST; word <= LAST; word++) {
-            bytes memory encoded = abi.encode(settings);
+            bytes memory encoded = abi.encode(fixedValues);
             bytes memory right = abi.encode(rightAnswer(word));
             setWord(encoded, word, address(new FixedAnswer(right, true)));
             refuse(encoded);
@@ -197,7 +200,7 @@ contract WrongContractsTest is VaultBase {
     /// and is wrong otherwise. Whoever deploys the vault must also compare the code of all five.
     function testTheRightAnswerIsAllItSees() external {
         for (uint256 word = FIRST; word <= LAST; word++) {
-            bytes memory encoded = abi.encode(settings);
+            bytes memory encoded = abi.encode(fixedValues);
             bytes memory right = abi.encode(rightAnswer(word));
             setWord(encoded, word, address(new FixedAnswer(right, false)));
             this.deployVault{gas: 10_000_000}(encoded);

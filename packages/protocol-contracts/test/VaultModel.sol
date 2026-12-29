@@ -4,13 +4,13 @@ pragma solidity 0.8.39;
 
 import {Bindings} from "../src/Bindings.sol";
 import {IGaleonVault as V} from "../src/IGaleonVault.sol";
-import {RealCalls} from "./RealCalls.sol";
+import {SettingsModel} from "./SettingsModel.sol";
 import {TestUsdc} from "./TestUsdc.sol";
 import {Vm} from "./TreeBase.sol";
 
 /// @notice What the vault should hold after each call, worked out from the calls alone. It has its own
 /// tree code, and it writes down which events an accepted call sends, in order.
-abstract contract VaultModel is RealCalls {
+abstract contract VaultModel is SettingsModel {
     uint256 private constant NOTE_LEAF_TAG =
         19400509802338060149895130573397111920411781817193903632279402873440380504273;
 
@@ -33,7 +33,14 @@ abstract contract VaultModel is RealCalls {
     Vm.Log[] history;
 
     function setUp() public virtual override {
+        vm.recordLogs();
         super.setUp();
+        Vm.Log[] memory found = vm.getRecordedLogs();
+        for (uint256 i; i < found.length; i++) {
+            if (found[i].emitter == VAULT) history.push(found[i]);
+        }
+        expectCreation();
+        sameLogs(history, vm.getRecordedLogs());
         usdc.mint(FUNDER, 20_000e6);
         money[FUNDER] = 20_000e6;
         vm.prank(FUNDER);
@@ -86,7 +93,7 @@ abstract contract VaultModel is RealCalls {
         finish(found);
     }
 
-    function finish(Vm.Log[] memory found) private {
+    function finish(Vm.Log[] memory found) internal {
         sameLogs(found, vm.getRecordedLogs());
         for (uint256 i; i < found.length; i++) {
             history.push(found[i]);
@@ -115,7 +122,7 @@ abstract contract VaultModel is RealCalls {
 
     /// @dev Whether the vault must accept a real call now. Written from the rules, not from the vault.
     function works(Id id) internal view returns (bool) {
-        if (id == Id.AP1) return true;
+        if (id == Id.AP1) return model.publisher == PUBLISHER;
         if (isReturn(id)) {
             ReturnCall memory c = returnCall(id);
             return !used[c.nullifier] && issued[c.terms.commitment].issued
@@ -126,7 +133,9 @@ abstract contract VaultModel is RealCalls {
         if (isRegister(id)) return !registered[registerCall(id).message.owner];
         if (isDeposit(id)) {
             V.DepositTerms memory terms = depositCall(id).terms;
-            return !issued[terms.commitment].issued && owed + terms.value <= CAP;
+            // The cap may be below what is owed already.
+            return !issued[terms.commitment].issued && terms.value <= model.maxDeposit
+                && owed + terms.value <= model.cap;
         }
         WithdrawCall memory w = withdrawCall(id);
         uint256 root = w.roots.state;
@@ -284,6 +293,7 @@ abstract contract VaultModel is RealCalls {
         eq(s.spentCount, allNullifiers.length, "spent count");
         require(s.spentHash == spentHash && s.deliveredHash == deliveredHash, "running hash");
         eq(vault.totalOwed(), owed, "total owed");
+        compareSettings();
 
         address[9] memory accounts = [
             DEPLOYER,
@@ -310,6 +320,7 @@ abstract contract VaultModel is RealCalls {
         for (uint256 i; i < allNullifiers.length; i++) {
             require(vault.isSpent(allNullifiers[i]), "nullifier");
         }
+        // The cap can go below what is owed, but the maximum of the cap never changes.
         require(money[VAULT] >= owed && owed <= CAP, "owes too much");
     }
 
@@ -325,6 +336,7 @@ abstract contract VaultModel is RealCalls {
         bytes32 deliveredHash;
         uint256 spentCount;
         uint256 owed;
+        Settings settings;
     }
 
     function rebuild() internal view {
@@ -343,6 +355,7 @@ abstract contract VaultModel is RealCalls {
         require(s.spentHash == r.spentHash, "rebuilt spent hash");
         require(s.deliveredHash == r.deliveredHash, "rebuilt delivered hash");
         eq(vault.totalOwed(), r.owed, "rebuilt total owed");
+        sameSettings(r.settings);
     }
 
     function readEvent(Rebuilt memory r, Vm.Log memory log) private view {
@@ -382,7 +395,7 @@ abstract contract VaultModel is RealCalls {
             (uint256 value,,,) = abi.decode(log.data, (uint256, uint256, uint256, address));
             r.owed -= value;
         } else {
-            revert("unknown event");
+            readSetting(r.settings, log);
         }
     }
 }

@@ -131,6 +131,7 @@ async function up(values) {
     console.log(`Running at ${url}, chain ${settings.chainId}, hard fork ${node.hardFork}`)
     console.log('Token:', record.addresses.token, record.tokenIsTest ? '(test)' : '(real, copied)')
     console.log('Vault:', record.addresses.vault, 'from block', record.deploymentBlock)
+    console.log('Its code, release', record.release + ':', record.addresses.vaultCode)
     console.log('Each of the ten test accounts has 1,000 USDC. Record: run/deployment.json')
   } catch (error) {
     await stop()
@@ -182,7 +183,9 @@ async function main() {
     const { url, plain, record } = running()
     if (!isLocal(url)) throw new Error('Not a local chain')
     await checkRecord(url, settingsOf(plain), readContracts(), record)
-    return console.log('Checked: the code of every contract, every setting, and the token')
+    return console.log(
+      'Checked: the code of every contract, every setting and admin, and the token'
+    )
   }
   throw new Error('Use up, fund, check or stop')
 }

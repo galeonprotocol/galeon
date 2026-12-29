@@ -2,10 +2,14 @@
 // Provenance: P-023
 pragma solidity 0.8.39;
 
+import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
+
 import {Bindings} from "../src/Bindings.sol";
+import {FixedGaleonVault} from "../src/FixedGaleonVault.sol";
 import {GaleonVault} from "../src/GaleonVault.sol";
 import {IGaleonVault as V} from "../src/IGaleonVault.sol";
 import {FIELD_SIZE, IPoseidon2} from "../src/Poseidon.sol";
+import {UpgradeableGaleonVault} from "../src/UpgradeableGaleonVault.sol";
 import {VaultBase, VaultHarness} from "./VaultBase.sol";
 
 /// @notice The settings and reads of a new vault, and registrations.
@@ -69,7 +73,16 @@ contract RegisterTest is VaultBase {
         require(vault.configId() == CONFIG_ID, "configId");
         eq(vault.version(), 1, "version");
         eq(vault.cap(), CAP, "cap");
+        eq(vault.maxDeposit(), CAP, "largest deposit");
+        eq(vault.settingsMax(), CAP, "maximum");
         eq(vault.deploymentBlock(), block.number, "block");
+        require(vault.settingsAdmin() == SETTINGS_ADMIN, "settings admin");
+        require(vault.pendingSettingsAdmin() == address(0), "nobody waits");
+        UpgradeableGaleonVault upgradeable = UpgradeableGaleonVault(VAULT);
+        require(upgradeable.upgradeAdmin() == UPGRADE_ADMIN, "upgrade admin");
+        require(upgradeable.pendingUpgradeAdmin() == address(0), "nobody waits for it either");
+        require(upgradeable.implementation() == vaultCode, "code");
+        eq(upgradeable.release(), 1, "release");
     }
 
     /// @dev The first five contracts that the deployer creates, each with its own code.
@@ -82,11 +95,11 @@ contract RegisterTest is VaultBase {
             vault.publicReturnVerifier()
         ];
         address[5] memory expected = [
-            address(settings.hash2),
-            address(settings.hash3),
-            address(settings.depositVerifier),
-            address(settings.withdrawalVerifier),
-            address(settings.publicReturnVerifier)
+            address(fixedValues.hash2),
+            address(fixedValues.hash3),
+            address(fixedValues.depositVerifier),
+            address(fixedValues.withdrawalVerifier),
+            address(fixedValues.publicReturnVerifier)
         ];
         for (uint256 i; i < 5; i++) {
             require(found[i] == expected[i], "address");
@@ -119,41 +132,97 @@ contract RegisterTest is VaultBase {
         }
     }
 
-    function refuseSettings(GaleonVault.Settings memory wrong) internal {
+    function refuseFixed(GaleonVault.Fixed memory wrong) internal {
         expect(abi.encodeWithSelector(GaleonVault.WrongSetting.selector));
-        new GaleonVault(wrong);
+        new UpgradeableGaleonVault(wrong);
     }
 
-    function testWrongSettings() external {
-        // Six settings that can't be zero, then the six that must be contracts.
-        GaleonVault.Settings memory wrong = settings;
-        wrong.cap = 0;
-        refuseSettings(wrong);
-        wrong.cap = 1 << 128;
-        refuseSettings(wrong);
-        wrong = settings;
+    function testWrongFixedValues() external {
+        // Three values that can't be zero, then the six that must be contracts.
+        GaleonVault.Fixed memory wrong = fixedValues;
+        wrong.settingsMax = 0;
+        refuseFixed(wrong);
+        wrong.settingsMax = 1 << 128;
+        refuseFixed(wrong);
+        wrong = fixedValues;
         wrong.version = 0;
-        refuseSettings(wrong);
-        wrong = settings;
+        refuseFixed(wrong);
+        wrong = fixedValues;
         wrong.configId = 0;
-        refuseSettings(wrong);
-        wrong = settings;
-        wrong.approvalsPublisher = address(0);
-        refuseSettings(wrong);
-        wrong = settings;
-        wrong.approvalsEncryptionKey = 0;
-        refuseSettings(wrong);
+        refuseFixed(wrong);
 
-        // Words 0, 6, 7, 8, 9 and 10 of the settings.
-        uint256[6] memory contracts = [uint256(0), 6, 7, 8, 9, 10];
+        // Words 0, 4, 5, 6, 7 and 8 of the fixed values.
+        uint256[6] memory contracts = [uint256(0), 4, 5, 6, 7, 8];
         for (uint256 i; i < contracts.length; i++) {
-            bytes memory encoded = abi.encode(settings);
+            bytes memory encoded = abi.encode(fixedValues);
             uint256 position = 32 + contracts[i] * 32;
             assembly ("memory-safe") {
                 mstore(add(encoded, position), 0xdead)
             }
-            refuseSettings(abi.decode(encoded, (GaleonVault.Settings)));
+            refuseFixed(abi.decode(encoded, (GaleonVault.Fixed)));
         }
+        // The largest maximum itself is accepted.
+        wrong = fixedValues;
+        wrong.settingsMax = (1 << 128) - 1;
+        new UpgradeableGaleonVault(wrong);
+    }
+
+    function start(GaleonVault.Start memory first, address upgradeAdmin)
+        internal
+        returns (UpgradeableGaleonVault)
+    {
+        bytes memory data = abi.encodeCall(UpgradeableGaleonVault.initialize, (first, upgradeAdmin));
+        return UpgradeableGaleonVault(address(new ERC1967Proxy(vaultCode, data)));
+    }
+
+    /// @dev Both kinds of vault refuse them.
+    function refuseFirst(GaleonVault.Start memory first, bytes memory error_) internal {
+        expect(error_);
+        this.startOutside(first, UPGRADE_ADMIN);
+        expect(error_);
+        new FixedGaleonVault(fixedValues, first);
+    }
+
+    function startOutside(GaleonVault.Start calldata first, address upgradeAdmin) external {
+        start(first, upgradeAdmin);
+    }
+
+    function testWrongFirstSettings() external {
+        GaleonVault.Start memory first = firstSettings;
+        first.cap = CAP + 1;
+        bytes4 tooHigh = GaleonVault.SettingTooHigh.selector;
+        refuseFirst(first, abi.encodeWithSelector(tooHigh, CAP + 1, CAP));
+        first = firstSettings;
+        first.maxDeposit = CAP + 1;
+        refuseFirst(first, abi.encodeWithSelector(tooHigh, CAP + 1, CAP));
+        first = firstSettings;
+        first.approvalsEncryptionKey = 0;
+        refuseFirst(first, abi.encodeWithSelector(GaleonVault.ZeroEncryptionKey.selector));
+        first = firstSettings;
+        first.settingsAdmin = address(0);
+        refuseFirst(first, abi.encodeWithSelector(GaleonVault.WrongSetting.selector));
+        first = firstSettings;
+        first.approvalsPublisher = SETTINGS_ADMIN;
+        bytes4 same = GaleonVault.PublisherIsAdmin.selector;
+        refuseFirst(first, abi.encodeWithSelector(same, SETTINGS_ADMIN));
+
+        first.approvalsPublisher = UPGRADE_ADMIN;
+        expect(abi.encodeWithSelector(same, UPGRADE_ADMIN));
+        this.startOutside(first, UPGRADE_ADMIN);
+        expect(abi.encodeWithSelector(GaleonVault.WrongSetting.selector));
+        this.startOutside(firstSettings, address(0));
+    }
+
+    /// @dev One account may have both admin roles. The cap, the largest deposit and the publisher may be zero.
+    function testZeroFirstSettings() external {
+        GaleonVault.Start memory first = firstSettings;
+        (first.cap, first.maxDeposit, first.approvalsPublisher) = (0, 0, address(0));
+        UpgradeableGaleonVault other = start(first, SETTINGS_ADMIN);
+        eq(other.cap() + other.maxDeposit(), 0, "zero");
+        require(other.approvalsPublisher() == address(0), "publisher");
+        require(other.settingsAdmin() == other.upgradeAdmin(), "one account");
+        expect(abi.encodeWithSelector(V.CallerNotPublisher.selector, address(this)));
+        other.publishApprovals(1, 1);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -392,6 +461,6 @@ contract RegisterTest is VaultBase {
     function testHarnessOnlyDeploysLocally() external {
         vm.chainId(84532);
         vm.expectRevert(bytes("tests only"));
-        new VaultHarness(settings);
+        new VaultHarness(fixedValues);
     }
 }

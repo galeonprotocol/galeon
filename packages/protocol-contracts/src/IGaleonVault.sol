@@ -37,9 +37,20 @@ pragma solidity 0.8.39;
 /// Places. There is room for 4,194,304 notes, 262,144 owners and 262,144 deposits, and no place is ever
 /// freed. Once the notes are full, only registrations, approvals and public returns still work.
 ///
-/// Gas. Clients should estimate the gas of each call. The vault's own minimums are fixed, so a later rise
-/// in the prices of curve operations can make them too low, and a call with too little gas can then get
-/// `InvalidProof`.
+/// Gas. Clients should estimate the gas of each call. The vault's own minimums are in its code, so a later
+/// rise in the prices of curve operations can make them too low, and a call with too little gas can then
+/// get `InvalidProof`.
+///
+/// Settings. The cap, the largest deposit, the approvals publisher and the approvals encryption key can
+/// change at any time. Each change has its own event with the old and the new value, and the first values
+/// get the same events when the vault is created, with zero as the old value. No change blocks a public
+/// return. A change of the publisher can stop withdrawals and private payments indirectly, because a new
+/// publisher can publish zero.
+///
+/// Fixed. The chain, the address, `token`, `configId`, `version`, `deploymentBlock`, `settingsMax`, the
+/// three verifiers and the two hash contracts never change. In a vault that can be upgraded, the upgrade
+/// compares them. That stops mistakes, not a dishonest upgrade admin. `IUpgradeableGaleonVault` has the
+/// reads and events of such a vault.
 ///
 /// Event order. In every transaction, `NoteAdded` comes before the `Deposit` or `Withdrawal` that made
 /// the note. The app stops reading a vault that breaks this order.
@@ -229,8 +240,15 @@ interface IGaleonVault {
     /// @notice What the vault owes to all notes together.
     function totalOwed() external view returns (uint256);
 
-    /// @notice The most the vault may owe after a deposit.
+    /// @notice The most the vault may owe after a deposit. It may be below `totalOwed`, and then only
+    /// deposits are refused.
     function cap() external view returns (uint256);
+
+    /// @notice The largest value of one deposit. The fee doesn't count.
+    function maxDeposit() external view returns (uint256);
+
+    /// @notice The highest value that `cap` and `maxDeposit` can get. It never changes.
+    function settingsMax() external view returns (uint256);
 
     /// @notice Keccak-256 of the configuration file.
     function configId() external view returns (bytes32);
@@ -245,14 +263,24 @@ interface IGaleonVault {
     /// @notice Always zero in this vault.
     function adapter() external view returns (address);
 
+    /// @notice The block in which the vault's address was created. An upgrade doesn't change it.
     function deploymentBlock() external view returns (uint256);
 
+    /// @notice Zero if there is none. Then nobody can publish, and the current approved root stays.
     function approvalsPublisher() external view returns (address);
 
     /// @notice X25519 public key that approvals records are sealed to.
+    /// @dev The vault can't open a record, so it also accepts a deposit whose record is sealed to an older
+    /// key.
     function approvalsEncryptionKey() external view returns (bytes32);
 
-    /// @notice The contract that checks the proofs of deposits. Fixed at deployment, like the two other
+    /// @notice Who can change the four settings. It can't move funds or upgrade the vault.
+    function settingsAdmin() external view returns (address);
+
+    /// @notice Who has been named as the next settings admin and hasn't accepted yet, or zero.
+    function pendingSettingsAdmin() external view returns (address);
+
+    /// @notice The contract that checks the proofs of deposits. It never changes, like the two other
     /// verifiers and the two hash contracts below, so anyone can compare the code at all five addresses.
     function depositVerifier() external view returns (address);
 
@@ -327,6 +355,23 @@ interface IGaleonVault {
     /// @dev Its size is fixed, so its cost doesn't grow with the number of users.
     event RootPublished(Tree indexed tree, uint256 root, uint256 size, uint256 timestamp);
 
+    /// @dev This event and the next three are also sent when a setting gets the same value again.
+    event CapChanged(uint256 oldCap, uint256 newCap);
+
+    event MaxDepositChanged(uint256 oldMaxDeposit, uint256 newMaxDeposit);
+
+    /// @param newPublisher Zero when the publisher is removed.
+    event ApprovalsPublisherChanged(address indexed oldPublisher, address indexed newPublisher);
+
+    /// @notice Later deposits must seal their approvals record to the new key.
+    event ApprovalsEncryptionKeyChanged(bytes32 oldKey, bytes32 newKey);
+
+    /// @param pendingAdmin Zero when the offer is taken back.
+    event SettingsAdminNamed(address indexed admin, address indexed pendingAdmin);
+
+    /// @dev Nobody is waiting to accept after it.
+    event SettingsAdminChanged(address indexed oldAdmin, address indexed newAdmin);
+
     // ---------------------------------------------------------------------------------------------
     // Errors: make a new proof
     // ---------------------------------------------------------------------------------------------
@@ -377,8 +422,11 @@ interface IGaleonVault {
     // Errors: limit reached
     // ---------------------------------------------------------------------------------------------
 
+    /// @notice The value is above the largest deposit. Checked just before `CapExceeded`.
+    error DepositTooLarge(uint256 value, uint256 maxDeposit);
+
     /// @notice The deposit would take the total owed past the cap.
-    /// @param room How much value still fits.
+    /// @param room How much value still fits. Zero if the vault already owes the cap or more.
     error CapExceeded(uint256 value, uint256 room);
 
     error StateTreeFull();
@@ -468,4 +516,38 @@ interface IGaleonVault {
     /// @param expected The balance that the exact amount gives.
     /// @param actual The balance after the transfer.
     error InexactTransfer(address account, uint256 expected, uint256 actual);
+}
+
+/// @title Reads and events that only a vault with upgrades has
+/// @notice Test assets only. The upgrade admin can replace the vault's code, so it could take all the money.
+///
+/// The vault stays at one address, and that address only has the code of a proxy. So the hash of the code
+/// there says nothing about what runs. Read `implementation`, and compare the code at that address and
+/// `release` with a published release.
+///
+/// With a release that an app doesn't know, reads and public returns keep working. New deposits should wait
+/// for an update of the app.
+interface IUpgradeableGaleonVault is IGaleonVault {
+    /// @notice The address of the code that runs now.
+    function implementation() external view returns (address);
+
+    /// @notice The number of that code. It goes up with each upgrade, and has nothing to do with `version`.
+    function release() external view returns (uint64);
+
+    /// @notice Who can upgrade the vault. Zero once that power has been given up for good.
+    function upgradeAdmin() external view returns (address);
+
+    /// @notice Who has been named as the next upgrade admin and hasn't accepted yet, or zero.
+    function pendingUpgradeAdmin() external view returns (address);
+
+    /// @param pendingAdmin Zero when the offer is taken back.
+    event UpgradeAdminNamed(address indexed admin, address indexed pendingAdmin);
+
+    /// @param newAdmin Zero when the power to upgrade is given up for good.
+    /// @dev Nobody is waiting to accept after it.
+    event UpgradeAdminChanged(address indexed oldAdmin, address indexed newAdmin);
+
+    /// @notice Other code runs from now on. Also sent when the vault is created, with zero as the old
+    /// release.
+    event CodeReleased(uint64 oldRelease, uint64 newRelease, address indexed implementation);
 }

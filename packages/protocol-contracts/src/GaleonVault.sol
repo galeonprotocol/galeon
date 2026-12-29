@@ -9,27 +9,38 @@ import {VaultTrees} from "./VaultTrees.sol";
 import {IUsdc} from "./IUsdc.sol";
 import {IDepositVerifier, IPublicReturnVerifier, IWithdrawalVerifier} from "./Verifiers.sol";
 
-/// @title First Galeon test vault
-/// @notice Test assets only. Its settings are fixed when it is deployed. It has no owner, no upgrade and
-/// no call that changes a verifier, and no deployed key can move funds: the publisher can only change
-/// the approved root. Whoever made the test proof keys could forge a withdrawal, so these keys are for
-/// test money only. `IGaleonVault` describes every call.
+/// @title First Galeon test vault: everything except how it is created and upgraded
+/// @notice Test assets only. `UpgradeableGaleonVault` adds the upgrades, and `FixedGaleonVault` is the same
+/// vault without them. A settings admin can change the cap, the largest deposit, the approvals publisher and
+/// the approvals encryption key. No function here changes a verifier, and none lets the settings admin or
+/// the publisher move funds: the publisher can only change the approved root. Whoever made the test proof
+/// keys could forge a withdrawal, so these keys are for test money only. `IGaleonVault` describes every
+/// call of the app.
 /// @dev Each operation runs its checks in this order: the call by itself, then what is final (spent,
 /// used, registered), then time and limits, then roots, then the proof. After the checks come all
 /// changes to storage and events, and the USDC transfers are last.
-contract GaleonVault is V, VaultTrees {
-    struct Settings {
+abstract contract GaleonVault is V, VaultTrees {
+    /// @dev Fixed for the life of the vault, and part of its code. An upgrade compares them word by word, so
+    /// this struct never changes, not even at its end.
+    struct Fixed {
         address token;
-        uint256 cap; // above zero and below 2^128
+        uint256 settingsMax; // of the cap and the largest deposit. Above zero and below 2^128
         uint64 version;
         bytes32 configId;
-        address approvalsPublisher;
-        bytes32 approvalsEncryptionKey;
         IPoseidon2 hash2;
         IPoseidon3 hash3;
         IDepositVerifier depositVerifier;
         IWithdrawalVerifier withdrawalVerifier;
         IPublicReturnVerifier publicReturnVerifier;
+    }
+
+    /// @dev The first settings and who can change them. Zero is allowed for the first three.
+    struct Start {
+        uint256 cap;
+        uint256 maxDeposit;
+        address approvalsPublisher;
+        bytes32 approvalsEncryptionKey;
+        address settingsAdmin;
     }
 
     /// @dev `registered` and `nonce` of an owner record follow from the viewing key, which is never
@@ -47,19 +58,29 @@ contract GaleonVault is V, VaultTrees {
         uint128 value; // zero unless it came from a deposit
     }
 
-    /// @notice A setting is zero, out of range or not the right contract. Only the constructor sends it.
+    /// @notice A fixed value is zero, out of range or not the right contract, or a first admin is zero. Only
+    /// sent when a contract or the vault is created.
     error WrongSetting();
 
     /// @notice A call to an operation came from inside another one.
     error ReentrantCall();
 
+    /// @notice The cap or the largest deposit can't be above `settingsMax`.
+    error SettingTooHigh(uint256 value, uint256 settingsMax);
+
+    error ZeroEncryptionKey();
+
+    /// @notice The approvals publisher must be different from every admin.
+    error PublisherIsAdmin(address account);
+
+    error CallerNotSettingsAdmin(address caller);
+
+    error CallerNotPendingAdmin(address caller);
+
     address public immutable token;
-    uint256 public immutable cap;
+    uint256 public immutable settingsMax;
     uint64 public immutable version;
     bytes32 public immutable configId;
-    address public immutable approvalsPublisher;
-    bytes32 public immutable approvalsEncryptionKey;
-    uint256 public immutable deploymentBlock;
 
     IDepositVerifier internal immutable DEPOSIT_VERIFIER;
     IWithdrawalVerifier internal immutable WITHDRAWAL_VERIFIER;
@@ -80,10 +101,13 @@ contract GaleonVault is V, VaultTrees {
     /// That is enough for the same code without the Yul optimizer, which needs up to 2,152 more.
     /// `test/LowGas.t.sol` measures the need again and compares.
     ///
-    /// This is a lower limit only: a verifier gets all the gas that a call can pass on. The vault can't be
-    /// upgraded, so with a cap a later rise in prices could block every withdrawal for good. After such a
-    /// rise these numbers would be too low to notice every call with too little gas, but calls with
+    /// This is a lower limit only: a verifier gets all the gas that a call can pass on. With an upper limit,
+    /// a later rise in prices could block every withdrawal, for good in a vault without upgrades. After such
+    /// a rise these numbers would be too low to notice every call with too little gas, but calls with
     /// enough gas keep working.
+    ///
+    /// The numbers are the same behind a proxy. What the proxy keeps back is gone before the check looks at
+    /// the gas that is left.
     uint256 private constant DEPOSIT_PROOF_GAS = 222_500;
     uint256 private constant WITHDRAWAL_PROOF_GAS = 256_000;
     uint256 private constant PUBLIC_RETURN_PROOF_GAS = 247_500;
@@ -94,6 +118,9 @@ contract GaleonVault is V, VaultTrees {
     uint256 private constant HASH_OF_1_2_3 =
         41091099622722973056082071867846799679887891223501702244297781245659866568853;
 
+    // The stored variables are in slots 0 to 64, those of `VaultTrees` first. A later release may only add
+    // variables after the last one here, and none in `VaultTrees` or in the structs, because the notes, keys
+    // and roots of a vault in use stay where they are.
     uint256 public totalOwed;
     uint256 internal depositCount;
     uint256 internal spentCount;
@@ -104,51 +131,81 @@ contract GaleonVault is V, VaultTrees {
     mapping(uint256 commitment => Issued record) internal commitments;
     mapping(uint256 nullifier => bool spent) internal spent;
 
+    // One slot for both, so a deposit reads one. Neither is ever above `settingsMax`.
+    uint128 internal storedCap;
+    uint128 internal storedMaxDeposit;
+    address public approvalsPublisher;
+    bytes32 public approvalsEncryptionKey;
+    address public settingsAdmin;
+    address public pendingSettingsAdmin;
+    uint256 public deploymentBlock;
+
     bool private transient entered;
 
-    /// @dev Operations can't run inside each other.
+    /// @dev Operations can't run inside each other, and only run in a vault.
     modifier nonReentrant() {
+        _requireVault();
         if (entered) revert ReentrantCall();
         entered = true;
         _;
         entered = false;
     }
 
-    constructor(Settings memory settings) VaultTrees(settings.hash2, settings.hash3) {
+    modifier onlySettingsAdmin() {
+        if (msg.sender != settingsAdmin) revert CallerNotSettingsAdmin(msg.sender);
+        _;
+    }
+
+    constructor(Fixed memory values) VaultTrees(values.hash2, values.hash3) {
         if (
-            settings.cap == 0 || settings.cap >> 128 != 0 || settings.version == 0
-                || settings.configId == 0 || settings.approvalsPublisher == address(0)
-                || settings.approvalsEncryptionKey == 0
+            values.settingsMax == 0 || values.settingsMax >> 128 != 0 || values.version == 0
+                || values.configId == 0 || values.token.code.length == 0
         ) revert WrongSetting();
-        if (settings.token.code.length == 0) revert WrongSetting();
         _requireAnswer(
-            address(settings.hash2),
+            address(values.hash2),
             abi.encodeCall(IPoseidon2.poseidon, ([uint256(1), 2])),
             HASH_OF_1_2
         );
         _requireAnswer(
-            address(settings.hash3),
+            address(values.hash3),
             abi.encodeCall(IPoseidon3.poseidon, ([uint256(1), 2, 3])),
             HASH_OF_1_2_3
         );
-        _requireFalse(address(settings.depositVerifier), IDepositVerifier.verifyProof.selector, 4);
+        _requireFalse(address(values.depositVerifier), IDepositVerifier.verifyProof.selector, 4);
         _requireFalse(
-            address(settings.withdrawalVerifier), IWithdrawalVerifier.verifyProof.selector, 8
+            address(values.withdrawalVerifier), IWithdrawalVerifier.verifyProof.selector, 8
         );
         _requireFalse(
-            address(settings.publicReturnVerifier), IPublicReturnVerifier.verifyProof.selector, 7
+            address(values.publicReturnVerifier), IPublicReturnVerifier.verifyProof.selector, 7
         );
 
-        token = settings.token;
-        cap = settings.cap;
-        version = settings.version;
-        configId = settings.configId;
-        approvalsPublisher = settings.approvalsPublisher;
-        approvalsEncryptionKey = settings.approvalsEncryptionKey;
+        token = values.token;
+        settingsMax = values.settingsMax;
+        version = values.version;
+        configId = values.configId;
+        DEPOSIT_VERIFIER = values.depositVerifier;
+        WITHDRAWAL_VERIFIER = values.withdrawalVerifier;
+        PUBLIC_RETURN_VERIFIER = values.publicReturnVerifier;
+    }
+
+    /// @dev Runs once, in the transaction that creates the vault's address. Every admin must be stored
+    /// before the publisher is checked.
+    function _start(Start memory first) internal {
+        if (first.settingsAdmin == address(0)) revert WrongSetting();
         deploymentBlock = block.number;
-        DEPOSIT_VERIFIER = settings.depositVerifier;
-        WITHDRAWAL_VERIFIER = settings.withdrawalVerifier;
-        PUBLIC_RETURN_VERIFIER = settings.publicReturnVerifier;
+        settingsAdmin = first.settingsAdmin;
+        emit V.SettingsAdminChanged(address(0), first.settingsAdmin);
+        _setCap(first.cap);
+        _setMaxDeposit(first.maxDeposit);
+        _setPublisher(first.approvalsPublisher);
+        _setEncryptionKey(first.approvalsEncryptionKey);
+    }
+
+    /// @dev Refuses a call to code that isn't a vault itself. Without a proxy there is nothing to check.
+    function _requireVault() internal view virtual {}
+
+    function _isAdmin(address account) internal view virtual returns (bool) {
+        return account == settingsAdmin;
     }
 
     /// @dev A verifier must answer false to an empty proof: 512 zero bytes and only zero signals.
@@ -169,6 +226,80 @@ contract GaleonVault is V, VaultTrees {
         if (!success || answer.length != 32 || abi.decode(answer, (uint256)) != expected) {
             revert WrongSetting();
         }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Settings. Only the settings admin changes them. The same value again is allowed, and sends its
+    // event, so sending a transaction twice does no harm.
+    // ---------------------------------------------------------------------------------------------
+
+    /// @notice Zero stops new deposits. It may go below what the vault owes: then deposits get
+    /// `CapExceeded`, and nothing else changes.
+    function setCap(uint256 newCap) external nonReentrant onlySettingsAdmin {
+        _setCap(newCap);
+    }
+
+    /// @notice Zero stops new deposits.
+    function setMaxDeposit(uint256 newMaxDeposit) external nonReentrant onlySettingsAdmin {
+        _setMaxDeposit(newMaxDeposit);
+    }
+
+    /// @notice Zero removes the publisher.
+    /// @dev The approved root stays. To remove a bad one, name a publisher who publishes zero, and then
+    /// remove that publisher.
+    function setApprovalsPublisher(address newPublisher) external nonReentrant onlySettingsAdmin {
+        _setPublisher(newPublisher);
+    }
+
+    /// @notice It only applies to later deposits. Keep the old private keys: records that are already
+    /// here, or on their way, are sealed to them.
+    function setApprovalsEncryptionKey(bytes32 newKey) external nonReentrant onlySettingsAdmin {
+        _setEncryptionKey(newKey);
+    }
+
+    /// @notice Offers the role to another account, which must accept it. Zero takes the offer back.
+    /// @dev Nobody can give the role up, because a lost publisher could then never be replaced.
+    function nameSettingsAdmin(address pending) external nonReentrant onlySettingsAdmin {
+        pendingSettingsAdmin = pending;
+        emit V.SettingsAdminNamed(msg.sender, pending);
+    }
+
+    function acceptSettingsAdmin() external nonReentrant {
+        if (msg.sender != pendingSettingsAdmin) revert CallerNotPendingAdmin(msg.sender);
+        if (msg.sender == approvalsPublisher) revert PublisherIsAdmin(msg.sender);
+        emit V.SettingsAdminChanged(settingsAdmin, msg.sender);
+        settingsAdmin = msg.sender;
+        pendingSettingsAdmin = address(0);
+    }
+
+    function _setCap(uint256 newCap) private {
+        _requireSetting(newCap);
+        emit V.CapChanged(storedCap, newCap);
+        storedCap = uint128(newCap);
+    }
+
+    function _setMaxDeposit(uint256 newMaxDeposit) private {
+        _requireSetting(newMaxDeposit);
+        emit V.MaxDepositChanged(storedMaxDeposit, newMaxDeposit);
+        storedMaxDeposit = uint128(newMaxDeposit);
+    }
+
+    function _setPublisher(address newPublisher) private {
+        if (newPublisher != address(0) && _isAdmin(newPublisher)) {
+            revert PublisherIsAdmin(newPublisher);
+        }
+        emit V.ApprovalsPublisherChanged(approvalsPublisher, newPublisher);
+        approvalsPublisher = newPublisher;
+    }
+
+    function _setEncryptionKey(bytes32 newKey) private {
+        if (newKey == 0) revert ZeroEncryptionKey();
+        emit V.ApprovalsEncryptionKeyChanged(approvalsEncryptionKey, newKey);
+        approvalsEncryptionKey = newKey;
+    }
+
+    function _requireSetting(uint256 value) private view {
+        if (value > settingsMax) revert SettingTooHigh(value, settingsMax);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -259,7 +390,11 @@ contract GaleonVault is V, VaultTrees {
 
         _requireNew(terms.commitment);
         _requireBefore(terms.deadline);
-        uint256 room = cap - totalOwed;
+        if (terms.value > storedMaxDeposit) {
+            revert V.DepositTooLarge(terms.value, storedMaxDeposit);
+        }
+        // The cap may be below what is owed.
+        uint256 room = totalOwed >= storedCap ? 0 : storedCap - totalOwed;
         if (terms.value > room) revert V.CapExceeded(terms.value, room);
         // Every deposit uses one approval place, approved or not.
         if (depositCount == APPROVED_PLACES) revert V.ApprovalPlacesFull();
@@ -588,6 +723,29 @@ contract GaleonVault is V, VaultTrees {
     // ---------------------------------------------------------------------------------------------
     // Reads
     // ---------------------------------------------------------------------------------------------
+
+    function cap() external view returns (uint256) {
+        return storedCap;
+    }
+
+    function maxDeposit() external view returns (uint256) {
+        return storedMaxDeposit;
+    }
+
+    /// @notice Every fixed value that is part of the code, for the comparison of an upgrade.
+    function fixedValues() external view returns (Fixed memory) {
+        return Fixed({
+            token: token,
+            settingsMax: settingsMax,
+            version: version,
+            configId: configId,
+            hash2: HASH_2,
+            hash3: HASH_3,
+            depositVerifier: DEPOSIT_VERIFIER,
+            withdrawalVerifier: WITHDRAWAL_VERIFIER,
+            publicReturnVerifier: PUBLIC_RETURN_VERIFIER
+        });
+    }
 
     function summary() external view returns (V.Summary memory) {
         return V.Summary({

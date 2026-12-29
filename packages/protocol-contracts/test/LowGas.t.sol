@@ -2,8 +2,11 @@
 // Provenance: P-038
 pragma solidity 0.8.39;
 
-import {GaleonVault} from "../src/GaleonVault.sol";
+import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
+import {Errors} from "@openzeppelin/contracts/utils/Errors.sol";
+
 import {IGaleonVault as V} from "../src/IGaleonVault.sol";
+import {UpgradeableGaleonVault} from "../src/UpgradeableGaleonVault.sol";
 import {VaultModel} from "./VaultModel.sol";
 
 /// @notice Calls with a gas limit. Each call is its own transaction, so it pays for the first use of every
@@ -257,12 +260,13 @@ contract LowGasTest is GasLimits {
 
     /// @dev The constructor asks the hash contracts and the verifiers too. With the right contracts it
     /// never says `WrongSetting`, whatever the gas.
-    function testDeployment() external {
-        bytes memory code = bytes.concat(type(GaleonVault).creationCode, abi.encode(settings));
+    function testDeploymentOfTheCode() external {
+        bytes memory code =
+            bytes.concat(type(UpgradeableGaleonVault).creationCode, abi.encode(fixedValues));
         uint256 named;
         for (uint256 gasLimit = 50_000; gasLimit <= GAS_LIMIT;) {
             try this.create{gas: gasLimit}(code) returns (address other) {
-                require(other.code.length == VAULT.code.length, "not deployed");
+                require(other.code.length == vaultCode.code.length, "not deployed");
                 require(named != 0, "never too little");
                 return;
             } catch (bytes memory answer) {
@@ -273,11 +277,37 @@ contract LowGasTest is GasLimits {
         }
         revert("never enough");
     }
+
+    /// @dev The proxy is created and initialised in one transaction. With too little gas there is no vault,
+    /// and never one without its settings.
+    function testDeploymentOfTheProxy() external {
+        bytes memory code =
+            bytes.concat(type(ERC1967Proxy).creationCode, abi.encode(vaultCode, startCall()));
+        uint256 failed;
+        for (uint256 gasLimit = 30_000; gasLimit <= GAS_LIMIT; gasLimit += 1_000) {
+            try this.create{gas: gasLimit}(code) returns (address other) {
+                UpgradeableGaleonVault created = UpgradeableGaleonVault(other);
+                require(other.code.length == VAULT.code.length, "not deployed");
+                require(created.implementation() == vaultCode && created.release() == 1, "code");
+                require(created.approvalsEncryptionKey() == APPROVALS_KEY, "last setting");
+                require(failed != 0, "never too little");
+                return;
+            } catch (bytes memory answer) {
+                failed++;
+                // The library has its own error for a first call that failed without one.
+                if (!isError(answer, Errors.FailedCall.selector)) {
+                    eq(answer.length, 0, "another error");
+                }
+            }
+        }
+        revert("never enough");
+    }
 }
 
 /// @notice Compares the vault's three numbers with what each real verifier needs for each real proof. The
 /// need comes from a second vault, deployed at the same address with the same contracts. Its code only
-/// differs in the three numbers, so the gas on the way to a verifier is the same.
+/// differs in the three numbers, so the gas on the way to a verifier is the same. The gas is that of the
+/// whole call to the proxy, so each margin also has the 1/64 that the proxy keeps back.
 /// forge-config: default.isolate = true
 contract ProofGasTest is GasLimits {
     // The same numbers as in the vault.
@@ -309,12 +339,12 @@ contract ProofGasTest is GasLimits {
         super.setUp();
     }
 
-    function newVault() internal override returns (GaleonVault) {
-        bytes memory code = type(GaleonVault).creationCode;
+    function newCode() internal override returns (address) {
+        bytes memory code = type(UpgradeableGaleonVault).creationCode;
         lower(code, DEPOSIT_PROOF_GAS);
         lower(code, WITHDRAWAL_PROOF_GAS);
         lower(code, PUBLIC_RETURN_PROOF_GAS);
-        return GaleonVault(deploy(bytes.concat(code, abi.encode(settings))));
+        return deploy(bytes.concat(code, abi.encode(fixedValues)));
     }
 
     /// @dev Finds a number in the code, where an instruction puts its three bytes on the stack.

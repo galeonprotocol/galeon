@@ -2,8 +2,12 @@
   "chainId": 84532,
   "deployer": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
   "token": "test",
+  "settingsMax": "10000000000",
   "cap": "10000000000",
+  "maxDeposit": "10000000000",
   "version": 1,
   "configId": "0x8112b8f73692a6fe8f54035496fe4db688ec1762f907a667e5c2417e06822ae5",
-  "approvalsPublisher": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+  "approvalsPublisher": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+  "settingsAdmin": "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
+  "upgradeAdmin": "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720"
 }

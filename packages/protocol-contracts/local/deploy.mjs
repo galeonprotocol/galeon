@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Provenance: P-042
 //
-// Deploys the two hash contracts, the three verifiers and the vault, from the creation code in
-// contracts.json. Test assets only.
+// Deploys the two hash contracts, the three verifiers, the vault's code and the vault, from the creation
+// code in contracts.json. The vault is a proxy in front of that code, created and initialised in one
+// transaction. Test assets only.
 //
 //   node deploy.mjs --settings settings.plain.json          simulates and sends nothing
 //   node deploy.mjs --settings settings.plain.json --send   simulates, deploys, checks, writes the record
@@ -35,22 +36,33 @@ const WORD = /^0x[0-9a-f]{64}$/
 const ZERO = '0x' + '0'.repeat(40)
 
 // Gas limits, the same in the simulation and in the real transactions.
-const GAS = { hash2: 5e6, hash3: 5e6, vault: 7e6 }
+const GAS = { hash2: 5e6, hash3: 5e6, vaultCode: 7e6 }
 const OTHER_GAS = 3e6
 const READ_GAS = 1e6
+
+/** The number of the code in this folder. It isn't a setting. */
+const RELEASE = 1
+
+/** Where a proxy keeps the address of its code, from ERC-1967. */
+const IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc'
 
 export const readContracts = (folder = here) =>
   JSON.parse(readFileSync(join(folder, 'contracts.json'), 'utf8')).contracts
 
+const isAmount = (value) => /^(0|[1-9][0-9]*)$/.test(value) && BigInt(value) < 2n ** 128n
 const FORMAT = {
   chainId: (value) => Number.isSafeInteger(value) && value > 0,
   deployer: (value) => ADDRESS.test(value) && !same(value, ZERO),
   token: (value) => value === 'test' || (ADDRESS.test(value) && !same(value, ZERO)),
-  cap: (value) => /^[1-9][0-9]*$/.test(value) && BigInt(value) < 2n ** 128n,
+  settingsMax: (value) => isAmount(value) && BigInt(value) !== 0n,
+  cap: isAmount,
+  maxDeposit: isAmount,
   version: (value) => Number.isSafeInteger(value) && value > 0,
   configId: (value) => WORD.test(value) && BigInt(value) !== 0n,
-  approvalsPublisher: (value) => ADDRESS.test(value) && !same(value, ZERO),
+  approvalsPublisher: (value) => ADDRESS.test(value), // zero means none
   approvalsEncryptionKey: (value) => WORD.test(value) && BigInt(value) !== 0n,
+  settingsAdmin: (value) => ADDRESS.test(value) && !same(value, ZERO),
+  upgradeAdmin: (value) => ADDRESS.test(value) && !same(value, ZERO),
 }
 
 /**
@@ -80,6 +92,16 @@ export function checkSettings(settings) {
   for (const [name, isRight] of Object.entries(FORMAT)) {
     if (!isRight(settings[name])) throw new Error('Wrong or missing setting: ' + name)
   }
+  for (const name of ['cap', 'maxDeposit']) {
+    if (BigInt(settings[name]) > BigInt(settings.settingsMax)) {
+      throw new Error(`Refused: ${name} is above settingsMax`)
+    }
+  }
+  for (const name of ['settingsAdmin', 'upgradeAdmin']) {
+    if (same(settings.approvalsPublisher, settings[name])) {
+      throw new Error(`Refused: approvalsPublisher is also the ${name}`)
+    }
+  }
   requireConfigId(settings)
   return settings
 }
@@ -88,15 +110,13 @@ export function checkSettings(settings) {
 // Plan
 // -------------------------------------------------------------------------------------------------
 
-/** The vault's constructor takes one struct of eleven words, in this order. */
-const constructorWords = (settings, at) =>
+/** The values that never change, in the order of the struct that the code's constructor takes. */
+const fixedWords = (settings, at) =>
   [
     at.token,
-    BigInt(settings.cap),
+    BigInt(settings.settingsMax),
     settings.version,
     settings.configId,
-    settings.approvalsPublisher,
-    settings.approvalsEncryptionKey,
     at.hash2,
     at.hash3,
     at.depositVerifier,
@@ -105,6 +125,22 @@ const constructorWords = (settings, at) =>
   ]
     .map(word)
     .join('')
+
+/** The proxy's constructor takes the address of the code and the first call to it, which is `initialize`. */
+function proxyWords(settings, at, { selectors }) {
+  const signature = 'initialize((uint256,uint256,address,bytes32,address),address)'
+  const first = [
+    BigInt(settings.cap),
+    BigInt(settings.maxDeposit),
+    settings.approvalsPublisher,
+    settings.approvalsEncryptionKey,
+    settings.settingsAdmin,
+    settings.upgradeAdmin,
+  ]
+  const call = selectors[signature] + first.map(word).join('')
+  const padded = call.padEnd(Math.ceil(call.length / 64) * 64, '0')
+  return [at.vaultCode, 64, call.length / 2].map(word).join('') + padded
+}
 
 /** What gets created, in order, and at which address. */
 export async function makePlan(url, settings, contracts) {
@@ -119,15 +155,19 @@ export async function makePlan(url, settings, contracts) {
   const nonce = Number(await rpc(url, 'eth_getTransactionCount', settings.deployer, 'latest'))
   const names = ['hash2', 'hash3', 'depositVerifier', 'withdrawalVerifier', 'publicReturnVerifier']
   if (settings.token === 'test') names.push('testUsdc')
-  names.push('vault')
+  names.push('vaultCode', 'vault')
   const at = {}
   names.forEach((name, i) => (at[name] = createdAddress(settings.deployer, nonce + i)))
   at.token = at.testUsdc ?? settings.token
+  const parameters = {
+    vaultCode: fixedWords(settings, at),
+    vault: proxyWords(settings, at, contracts.vaultCode),
+  }
   const steps = names.map((name, i) => ({
     name,
     nonce: nonce + i,
     gas: GAS[name] ?? OTHER_GAS,
-    data: contracts[name].creationCode + (name === 'vault' ? constructorWords(settings, at) : ''),
+    data: contracts[name].creationCode + (parameters[name] ?? ''),
   }))
   return { settings, at, steps }
 }
@@ -136,24 +176,22 @@ export async function makePlan(url, settings, contracts) {
 // Checks, the same after the simulation and after the deployment
 // -------------------------------------------------------------------------------------------------
 
-/** The vault's code from the local build, with the settings in the places the compiler left for them. */
-function vaultCode(contract, settings, at, block) {
+/** The code from the local build, with the fixed values in the places the compiler left for them. */
+function vaultCode(contract, settings, at) {
   const values = {
     token: at.token,
-    cap: BigInt(settings.cap),
+    settingsMax: BigInt(settings.settingsMax),
     version: settings.version,
     configId: settings.configId,
-    approvalsPublisher: settings.approvalsPublisher,
-    approvalsEncryptionKey: settings.approvalsEncryptionKey,
-    deploymentBlock: block,
     DEPOSIT_VERIFIER: at.depositVerifier,
     WITHDRAWAL_VERIFIER: at.withdrawalVerifier,
     PUBLIC_RETURN_VERIFIER: at.publicReturnVerifier,
     HASH_2: at.hash2,
     HASH_3: at.hash3,
+    __self: at.vaultCode, // of the library: how the code notices a call without the proxy
   }
   const names = Object.keys(contract.immutables).sort()
-  if (names.join() !== Object.keys(values).sort().join()) throw new Error('Other fixed settings')
+  if (names.join() !== Object.keys(values).sort().join()) throw new Error('Other fixed values')
   const code = Buffer.from(contract.runtimeCode.slice(2), 'hex')
   for (const [name, places] of Object.entries(contract.immutables)) {
     for (const start of places) code.write(word(values[name]), start, 'hex')
@@ -161,16 +199,32 @@ function vaultCode(contract, settings, at, block) {
   return '0x' + code.toString('hex')
 }
 
-/** Every read, with the answer it must give. A new vault has nothing in it. */
+/**
+ * Every read, with the answer it must give. A new vault has nothing in it. A setting, admin or release that
+ * was changed after the deployment gives another answer, so the check names it.
+ */
 function reads({ settings, at }, contracts, block, isNew) {
   const vault = {
+    implementation: at.vaultCode,
+    release: RELEASE,
     token: at.token,
-    cap: BigInt(settings.cap),
+    settingsMax: BigInt(settings.settingsMax),
     version: settings.version,
     configId: settings.configId,
+    depositVerifier: at.depositVerifier,
+    withdrawalVerifier: at.withdrawalVerifier,
+    publicReturnVerifier: at.publicReturnVerifier,
+    hash2: at.hash2,
+    hash3: at.hash3,
+    deploymentBlock: block,
+    cap: BigInt(settings.cap),
+    maxDeposit: BigInt(settings.maxDeposit),
     approvalsPublisher: settings.approvalsPublisher,
     approvalsEncryptionKey: settings.approvalsEncryptionKey,
-    deploymentBlock: block,
+    settingsAdmin: settings.settingsAdmin,
+    pendingSettingsAdmin: ZERO,
+    upgradeAdmin: settings.upgradeAdmin,
+    pendingUpgradeAdmin: ZERO,
     keystore: at.vault,
     adapter: ZERO,
     ...(isNew && { totalOwed: 0 }),
@@ -178,14 +232,14 @@ function reads({ settings, at }, contracts, block, isNew) {
   const list = Object.entries(vault).map(([name, value]) => ({
     name: 'vault ' + name,
     to: at.vault,
-    data: '0x' + contracts.vault.selectors[name + '()'],
+    data: '0x' + contracts.vaultCode.selectors[name + '()'],
     isRight: (answer) => same(answer, '0x' + word(value)),
   }))
   if (isNew) {
     list.push({
       name: 'vault summary',
       to: at.vault,
-      data: '0x' + contracts.vault.selectors['summary()'],
+      data: '0x' + contracts.vaultCode.selectors['summary()'],
       isRight: (answer) => answer === '0x' + '0'.repeat(64 * 11),
     })
   }
@@ -200,11 +254,11 @@ function reads({ settings, at }, contracts, block, isNew) {
   return list
 }
 
-function compareCodes(plan, contracts, block, codes) {
+function compareCodes(plan, contracts, codes) {
   for (const { name } of plan.steps) {
     const expected =
-      name === 'vault'
-        ? vaultCode(contracts.vault, plan.settings, plan.at, block)
+      name === 'vaultCode'
+        ? vaultCode(contracts.vaultCode, plan.settings, plan.at)
         : contracts[name].runtimeCode
     if (!same(codes[name], expected)) throw new Error('Other code than the local build: ' + name)
   }
@@ -245,7 +299,7 @@ export async function simulate(url, plan, contracts) {
   })
   const codes = {}
   plan.steps.forEach(({ name }, i) => (codes[name] = block.calls[i].returnData))
-  compareCodes(plan, contracts, next, codes)
+  compareCodes(plan, contracts, codes)
   compareReads(
     list,
     block.calls.slice(plan.steps.length).map((call) => call.returnData)
@@ -259,7 +313,10 @@ export async function check(url, plan, contracts, block, isNew) {
   for (const { name } of plan.steps) {
     codes[name] = await rpc(url, 'eth_getCode', plan.at[name], 'latest')
   }
-  compareCodes(plan, contracts, block, codes)
+  compareCodes(plan, contracts, codes)
+  // What the vault says about its own code comes from that code, so ask the chain too.
+  const stored = await rpc(url, 'eth_getStorageAt', plan.at.vault, IMPLEMENTATION_SLOT, 'latest')
+  if (!same(stored, '0x' + word(plan.at.vaultCode))) throw new Error('The vault runs other code')
   const list = reads(plan, contracts, block, isNew)
   const answers = []
   for (const { to, data } of list) answers.push(await rpc(url, 'eth_call', { to, data }, 'latest'))
@@ -289,7 +346,7 @@ export async function deploy(url, settings, contracts) {
   const codes = await check(url, plan, contracts, block, true)
   codes.token = await rpc(url, 'eth_getCode', plan.at.token, 'latest')
   const { testUsdc: _, ...addresses } = plan.at
-  const { chainId, deployer, configId, version, cap } = settings
+  const { chainId, deployer, configId, version, settingsMax } = settings
   return {
     about: 'A deployment on a local chain. Test assets only.',
     chainId,
@@ -297,10 +354,15 @@ export async function deploy(url, settings, contracts) {
     tokenIsTest: settings.token === 'test',
     configId,
     version,
+    release: RELEASE,
     deploymentBlock: block,
-    cap,
+    settingsMax,
+    cap: settings.cap,
+    maxDeposit: settings.maxDeposit,
     approvalsPublisher: settings.approvalsPublisher,
     approvalsEncryptionKey: settings.approvalsEncryptionKey,
+    settingsAdmin: settings.settingsAdmin,
+    upgradeAdmin: settings.upgradeAdmin,
     deployer,
     codeHashes: Object.fromEntries(
       Object.keys(addresses).map((name) => [name, keccak(codes[name])])
@@ -317,6 +379,7 @@ export async function checkRecord(url, settings, contracts, record) {
     if (!same(value, record[name])) throw new Error('The record has another ' + name)
   }
   if (record.chainId !== chainId) throw new Error('The record is for another chain')
+  if (record.release !== RELEASE) throw new Error('The record has another release')
   if (record.tokenIsTest !== (settings.token === 'test')) throw new Error('Another kind of token')
   if (!record.tokenIsTest && !same(record.addresses.token, settings.token)) {
     throw new Error('The record has another token')
@@ -345,12 +408,15 @@ async function main() {
   const contracts = readContracts()
   if (values.check) {
     await checkRecord(values.rpc, settings, contracts, JSON.parse(readFileSync(values.out, 'utf8')))
-    console.log('Checked: the code of every contract, every setting of the vault, and the token')
+    console.log(
+      'Checked: the code of every contract, every setting and admin of the vault, and the token'
+    )
   } else if (values.send) {
     if (existsSync(values.out)) throw new Error(values.out + ' already exists')
     const record = await deploy(values.rpc, settings, contracts)
     writeFileSync(values.out, JSON.stringify(record, null, 2) + '\n', { flag: 'wx' })
     console.log('Deployed and checked. Vault:', record.addresses.vault)
+    console.log('Its code, release', record.release + ':', record.addresses.vaultCode)
   } else {
     const plan = await makePlan(values.rpc, settings, contracts)
     const gas = await simulate(values.rpc, plan, contracts)

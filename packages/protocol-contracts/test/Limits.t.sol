@@ -55,9 +55,13 @@ contract TimeLimitsTest is VaultModel {
 contract LastPlacesTest is VaultModel {
     VaultHarness harness;
 
-    function newVault() internal override returns (GaleonVault) {
-        harness = new VaultHarness(settings);
-        return harness;
+    function newCode() internal override returns (address) {
+        return address(new VaultHarness(fixedValues));
+    }
+
+    function newVault() internal override returns (GaleonVault created) {
+        created = super.newVault();
+        harness = VaultHarness(address(created));
     }
 
     /// @dev Without the model, because these sizes don't come from calls.

@@ -148,6 +148,17 @@ const reads = {
   hash2: [{}, OWNER],
   hash3: [{}, HASH_3],
 }
+// Each later group has hashes of its own, so those of the entries before it never change.
+const settingsReads = {
+  maxDeposit: [{}, 5000000000n],
+  settingsMax: [{}, 20000000000n],
+  settingsAdmin: [{}, FUNDER],
+  pendingSettingsAdmin: [{}, FEE_RECIPIENT],
+  implementation: [{}, DESTINATION],
+  release: [{}, 2n],
+  upgradeAdmin: [{}, OWNER],
+  pendingUpgradeAdmin: [{}, HASH_3],
+}
 
 const events = {
   NoteAdded: { leafIndex: 3n, commitment: CM, timestamp: DEADLINE, envelope: note },
@@ -187,6 +198,17 @@ const events = {
     position: 2n,
   },
   RootPublished: { tree: 2n, root: 77n, size: 2n, timestamp: DEADLINE },
+}
+const settingsEvents = {
+  CapChanged: { oldCap: 100n, newCap: 50n },
+  MaxDepositChanged: { oldMaxDeposit: 60n, newMaxDeposit: 40n },
+  ApprovalsPublisherChanged: { oldPublisher: FUNDER, newPublisher: OWNER },
+  ApprovalsEncryptionKeyChanged: { oldKey: word(21n), newKey: KEY },
+  SettingsAdminNamed: { admin: FUNDER, pendingAdmin: FEE_RECIPIENT },
+  SettingsAdminChanged: { oldAdmin: FUNDER, newAdmin: FEE_RECIPIENT },
+  UpgradeAdminNamed: { admin: OWNER, pendingAdmin: HASH_3 },
+  UpgradeAdminChanged: { oldAdmin: OWNER, newAdmin: HASH_3 },
+  CodeReleased: { oldRelease: 1n, newRelease: 2n, implementation: DESTINATION },
 }
 
 const errors = {
@@ -229,6 +251,10 @@ const errors = {
   TransferFailed: {},
   InexactTransfer: { account: FUNDER, expected: 100n, actual: 99n },
 }
+const settingsErrors = { DepositTooLarge: { value: 100n, maxDeposit: 50n } }
+const allReads = { ...reads, ...settingsReads }
+const allEvents = { ...events, ...settingsEvents }
+const allErrors = { ...errors, ...settingsErrors }
 
 const entry = (type, name) => abi.find((e) => e.type === type && e.name === name)
 // Puts named values in the ABI's order.
@@ -252,9 +278,9 @@ const names = (type, view) =>
 
 // Every entry has a sample, and no two functions, events or errors share a selector or topic.
 assert.deepEqual(Object.keys(calls).sort(), names('function', false))
-assert.deepEqual(Object.keys(reads).sort(), names('function', true))
-assert.deepEqual(Object.keys(events).sort(), names('event'))
-assert.deepEqual(Object.keys(errors).sort(), names('error'))
+assert.deepEqual(Object.keys(allReads).sort(), names('function', true))
+assert.deepEqual(Object.keys(allEvents).sort(), names('event'))
+assert.deepEqual(Object.keys(allErrors).sort(), names('error'))
 const selectors = names('function').map((name) => vault.getFunction(name).selector)
 const topics = names('event').map((name) => vault.getEvent(name).topicHash)
 const codes = names('error').map((name) => vault.getError(name).selector)
@@ -290,28 +316,37 @@ for (const [name, named] of Object.entries(calls)) {
   hashes[constants[name]] = keccak256(data)
   sizes[constants[name]] = (data.length - 2) / 2
 }
-const readEntries = Object.entries(reads)
-hashes.READ_CALLS = keccak256(concat(readEntries.map(([name, [named]]) => encodeCall(name, named))))
-hashes.READ_ANSWERS = keccak256(
-  concat(readEntries.map(([name, [, answer]]) => encodeAnswer(name, answer)))
-)
+for (const [prefix, group] of [
+  ['', reads],
+  ['SETTINGS_', settingsReads],
+]) {
+  const entries = Object.entries(group)
+  hashes[prefix + 'READ_CALLS'] = keccak256(
+    concat(entries.map(([name, [named]]) => encodeCall(name, named)))
+  )
+  hashes[prefix + 'READ_ANSWERS'] = keccak256(
+    concat(entries.map(([name, [, answer]]) => encodeAnswer(name, answer)))
+  )
+}
 
-const logs = Object.entries(events).map(([name, named]) => {
+const encodeLog = ([name, named]) => {
   const values = ordered(entry('event', name).inputs, named, name)
   const log = vault.encodeEventLog(name, values)
   same(vault.decodeEventLog(name, log.data, log.topics), values, name)
   // The topic count shows where the topics end. Without it, moving a field changes no byte.
   return concat([word(BigInt(log.topics.length)), ...log.topics, log.data])
-})
-hashes.EVENTS = keccak256(concat(logs))
+}
+hashes.EVENTS = keccak256(concat(Object.entries(events).map(encodeLog)))
+hashes.SETTINGS_EVENTS = keccak256(concat(Object.entries(settingsEvents).map(encodeLog)))
 
-const refusals = Object.entries(errors).map(([name, named]) => {
+const encodeError = ([name, named]) => {
   const values = ordered(entry('error', name).inputs, named, name)
   const data = vault.encodeErrorResult(name, values)
   same(vault.decodeErrorResult(name, data), values, name)
   return data
-})
-hashes.ERRORS = keccak256(concat(refusals))
+}
+hashes.ERRORS = keccak256(concat(Object.entries(errors).map(encodeError)))
+hashes.SETTINGS_ERRORS = keccak256(concat(Object.entries(settingsErrors).map(encodeError)))
 
 if (check) {
   const test = read('../test/VaultAbi.t.sol')
@@ -325,7 +360,7 @@ if (check) {
   console.log('Hashes in the test checked:', Object.keys(hashes).length)
 } else {
   for (const [name, hash] of Object.entries(hashes)) {
-    console.log(name.padEnd(14), hash, sizes[name] ? `${sizes[name]} bytes` : '')
+    console.log(name.padEnd(21), hash, sizes[name] ? `${sizes[name]} bytes` : '')
   }
 }
 console.log(

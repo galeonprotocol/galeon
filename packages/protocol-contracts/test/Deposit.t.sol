@@ -91,7 +91,7 @@ contract DepositTest is VaultBase {
         }
         // The largest amount gets to the next checks.
         terms.value = (1 << 128) - 1;
-        refuse(abi.encodeWithSelector(V.CapExceeded.selector, (1 << 128) - 1, CAP));
+        refuse(abi.encodeWithSelector(V.DepositTooLarge.selector, (1 << 128) - 1, CAP));
         terms.fee = (1 << 128) - 1;
         refuse(invalidProof());
     }
@@ -163,7 +163,14 @@ contract DepositTest is VaultBase {
         refuse(invalidProof());
         terms.commitment = 124;
         terms.value = CAP + 1;
-        refuse(abi.encodeWithSelector(V.CapExceeded.selector, CAP + 1, CAP));
+        refuse(abi.encodeWithSelector(V.DepositTooLarge.selector, CAP + 1, CAP));
+        vm.prank(SETTINGS_ADMIN);
+        harness.setCap(CAP - 1);
+        terms.commitment = 124;
+        terms.value = CAP;
+        refuse(abi.encodeWithSelector(V.CapExceeded.selector, CAP, CAP - 1));
+        vm.prank(SETTINGS_ADMIN);
+        harness.setCap(CAP);
         harness.setTotalOwed(CAP - 75e6);
         terms.commitment = 124;
         refuse(invalidProof());

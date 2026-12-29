@@ -1,0 +1,52 @@
+FixedGaleonVault
+function acceptSettingsAdmin() nonpayable
+function fixedValues() view returns ((address token, uint256 settingsMax, uint64 version, bytes32 configId, address hash2, address hash3, address depositVerifier, address withdrawalVerifier, address publicReturnVerifier))
+function nameSettingsAdmin(address pending) nonpayable
+function setApprovalsEncryptionKey(bytes32 newKey) nonpayable
+function setApprovalsPublisher(address newPublisher) nonpayable
+function setCap(uint256 newCap) nonpayable
+function setMaxDeposit(uint256 newMaxDeposit) nonpayable
+error CallerNotPendingAdmin(address caller)
+error CallerNotSettingsAdmin(address caller)
+error PublisherIsAdmin(address account)
+error ReentrantCall()
+error SettingTooHigh(uint256 value, uint256 settingsMax)
+error WrongSetting()
+error ZeroEncryptionKey()
+UpgradeableGaleonVault
+function UPGRADE_INTERFACE_VERSION() view returns (string)
+function acceptSettingsAdmin() nonpayable
+function acceptUpgradeAdmin() nonpayable
+function fixedValues() view returns ((address token, uint256 settingsMax, uint64 version, bytes32 configId, address hash2, address hash3, address depositVerifier, address withdrawalVerifier, address publicReturnVerifier))
+function giveUpUpgrades() nonpayable
+function initialize((uint256 cap, uint256 maxDeposit, address approvalsPublisher, bytes32 approvalsEncryptionKey, address settingsAdmin) first, address firstUpgradeAdmin) nonpayable
+function nameSettingsAdmin(address pending) nonpayable
+function nameUpgradeAdmin(address pending) nonpayable
+function proxiableUUID() view returns (bytes32)
+function setApprovalsEncryptionKey(bytes32 newKey) nonpayable
+function setApprovalsPublisher(address newPublisher) nonpayable
+function setCap(uint256 newCap) nonpayable
+function setMaxDeposit(uint256 newMaxDeposit) nonpayable
+function upgradeToAndCall(address newImplementation, bytes data) payable
+event Initialized(uint64 version)
+event Upgraded(address indexed implementation)
+error AddressEmptyCode(address target)
+error CallerNotPendingAdmin(address caller)
+error CallerNotSettingsAdmin(address caller)
+error CallerNotUpgradeAdmin(address caller)
+error ERC1967InvalidImplementation(address implementation)
+error ERC1967NonPayable()
+error FailedCall()
+error FixedValueChanged(uint256 position)
+error InvalidInitialization()
+error NotAVault(address account)
+error NotInitializing()
+error PublisherIsAdmin(address account)
+error ReentrantCall()
+error ReleaseNotHigher(uint64 current, uint64 offered)
+error SettingTooHigh(uint256 value, uint256 settingsMax)
+error StateChanged()
+error UUPSUnauthorizedCallContext()
+error UUPSUnsupportedProxiableUUID(bytes32 slot)
+error WrongSetting()
+error ZeroEncryptionKey()

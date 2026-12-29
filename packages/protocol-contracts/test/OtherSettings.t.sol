@@ -2,6 +2,8 @@
 // Provenance: P-049
 pragma solidity 0.8.39;
 
+import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
+
 import {Bindings} from "../src/Bindings.sol";
 import {GaleonVault} from "../src/GaleonVault.sol";
 import {IGaleonVault as V} from "../src/IGaleonVault.sol";
@@ -15,6 +17,8 @@ import {VaultHarness} from "./VaultBase.sol";
 contract OtherSettingsTest is RealCalls {
     bytes32 constant OTHER_CONFIG = keccak256("another configuration file");
     uint256 constant OTHER_CAP = 100e6; // the value of D1
+    uint256 constant OTHER_MAX_DEPOSIT = 50e6; // the value of D2
+    uint256 constant OTHER_MAX = 200e6;
     uint256 constant OTHER_BLOCK = 777;
 
     TestUsdc otherUsdc;
@@ -23,7 +27,7 @@ contract OtherSettingsTest is RealCalls {
     /// @dev Remembers the chain without the vault, so that another one can get its address.
     function newVault() internal override returns (GaleonVault created) {
         uint256 start = vm.snapshotState();
-        created = new GaleonVault(settings);
+        created = super.newVault();
         beforeVault = start;
     }
 
@@ -33,12 +37,15 @@ contract OtherSettingsTest is RealCalls {
 
     function second() internal returns (VaultHarness) {
         otherUsdc = new TestUsdc();
-        settings.token = address(otherUsdc);
-        settings.cap = OTHER_CAP;
-        settings.version = 2;
-        settings.configId = OTHER_CONFIG;
-        settings.approvalsPublisher = STRANGER;
-        settings.approvalsEncryptionKey = bytes32(uint256(9));
+        fixedValues.token = address(otherUsdc);
+        fixedValues.settingsMax = OTHER_MAX;
+        fixedValues.version = 2;
+        fixedValues.configId = OTHER_CONFIG;
+        firstSettings.cap = OTHER_CAP;
+        firstSettings.maxDeposit = OTHER_MAX_DEPOSIT;
+        firstSettings.approvalsPublisher = STRANGER;
+        firstSettings.approvalsEncryptionKey = bytes32(uint256(9));
+        firstSettings.settingsAdmin = DESTINATION;
         vm.roll(OTHER_BLOCK);
         return newHarness();
     }
@@ -49,6 +56,9 @@ contract OtherSettingsTest is RealCalls {
         vm.roll(OTHER_BLOCK + 5);
         require(other.token() == address(otherUsdc) && address(otherUsdc) != USDC, "token");
         eq(other.cap(), OTHER_CAP, "cap");
+        eq(other.maxDeposit(), OTHER_MAX_DEPOSIT, "largest deposit");
+        eq(other.settingsMax(), OTHER_MAX, "maximum");
+        require(other.settingsAdmin() == DESTINATION, "settings admin");
         eq(other.version(), 2, "version");
         require(other.configId() == OTHER_CONFIG, "configId");
         require(other.approvalsPublisher() == STRANGER, "publisher");
@@ -102,7 +112,7 @@ contract OtherSettingsTest is RealCalls {
     // Another vault in the place of the usual one, with one setting changed and real proofs
     // ---------------------------------------------------------------------------------------------
 
-    /// @dev Goes back to before the usual vault. The caller changes `settings`, then calls `place`.
+    /// @dev Goes back to before the usual vault. The caller changes a setting, then calls `place`.
     function removeVault() internal {
         vm.revertToState(beforeVault);
         otherUsdc = new TestUsdc();
@@ -110,8 +120,10 @@ contract OtherSettingsTest is RealCalls {
 
     /// @dev With what the calls below need: roots, money, and an allowance of both tokens.
     function place() internal returns (VaultHarness placed) {
+        address code = address(new VaultHarness(fixedValues));
+        bytes memory start = startCall();
         vm.prank(DEPLOYER);
-        placed = new VaultHarness(settings);
+        placed = VaultHarness(address(new ERC1967Proxy(code, start)));
         require(address(placed) == VAULT, "address");
         TestUsdc[2] memory tokens = [usdc, otherUsdc];
         for (uint256 i; i < 2; i++) {
@@ -124,7 +136,7 @@ contract OtherSettingsTest is RealCalls {
         placed.setRoot(V.Tree.State, w.roots.state);
         placed.setRoot(V.Tree.Keystore, returnCall(Id.P3).terms.keystoreRoot);
         placed.setRoot(V.Tree.Keystore, w.roots.keystore);
-        vm.prank(settings.approvalsPublisher);
+        vm.prank(firstSettings.approvalsPublisher);
         placed.publishApprovals(w.roots.approved, 2);
     }
 
@@ -166,7 +178,7 @@ contract OtherSettingsTest is RealCalls {
 
     function testConfigIdWithRealProofs() external {
         removeVault();
-        settings.configId = OTHER_CONFIG;
+        fixedValues.configId = OTHER_CONFIG;
         VaultHarness placed = place();
         tryAlone(placed, Id.D1, abi.encodeWithSelector(V.InvalidProof.selector));
         tryAlone(placed, Id.W1, abi.encodeWithSelector(V.InvalidProof.selector));
@@ -186,7 +198,7 @@ contract OtherSettingsTest is RealCalls {
 
     function testTokenWithRealProofs() external {
         removeVault();
-        settings.token = address(otherUsdc);
+        fixedValues.token = address(otherUsdc);
         VaultHarness placed = place();
         Id[4] memory ids = [Id.D1, Id.W1, Id.P2, Id.P3];
         for (uint256 i; i < 4; i++) {
@@ -196,12 +208,22 @@ contract OtherSettingsTest is RealCalls {
 
     function testCapWithRealProofs() external {
         removeVault();
-        settings.cap = OTHER_CAP;
+        firstSettings.cap = OTHER_CAP;
         VaultHarness placed = place();
         bytes memory data = dataOf(Id.D1);
         vm.prank(FUNDER);
         (bool accepted,) = VAULT.call(data);
         require(accepted && placed.totalOwed() == OTHER_CAP, "the cap itself fits");
         tryAlone(placed, Id.D2, abi.encodeWithSelector(V.CapExceeded.selector, 50e6, 0));
+    }
+
+    function testMaxDepositWithRealProofs() external {
+        removeVault();
+        firstSettings.maxDeposit = OTHER_MAX_DEPOSIT;
+        VaultHarness placed = place();
+        bytes memory error_ =
+            abi.encodeWithSelector(V.DepositTooLarge.selector, 100e6, OTHER_MAX_DEPOSIT);
+        tryAlone(placed, Id.D1, error_);
+        tryAlone(placed, Id.D2, ""); // the largest deposit itself fits
     }
 }

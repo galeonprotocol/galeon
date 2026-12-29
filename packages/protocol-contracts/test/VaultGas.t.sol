@@ -4,23 +4,29 @@ pragma solidity 0.8.39;
 
 import {GaleonVault} from "../src/GaleonVault.sol";
 import {IGaleonVault as V} from "../src/IGaleonVault.sol";
+import {UpgradeableGaleonVault} from "../src/UpgradeableGaleonVault.sol";
+import {SecondRelease} from "./LaterReleases.sol";
 import {RealCalls} from "./RealCalls.sol";
 import {VaultHarness} from "./VaultBase.sol";
 
 /// @notice Compares the gas of whole transactions with `snapshots/VaultGas.json`. Each call is its own
 /// transaction, so the gas includes the 21,000 of a transaction and its data. Every proof is real. The
-/// harness is at the vault's address and only sets sizes, roots and totals. Its extra functions add
-/// under 100 gas to a call. The USDC is the test one:
-/// the real one is a proxy and costs more for each transfer.
+/// harness is the code behind the vault's address and only sets sizes, roots and totals. Its extra
+/// functions add under 100 gas to a call. The USDC is the test one: the real one is a proxy and costs more
+/// for each transfer.
 /// forge-config: default.isolate = true
 contract VaultGasTest is RealCalls {
     uint256 constant TYPICAL = 0x155555; // a place in the state tree that needs 11 hashes
 
     VaultHarness harness;
 
-    function newVault() internal override returns (GaleonVault) {
-        harness = new VaultHarness(settings);
-        return harness;
+    function newCode() internal override returns (address) {
+        return address(new VaultHarness(fixedValues));
+    }
+
+    function newVault() internal override returns (GaleonVault created) {
+        created = super.newVault();
+        harness = VaultHarness(address(created));
     }
 
     function setUp() public override {
@@ -134,6 +140,50 @@ contract VaultGasTest is RealCalls {
         harness.setRoot(V.Tree.Keystore, 6);
         owe();
         measure(Id.P2, "publicReturn 3 worst, signed, with a fee");
+    }
+
+    /// @dev Each setting and admin gets another value, and none goes back to zero.
+    function testSettings() external {
+        asAdmin(SETTINGS_ADMIN, abi.encodeCall(GaleonVault.setCap, (5)), "setCap");
+        asAdmin(SETTINGS_ADMIN, abi.encodeCall(GaleonVault.setMaxDeposit, (5)), "setMaxDeposit");
+        asAdmin(
+            SETTINGS_ADMIN,
+            abi.encodeCall(GaleonVault.setApprovalsPublisher, (STRANGER)),
+            "setApprovalsPublisher"
+        );
+        asAdmin(
+            SETTINGS_ADMIN,
+            abi.encodeCall(GaleonVault.setApprovalsEncryptionKey, (bytes32(uint256(5)))),
+            "setApprovalsEncryptionKey"
+        );
+    }
+
+    function testHandover() external {
+        bytes memory data = abi.encodeCall(GaleonVault.nameSettingsAdmin, (DESTINATION));
+        asAdmin(SETTINGS_ADMIN, data, "settings admin 1 name");
+        data = abi.encodeCall(GaleonVault.acceptSettingsAdmin, ());
+        asAdmin(DESTINATION, data, "settings admin 2 accept");
+        data = abi.encodeCall(UpgradeableGaleonVault.nameUpgradeAdmin, (DESTINATION));
+        asAdmin(UPGRADE_ADMIN, data, "upgrade admin 1 name");
+        data = abi.encodeCall(UpgradeableGaleonVault.acceptUpgradeAdmin, ());
+        asAdmin(DESTINATION, data, "upgrade admin 2 accept");
+        data = abi.encodeCall(UpgradeableGaleonVault.giveUpUpgrades, ());
+        asAdmin(DESTINATION, data, "upgrade admin 3 give up");
+    }
+
+    /// @dev Of a vault in use, without a call to the new code.
+    function testUpgrade() external {
+        typical(Id.W1);
+        address next = address(new SecondRelease(fixedValues));
+        bytes memory data = abi.encodeCall(UpgradeableGaleonVault.upgradeToAndCall, (next, ""));
+        asAdmin(UPGRADE_ADMIN, data, "upgradeToAndCall");
+    }
+
+    function asAdmin(address sender, bytes memory data, string memory name) internal {
+        vm.prank(sender);
+        (bool accepted,) = VAULT.call(data);
+        require(accepted, "refused");
+        vm.snapshotGasLastFrame("VaultGas", name);
     }
 
     /// @dev More than any call pays out, so that no slot goes back to zero and gets a refund.

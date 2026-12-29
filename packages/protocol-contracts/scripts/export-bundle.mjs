@@ -20,6 +20,7 @@ import { keccak, rpc, same } from '../local/chain.mjs'
 import { checkSettings } from '../local/deploy.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
+const PROXY = 'node_modules/@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol'
 const COPIED = ['README.md', 'chain.mjs', 'deploy.mjs', 'local.mjs']
 const readJson = (path) => JSON.parse(readFileSync(join(root, path), 'utf8'))
 const sha256 = (hex) =>
@@ -29,7 +30,7 @@ const sha256 = (hex) =>
 
 function build(folder) {
   const args = ['--ast', '--out', join(folder, 'out'), '--cache-path', join(folder, 'cache')]
-  execFileSync('forge', ['build', 'src', 'test/TestUsdc.sol', ...args], {
+  execFileSync('forge', ['build', 'src', 'test/TestUsdc.sol', PROXY, ...args], {
     cwd: root,
     stdio: 'pipe', // an error shows what it caught
   })
@@ -47,14 +48,14 @@ function immutableNames(node, names = {}) {
   return names
 }
 
-/** Where the deployed vault holds each fixed setting: name to byte offsets of 32-byte words. */
-function immutables(artifact) {
-  const names = { ...immutableNames(artifact('VaultTrees').ast) }
-  immutableNames(artifact('GaleonVault').ast, names)
+/** Where the deployed code holds each fixed value: name to byte offsets of 32-byte words. */
+function immutables(artifact, contract) {
+  const names = {}
+  for (const source of ['VaultTrees', 'GaleonVault', 'UUPSUpgradeable']) {
+    immutableNames(artifact(source).ast, names)
+  }
   const places = {}
-  for (const [id, list] of Object.entries(
-    artifact('GaleonVault').deployedBytecode.immutableReferences
-  )) {
+  for (const [id, list] of Object.entries(contract.deployedBytecode.immutableReferences)) {
     if (!names[id] || list.some(({ length }) => length !== 32)) {
       throw new Error('Unknown immutable: ' + id)
     }
@@ -132,7 +133,11 @@ const generated = {
   withdrawalVerifier: verifiers.withdrawal.creationCode,
   publicReturnVerifier: verifiers.publicReturn.creationCode,
 }
-const vault = artifact('GaleonVault')
+const vault = artifact('UpgradeableGaleonVault')
+const proxy = artifact('ERC1967Proxy')
+if (Object.keys(proxy.deployedBytecode.immutableReferences ?? {}).length) {
+  throw new Error('The proxy has fixed values')
+}
 const usdc = artifact('TestUsdc')
 const runtime = await deployedCodes({ ...generated, testUsdc: usdc.bytecode.object })
 if (!same(runtime.testUsdc, usdc.deployedBytecode.object)) {
@@ -152,11 +157,13 @@ const add = (name, creationCode, runtimeCode, more) => {
 }
 for (const [name, code] of Object.entries(generated)) add(name, code, runtime[name])
 add('testUsdc', usdc.bytecode.object, runtime.testUsdc, { selectors: usdc.methodIdentifiers })
-// Its code has zeros where the settings go, so the hash of a deployed vault is another one.
-add('vault', vault.bytecode.object, vault.deployedBytecode.object, {
-  immutables: immutables(artifact),
+// Its code has zeros where the fixed values go, so the hash of the deployed code is another one.
+add('vaultCode', vault.bytecode.object, vault.deployedBytecode.object, {
+  immutables: immutables(artifact, vault),
   selectors: vault.methodIdentifiers,
 })
+// The vault itself is OpenZeppelin's proxy. Its code is the same for every vault.
+add('vault', proxy.bytecode.object, proxy.deployedBytecode.object)
 
 mkdirSync(folder) // fails if it exists, so nothing is replaced
 const write = (name, value) =>

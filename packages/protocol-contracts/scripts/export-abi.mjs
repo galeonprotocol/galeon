@@ -3,18 +3,32 @@
 //
 // Writes the vault's ABI for the app and the relay, here and as a copy in packages/vault-abi. With
 // --check, fails if the file is out of date, or if the copy is missing or differs from it by one byte.
-// Both fail if an entry differs from abi/entries.txt, the reviewed list, or if the vault has a call that
-// isn't there. Nothing writes that list: a
-// person edits it, so a change to the ABI always shows up there as a readable line.
+//
+// Both also compare three lists in abi/, which only people edit, so a change always shows up there as a
+// readable line:
+//
+//   entries.txt        the exported ABI: what an app or the relay can use
+//   other-entries.txt  everything else the two vaults have, such as the calls of the admins
+//   storage.txt        where the vault keeps each variable. A later release may only add lines at the end
+//                      of a group
+//
+//   node scripts/export-abi.mjs [--check] [--build <folder>]
+//
+// It builds in the usual folders unless --build names another one.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { isDeepStrictEqual } from 'node:util'
+import { join, resolve } from 'node:path'
+import { isDeepStrictEqual, parseArgs } from 'node:util'
 
 const root = new URL('..', import.meta.url)
 const file = new URL('abi/GaleonVault.json', root)
 const copy = new URL('../vault-abi/GaleonVault.json', root)
-const list = new URL('abi/entries.txt', root)
-const check = process.argv[2] === '--check'
+const { values } = parseArgs({
+  options: { check: { type: 'boolean', default: false }, build: { type: 'string' } },
+})
+const { check } = values
+const folder = values.build && resolve(values.build)
+const places = folder ? ['--out', join(folder, 'out'), '--cache-path', join(folder, 'cache')] : []
 
 const field = ({ type, name, indexed, components }) => {
   const shown = components ? type.replace('tuple', `(${fields(components)})`) : type
@@ -31,14 +45,28 @@ const line = ({ type, name, inputs, outputs, stateMutability, anonymous }) =>
     .filter(Boolean)
     .join(' ')
 
-const inspect = (contract) =>
+const inspect = (source, contract, what) =>
   JSON.parse(
-    execFileSync('forge', ['inspect', `src/${contract}.sol:${contract}`, 'abi', '--json'], {
+    execFileSync('forge', ['inspect', `src/${source}.sol:${contract}`, what, '--json', ...places], {
       cwd: root,
       encoding: 'utf8',
     })
   )
-const abi = inspect('IGaleonVault')
+
+/** Fails with the lines that differ. */
+function compare(what, name, actual) {
+  const reviewed = readFileSync(new URL('abi/' + name, root), 'utf8')
+    .trimEnd()
+    .split('\n')
+  if (isDeepStrictEqual(reviewed, actual)) return
+  const removed = reviewed.filter((entry) => !actual.includes(entry)).map((entry) => '- ' + entry)
+  const added = actual.filter((entry) => !reviewed.includes(entry)).map((entry) => '+ ' + entry)
+  const changes = [...removed, ...added].join('\n') || 'Same lines, repeated or in another order'
+  throw new Error(`${what} differs from the reviewed list, abi/${name}:\n${changes}`)
+}
+
+// The ABI of the vault with upgrades. The other vault lacks the reads and events of the second interface.
+const abi = inspect('IGaleonVault', 'IUpgradeableGaleonVault', 'abi')
 
 if (!check) {
   for (const target of [file, copy]) {
@@ -47,31 +75,47 @@ if (!check) {
   }
   console.log('Exported ABI and its copy written:', abi.length, 'entries')
 }
+compare('The ABI', 'entries.txt', abi.map(line))
 
-const reviewed = readFileSync(list, 'utf8').trimEnd().split('\n')
-const actual = abi.map(line)
-if (!isDeepStrictEqual(reviewed, actual)) {
-  const removed = reviewed.filter((entry) => !actual.includes(entry)).map((entry) => '- ' + entry)
-  const added = actual.filter((entry) => !reviewed.includes(entry)).map((entry) => '+ ' + entry)
-  const changes = [...removed, ...added].join('\n') || 'Same entries, repeated or in another order'
-  throw new Error('The ABI differs from the reviewed list, abi/entries.txt:\n' + changes)
-}
-
-// The vault has exactly the entries of the interface, its constructor and two errors of its own, so
-// it has no call that the reviewed list doesn't show. A read may be `pure` in the vault.
-const EXTRA = ['error ReentrantCall()', 'error WrongSetting()']
+// Each vault has every entry of its interface. What else it has is in the second list, so neither has a
+// call that no list shows. A read may be `pure` in the vault.
 const signature = (entry) =>
   line(entry)
     .replace(/ returns .*/, '')
     .replace(/ pure$/, ' view')
-const deployed = inspect('GaleonVault')
-  .filter(({ type }) => type !== 'constructor')
-  .map(signature)
-const expected = [...abi.map(signature), ...EXTRA]
-if (!isDeepStrictEqual(deployed.sort(), expected.sort())) {
-  const known = new Set(expected)
-  const others = deployed.filter((entry) => !known.has(entry))
-  throw new Error('The vault and its interface differ. Only in the vault: ' + others.join(', '))
+const others = [
+  ['FixedGaleonVault', inspect('IGaleonVault', 'IGaleonVault', 'abi')],
+  ['UpgradeableGaleonVault', abi],
+].flatMap(([contract, described]) => {
+  const known = new Set(described.map(signature))
+  const deployed = inspect(contract, contract, 'abi')
+  const found = new Set(deployed.map(signature))
+  const missing = [...known].filter((entry) => !found.has(entry))
+  if (missing.length) throw new Error(`${contract} lacks: ${missing.join(', ')}`)
+  const rest = deployed.filter((entry) => entry.type !== 'constructor')
+  return [contract, ...rest.filter((entry) => !known.has(signature(entry))).map(line)]
+})
+compare('What else the vaults have', 'other-entries.txt', others)
+
+/** Every stored variable: slot, byte offset, name and type. Then the fields of each struct. */
+function storageOf(contract) {
+  const { storage, types } = inspect(contract, contract, 'storageLayout')
+  // A variable with a slot of its own (ERC-7201) has a far one, and a longer type.
+  const slot = (value) => (BigInt(value) < 2n ** 64n ? value : '0x' + BigInt(value).toString(16))
+  const type = (id) => (types[id] ?? types[id.split('::').at(-1)])?.label ?? id
+  const row = (item) => `${slot(item.slot)} +${item.offset} ${item.label}: ${type(item.type)}`
+  const structs = Object.values(types)
+    .filter(({ members }) => members)
+    .sort((a, b) => (a.label < b.label ? -1 : 1))
+    .flatMap(({ label, members }) => [label, ...members.map((member) => '  ' + row(member))])
+  return { variables: storage.map(row), structs }
+}
+const { variables, structs } = storageOf('UpgradeableGaleonVault')
+compare('The storage', 'storage.txt', [...variables, ...structs])
+const without = storageOf('FixedGaleonVault')
+const shared = variables.filter((entry) => !entry.startsWith('0x'))
+if (!isDeepStrictEqual(without.variables, shared)) {
+  throw new Error('The vault without upgrades stores its variables in other places')
 }
 
 if (check) {
@@ -86,4 +130,5 @@ if (check) {
     throw new Error('packages/vault-abi/GaleonVault.json differs from abi/. Run pnpm abi:export')
   }
   console.log('Exported ABI and its copy checked:', abi.length, 'entries')
+  console.log('Storage checked:', variables.length, 'variables')
 }

@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { isLocal, keccak, requireLocalAnvil, rpc } from './chain.mjs'
+import { isLocal, keccak, requireLocalAnvil, rpc, send, word } from './chain.mjs'
 import {
   check,
   checkRecord,
@@ -88,13 +88,16 @@ test('--send deploys, checks and writes the record, which --check accepts', asyn
   assert.equal(record.chainId, 84532)
   assert.equal(record.configId, settings.configId)
   assert.equal(record.version, 1)
-  assert.equal(record.deploymentBlock, 7)
+  assert.equal(record.release, 1)
+  assert.equal(record.deploymentBlock, 8) // of the vault, one after its code
   assert.equal(record.tokenIsTest, true)
   assert.deepEqual(Object.keys(record.codeHashes), Object.keys(record.addresses))
   for (const [name, address] of Object.entries(record.addresses)) {
     const code = await rpc(URL_, 'eth_getCode', address, 'latest')
     assert.equal(record.codeHashes[name], keccak(code), name)
   }
+  assert.notEqual(record.codeHashes.vault, record.codeHashes.vaultCode)
+  assert.equal(record.codeHashes.vault, contracts.vault.runtimeCodeKeccak256)
   assert.match(cli(...args, '--check'), /Checked/)
 
   // A second deployment doesn't replace the record, and sends nothing.
@@ -126,7 +129,7 @@ test('it refuses a token that is not a USDC with six decimals', async () => {
   await assert.rejects(deploy(URL_, wrong, contracts), /simulation failed at token symbol/)
   await assert.rejects(
     deploy(URL_, { ...settings, token: '0x' + '12'.repeat(20) }, contracts),
-    /simulation failed at vault/
+    /simulation failed at vaultCode/
   )
 })
 
@@ -179,17 +182,41 @@ test('it refuses wrong, missing and unknown settings', async () => {
     assert.throws(() => checkSettings(rest), new RegExp('setting: ' + name))
   }
   for (const wrong of [
-    { cap: '0' },
-    { cap: String(2n ** 128n) },
+    { settingsMax: '0' },
+    { settingsMax: String(2n ** 128n) },
+    { cap: '-1' },
+    { cap: '01' },
+    { maxDeposit: '1.5' },
+    { settingsAdmin: '0x' + '0'.repeat(40) },
+    { upgradeAdmin: '0x' + '0'.repeat(40) },
     { version: 0 },
     { token: '0x' + '0'.repeat(40) },
     { configId: '0x' + '0'.repeat(64) },
-    { approvalsPublisher: '0x' + '0'.repeat(40) },
+    { approvalsPublisher: '0x' },
     { approvalsEncryptionKey: '0x' + '0'.repeat(64) },
   ]) {
     assert.throws(() => checkSettings({ ...settings, ...wrong }), /Wrong or missing/)
   }
+  for (const name of ['cap', 'maxDeposit']) {
+    const wrong = { ...settings, [name]: String(BigInt(settings.settingsMax) + 1n) }
+    assert.throws(() => checkSettings(wrong), /above settingsMax/)
+    await assert.rejects(deploy(URL_, wrong, contracts), /simulation failed at vault:/)
+  }
+  for (const name of ['settingsAdmin', 'upgradeAdmin']) {
+    const wrong = { ...settings, [name]: settings.approvalsPublisher }
+    assert.throws(() => checkSettings(wrong), /approvalsPublisher is also the/)
+    await assert.rejects(deploy(URL_, wrong, contracts), /simulation failed at vault:/)
+  }
   await assert.rejects(deploy(URL_, { ...settings, chainId: 8453 }, contracts), /for chain 8453/)
+})
+
+test('deposits can be closed and no publisher named from the start', async () => {
+  const none = '0x' + '0'.repeat(40)
+  // One account may have both admin roles.
+  const both = { settingsAdmin: settings.upgradeAdmin }
+  const closed = { ...settings, ...both, cap: '0', maxDeposit: '0', approvalsPublisher: none }
+  const record = await deploy(URL_, checkSettings(closed), contracts)
+  await checkRecord(URL_, closed, contracts, record)
 })
 
 test('it only deploys the configId that it calculates from config.json', async () => {
@@ -229,9 +256,9 @@ test('the simulation notices other code before anything is sent', async () => {
   const swapped = copy(contracts)
   swapped.depositVerifier = contracts.withdrawalVerifier
   swapped.withdrawalVerifier = contracts.depositVerifier
-  await assert.rejects(deploy(URL_, settings, swapped), /simulation failed at vault/)
+  await assert.rejects(deploy(URL_, settings, swapped), /simulation failed at vaultCode/)
 
-  for (const name of ['hash2', 'publicReturnVerifier', 'vault']) {
+  for (const name of ['hash2', 'publicReturnVerifier', 'vaultCode', 'vault']) {
     const other = copy(contracts)
     const last = other[name].runtimeCode.endsWith('0') ? '1' : '0'
     other[name].runtimeCode = other[name].runtimeCode.slice(0, -1) + last
@@ -242,28 +269,37 @@ test('the simulation notices other code before anything is sent', async () => {
 
 test('the check notices changed code, and any setting that differs', async () => {
   const record = await deploy(URL_, settings, contracts)
-  const { vault } = record.addresses
   const plan = {
     settings,
     at: { ...record.addresses, testUsdc: record.addresses.token },
     steps: Object.keys(contracts).map((name) => ({ name })),
   }
   await check(URL_, plan, contracts, record.deploymentBlock, true)
-  for (const change of [
-    { cap: '10000000001' },
-    { version: 2 },
-    { configId: '0x' + '11'.repeat(32) },
-    { approvalsPublisher: settings.deployer },
-    { approvalsEncryptionKey: '0x' + '22'.repeat(32) },
+  const code = /Other code/
+  for (const [change, expected] of [
+    [{ settingsMax: '10000000001' }, code],
+    [{ version: 2 }, code],
+    [{ configId: '0x' + '11'.repeat(32) }, code],
+    [{ cap: '10000000001' }, /vault cap/],
+    [{ maxDeposit: '1' }, /vault maxDeposit/],
+    [{ approvalsPublisher: settings.deployer }, /vault approvalsPublisher/],
+    [{ approvalsEncryptionKey: '0x' + '22'.repeat(32) }, /vault approvalsEncryptionKey/],
+    [{ settingsAdmin: settings.deployer }, /vault settingsAdmin/],
+    [{ upgradeAdmin: settings.deployer }, /vault upgradeAdmin/],
   ]) {
     const other = { ...plan, settings: { ...settings, ...change } }
-    await assert.rejects(check(URL_, other, contracts, record.deploymentBlock, true), /Other code/)
+    await assert.rejects(check(URL_, other, contracts, record.deploymentBlock, true), expected)
     await assert.rejects(
       checkRecord(URL_, { ...settings, ...change }, contracts, record),
       /The record has another/
     )
   }
-  await assert.rejects(check(URL_, plan, contracts, record.deploymentBlock + 1, true), /Other code/)
+  await assert.rejects(
+    check(URL_, plan, contracts, record.deploymentBlock + 1, true),
+    /vault deploymentBlock/
+  )
+  const later = { ...record, release: 2 }
+  await assert.rejects(checkRecord(URL_, settings, contracts, later), /another release/)
 
   // The code holds the addresses of the verifiers, so it shows which ones the vault uses.
   const { depositVerifier, withdrawalVerifier } = plan.at
@@ -279,9 +315,46 @@ test('the check notices changed code, and any setting that differs', async () =>
     /Other code/
   )
 
-  const code = await rpc(URL_, 'eth_getCode', vault, 'latest')
-  await rpc(URL_, 'anvil_setCode', vault, code.slice(0, -2) + '00')
-  await assert.rejects(checkRecord(URL_, settings, contracts, record), /local build: vault/)
+  for (const name of ['vaultCode', 'vault']) {
+    const address = record.addresses[name]
+    const found = await rpc(URL_, 'eth_getCode', address, 'latest')
+    const last = found.endsWith('00') ? '01' : '00'
+    await rpc(URL_, 'anvil_setCode', address, found.slice(0, -2) + last)
+    const expected = new RegExp('local build: ' + name + '$')
+    await assert.rejects(checkRecord(URL_, settings, contracts, record), expected)
+    await rpc(URL_, 'anvil_setCode', address, found)
+  }
+  await checkRecord(URL_, settings, contracts, record)
+})
+
+test('the check names what an admin has changed since the deployment', async () => {
+  const record = await deploy(URL_, settings, contracts)
+  const { vault, vaultCode } = record.addresses
+  const { selectors } = contracts.vaultCode
+  const call = async (from, signature, ...values) => {
+    await rpc(URL_, 'anvil_setBalance', from, '0xde0b6b3a7640000')
+    const data = '0x' + selectors[signature] + values.map(word).join('')
+    await send(URL_, { from, to: vault, data, gas: '0x7a120' })
+  }
+  const refused = (expected) =>
+    assert.rejects(checkRecord(URL_, settings, contracts, record), expected)
+  await call(settings.settingsAdmin, 'setCap(uint256)', 5)
+  await refused(/vault cap/)
+  await call(settings.settingsAdmin, 'setCap(uint256)', BigInt(settings.cap))
+  await call(settings.settingsAdmin, 'nameSettingsAdmin(address)', settings.deployer)
+  await refused(/vault pendingSettingsAdmin/)
+  await call(settings.settingsAdmin, 'nameSettingsAdmin(address)', '0x' + '0'.repeat(40))
+  await call(settings.upgradeAdmin, 'nameUpgradeAdmin(address)', settings.deployer)
+  await refused(/vault pendingUpgradeAdmin/)
+  await call(settings.upgradeAdmin, 'nameUpgradeAdmin(address)', '0x' + '0'.repeat(40))
+  await checkRecord(URL_, settings, contracts, record)
+
+  // Another copy of the same code gives the same answers. Only the place where the proxy keeps the address
+  // of its code can show the difference before anyone asks.
+  const slot = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc'
+  assert.equal(await rpc(URL_, 'eth_getStorageAt', vault, slot, 'latest'), '0x' + word(vaultCode))
+  await rpc(URL_, 'anvil_setStorageAt', vault, slot, '0x' + word(settings.deployer))
+  await refused(/runs other code/)
 })
 
 test('the bundle has the exported ABI, matching hashes and no contract source', () => {
@@ -295,7 +368,7 @@ test('the bundle has the exported ABI, matching hashes and no contract source', 
     assert.equal(contract.runtimeCodeKeccak256, keccak(contract.runtimeCode), name)
   }
   const names = ['hash2', 'hash3', 'depositVerifier', 'withdrawalVerifier', 'publicReturnVerifier']
-  assert.deepEqual(Object.keys(contracts), [...names, 'testUsdc', 'vault'])
+  assert.deepEqual(Object.keys(contracts), [...names, 'testUsdc', 'vaultCode', 'vault'])
   assert.equal(/pragma solidity/.test(readFileSync(join(folder, 'contracts.json'), 'utf8')), false)
   // It never replaces a folder.
   const again = () =>

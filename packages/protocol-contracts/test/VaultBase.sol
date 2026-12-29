@@ -2,19 +2,22 @@
 // Provenance: P-022
 pragma solidity 0.8.39;
 
+import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
+
 import {Bindings} from "../src/Bindings.sol";
 import {GaleonVault} from "../src/GaleonVault.sol";
 import {IGaleonVault as V} from "../src/IGaleonVault.sol";
 import {LeanTree} from "../src/LeanTree.sol";
 import {IPoseidon2, IPoseidon3} from "../src/Poseidon.sol";
+import {UpgradeableGaleonVault} from "../src/UpgradeableGaleonVault.sol";
 import {IDepositVerifier, IPublicReturnVerifier, IWithdrawalVerifier} from "../src/Verifiers.sol";
 import {TestUsdc} from "./TestUsdc.sol";
 import {TreeBase, Vm} from "./TreeBase.sol";
 
 /// @notice The vault with its counters and records open to tests, to reach limits that would take
 /// hundreds of thousands of calls. It changes no check, and it only deploys on Foundry's local chain.
-contract VaultHarness is GaleonVault {
-    constructor(Settings memory settings) GaleonVault(settings) {
+contract VaultHarness is UpgradeableGaleonVault {
+    constructor(Fixed memory values) UpgradeableGaleonVault(values) {
         require(block.chainid == 31337, "tests only");
     }
 
@@ -62,6 +65,7 @@ contract VaultHarness is GaleonVault {
 
 /// @notice One fixed setting for every vault test: chain, addresses, times and accounts. Real proofs are
 /// made for it, so a change here makes them useless. The accounts are Foundry's public test accounts.
+/// The vault is the real proxy of the library with the vault's code behind it.
 abstract contract VaultBase is TreeBase {
     string constant MNEMONIC = "test test test test test test test test test test test junk";
 
@@ -81,42 +85,49 @@ abstract contract VaultBase is TreeBase {
     address constant DESTINATION = 0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc;
     address constant FEE_RECIPIENT = 0x976EA74026E726554dB657fA54763abd0C3a0aa9;
     address constant STRANGER = 0x14dC79964da2C08b23698B3D3cc7Ca32193d9955;
+    address constant SETTINGS_ADMIN = address(0x5e77);
+    address constant UPGRADE_ADMIN = address(0xc0de);
     uint32 constant A = 2;
     uint32 constant B = 3;
     uint256 constant CURVE_ORDER =
         0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141; // of secp256k1
 
     // Contracts 5 and 6 of the deployer, after the two hashes and the three verifiers. The address of a
-    // contract depends on the account and the count only, so a change in the code doesn't move it.
+    // contract depends on the account and the count only, so a change in the code doesn't move it. The code
+    // behind the vault comes from another account, so that it doesn't use up a number.
     address constant USDC = 0x5FC8d32690cc91D4c39d9d3abcBD16989F875707;
     address constant VAULT = 0x0165878A594ca255338adfa4d48449f69242Eb8F;
 
-    GaleonVault.Settings settings;
+    GaleonVault.Fixed fixedValues;
+    GaleonVault.Start firstSettings;
     TestUsdc usdc;
     GaleonVault vault;
+    address vaultCode; // behind the proxy
 
     function setUp() public virtual override {
         require(block.chainid == CHAIN, "chain");
         vm.warp(START);
-        settings.hash2 = IPoseidon2(deployCode(creationCode(".poseidon2.creationCode")));
-        settings.hash3 = IPoseidon3(deployCode(creationCode(".poseidon3.creationCode")));
-        settings.depositVerifier = IDepositVerifier(deployCode(verifierCode("deposit")));
-        settings.withdrawalVerifier = IWithdrawalVerifier(deployCode(verifierCode("withdrawal")));
-        settings.publicReturnVerifier =
+        fixedValues.hash2 = IPoseidon2(deployCode(creationCode(".poseidon2.creationCode")));
+        fixedValues.hash3 = IPoseidon3(deployCode(creationCode(".poseidon3.creationCode")));
+        fixedValues.depositVerifier = IDepositVerifier(deployCode(verifierCode("deposit")));
+        fixedValues.withdrawalVerifier = IWithdrawalVerifier(deployCode(verifierCode("withdrawal")));
+        fixedValues.publicReturnVerifier =
             IPublicReturnVerifier(deployCode(verifierCode("publicReturn")));
         vm.prank(DEPLOYER);
         usdc = newUsdc();
-        settings.token = address(usdc);
-        settings.cap = CAP;
-        settings.version = 1;
-        settings.configId = CONFIG_ID;
-        settings.approvalsPublisher = PUBLISHER;
-        settings.approvalsEncryptionKey = APPROVALS_KEY;
-        vm.prank(DEPLOYER);
+        fixedValues.token = address(usdc);
+        fixedValues.settingsMax = CAP;
+        fixedValues.version = 1;
+        fixedValues.configId = CONFIG_ID;
+        firstSettings.cap = CAP;
+        firstSettings.maxDeposit = CAP;
+        firstSettings.approvalsPublisher = PUBLISHER;
+        firstSettings.approvalsEncryptionKey = APPROVALS_KEY;
+        firstSettings.settingsAdmin = SETTINGS_ADMIN;
         vault = newVault();
         require(address(usdc) == USDC && address(vault) == VAULT, "addresses");
-        hash2 = settings.hash2;
-        hash3 = settings.hash3;
+        hash2 = fixedValues.hash2;
+        hash3 = fixedValues.hash3;
     }
 
     function verifierCode(string memory name) internal view returns (bytes memory) {
@@ -134,14 +145,27 @@ abstract contract VaultBase is TreeBase {
         return new TestUsdc();
     }
 
-    /// @dev A test of limits puts the harness here instead. It gets the same address, so real proofs fit.
     function newVault() internal virtual returns (GaleonVault) {
-        return new GaleonVault(settings);
+        vaultCode = newCode();
+        bytes memory start = startCall();
+        vm.prank(DEPLOYER);
+        return GaleonVault(address(new ERC1967Proxy(vaultCode, start)));
+    }
+
+    /// @dev A test of limits puts the harness here instead. The vault gets the same address, so real proofs
+    /// fit.
+    function newCode() internal virtual returns (address) {
+        return address(new UpgradeableGaleonVault(fixedValues));
+    }
+
+    function startCall() internal view returns (bytes memory) {
+        return abi.encodeCall(UpgradeableGaleonVault.initialize, (firstSettings, UPGRADE_ADMIN));
     }
 
     /// @dev A vault whose records tests can set. It has another address, so real proofs don't fit it.
     function newHarness() internal returns (VaultHarness) {
-        return new VaultHarness(settings);
+        address code = address(new VaultHarness(fixedValues));
+        return VaultHarness(address(new ERC1967Proxy(code, startCall())));
     }
 
     // ---------------------------------------------------------------------------------------------

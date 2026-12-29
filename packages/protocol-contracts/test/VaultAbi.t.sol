@@ -2,7 +2,7 @@
 // Provenance: P-002
 pragma solidity 0.8.39;
 
-import {IGaleonVault as V} from "../src/IGaleonVault.sol";
+import {IGaleonVault as V, IUpgradeableGaleonVault as U} from "../src/IGaleonVault.sol";
 
 interface Vm {
     struct Log {
@@ -47,7 +47,7 @@ contract VaultAbiTest {
     uint256 constant DEADLINE = 1800000000;
 
     // Printed by scripts/abi-vectors.mjs, which also compares them with --check
-    bytes32 constant ABI = 0xa5da9a9a68018a7351acdd392fbaaa4e8fb7537fd1aea98d90069345e2ad6707;
+    bytes32 constant ABI = 0x437271fb33f3914279265843977390059041d35380b1eb52c7a09ce11b824176;
     bytes32 constant REGISTER = 0x93686eed35f46a038ba054f8cd0441bb7c92a1ce04a82d5a99664f95842efc8c;
     bytes32 constant DEPOSIT = 0x9699db35f23dfae82237401354d4582d2d8bd78efcc8096415be2aafa59fcb30;
     bytes32 constant PUBLISH = 0x7868fe521f45a8a43660ccde8f462bf67138dd59f09dc1d64d2211f0f861cdf2;
@@ -60,6 +60,16 @@ contract VaultAbiTest {
         0x58955426e26508679ca7774df81803f50e81a32f36cd3d78c71e886b370281e0;
     bytes32 constant EVENTS = 0x455884dbd1758f5aadc72551142db42ea5034b2189ec74107ea4719553a31c4d;
     bytes32 constant ERRORS = 0x4e9635b0f9b5e1dcb914adfaad677f487420cc7c3cce8f9da1d4ef17f7a48f8f;
+
+    // The reads, events and errors that came with changeable settings and upgrades.
+    bytes32 constant SETTINGS_READ_CALLS =
+        0xc78169ee406fe9780c540891b85e39e3cef8207c83d2a3326fd46042a683be96;
+    bytes32 constant SETTINGS_READ_ANSWERS =
+        0x0e33ff53a8895b8e4a51a43dc0d0cb12ea190a7e54705e57c939aff5924ed777;
+    bytes32 constant SETTINGS_EVENTS =
+        0x2852effe9d18bded431c989e25e2f5f56a13b264fab03d67d0c4e42ae2f9d87f;
+    bytes32 constant SETTINGS_ERRORS =
+        0xc53eface878f5c06ac62d9712ce4523842341bb29a72cae1c18572eee3864599;
 
     function filled(uint256 length, bytes1 value) internal pure returns (bytes memory out) {
         out = new bytes(length);
@@ -74,7 +84,7 @@ contract VaultAbiTest {
 
     /// @dev Reads what the compiler wrote for this run, not the exported file.
     function testWholeAbi() external view {
-        string memory artifact = vm.readFile("out/IGaleonVault.sol/IGaleonVault.json");
+        string memory artifact = vm.readFile("out/IGaleonVault.sol/IUpgradeableGaleonVault.json");
         string memory entries = vm.split(artifact, ",\"bytecode\":")[0];
         require(keccak256(bytes(entries)) == ABI, "ABI changed: run pnpm abi:check");
     }
@@ -251,22 +261,62 @@ contract VaultAbiTest {
         check(bytes.concat(records, identity, contracts), READ_ANSWERS);
     }
 
+    function testSettingsReads() external pure {
+        bytes memory calls = bytes.concat(
+            abi.encodeCall(V.maxDeposit, ()),
+            abi.encodeCall(V.settingsMax, ()),
+            abi.encodeCall(V.settingsAdmin, ()),
+            abi.encodeCall(V.pendingSettingsAdmin, ()),
+            abi.encodeCall(U.implementation, ()),
+            abi.encodeCall(U.release, ()),
+            abi.encodeCall(U.upgradeAdmin, ()),
+            abi.encodeCall(U.pendingUpgradeAdmin, ())
+        );
+        check(calls, SETTINGS_READ_CALLS);
+        bytes memory answers = bytes.concat(
+            abi.encode(uint256(5000000000)),
+            abi.encode(uint256(20000000000)),
+            abi.encode(FUNDER),
+            abi.encode(FEE_RECIPIENT),
+            abi.encode(DESTINATION),
+            abi.encode(uint64(2)),
+            abi.encode(OWNER),
+            abi.encode(HASH_3)
+        );
+        check(answers, SETTINGS_READ_ANSWERS);
+    }
+
     function testEvents() external {
         vm.recordLogs();
         emitNoteEvents();
         emitOtherEvents();
+        check(recorded(), EVENTS);
+    }
 
-        // The topic count shows where the topics end, so moving a field between topics and data changes
-        // the hash.
+    function testSettingsEvents() external {
+        vm.recordLogs();
+        emit V.CapChanged({oldCap: 100, newCap: 50});
+        emit V.MaxDepositChanged({oldMaxDeposit: 60, newMaxDeposit: 40});
+        emit V.ApprovalsPublisherChanged({oldPublisher: FUNDER, newPublisher: OWNER});
+        emit V.ApprovalsEncryptionKeyChanged({oldKey: bytes32(uint256(21)), newKey: VIEWING_KEY});
+        emit V.SettingsAdminNamed({admin: FUNDER, pendingAdmin: FEE_RECIPIENT});
+        emit V.SettingsAdminChanged({oldAdmin: FUNDER, newAdmin: FEE_RECIPIENT});
+        emit U.UpgradeAdminNamed({admin: OWNER, pendingAdmin: HASH_3});
+        emit U.UpgradeAdminChanged({oldAdmin: OWNER, newAdmin: HASH_3});
+        emit U.CodeReleased({oldRelease: 1, newRelease: 2, implementation: DESTINATION});
+        check(recorded(), SETTINGS_EVENTS);
+    }
+
+    /// @dev The topic count shows where the topics end, so moving a field between topics and data changes
+    /// the hash.
+    function recorded() internal returns (bytes memory all) {
         Vm.Log[] memory logs = vm.getRecordedLogs();
-        bytes memory all;
         for (uint256 i; i < logs.length; i++) {
             bytes32[] memory topics = logs[i].topics;
             all = bytes.concat(
                 all, abi.encode(topics.length), abi.encodePacked(topics), logs[i].data
             );
         }
-        check(all, EVENTS);
     }
 
     function emitNoteEvents() internal {
@@ -329,6 +379,11 @@ contract VaultAbiTest {
             ),
             ERRORS
         );
+        check(collect(this.settingsErrors, 1), SETTINGS_ERRORS);
+    }
+
+    function settingsErrors(uint256 i) external pure {
+        require(i != 0, V.DepositTooLarge({value: 100, maxDeposit: 50}));
     }
 
     /// @dev Joins the revert data of `fails(0)` to `fails(count - 1)`.

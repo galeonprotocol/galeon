@@ -2,14 +2,14 @@
 // Provenance: P-047
 pragma solidity 0.8.39;
 
-import {GaleonVault} from "../src/GaleonVault.sol";
 import {FIELD_SIZE} from "../src/Poseidon.sol";
+import {UpgradeableGaleonVault} from "../src/UpgradeableGaleonVault.sol";
 import {Vm} from "./TreeBase.sol";
 import {VaultModel} from "./VaultModel.sol";
 
 /// @notice Opens the fixed numbers of the vault to the test. Never used as a vault.
-contract FixedNumbers is GaleonVault {
-    constructor(Settings memory settings) GaleonVault(settings) {
+contract FixedNumbers is UpgradeableGaleonVault {
+    constructor(Fixed memory values) UpgradeableGaleonVault(values) {
         require(block.chainid == 31337, "tests only");
     }
 
@@ -41,7 +41,7 @@ contract ConfigFileTest is VaultModel {
     }
 
     function testFixedNumbers() external {
-        FixedNumbers fixed_ = new FixedNumbers(settings);
+        FixedNumbers fixed_ = new FixedNumbers(fixedValues);
         (uint256 state, uint256 keystore, uint256 approved) = fixed_.trees();
         eq(number(".trees.state.maxDepth"), state, "state depth");
         eq(number(".trees.state.maxLeaves"), 2 ** state, "state leaves");
@@ -59,13 +59,13 @@ contract ConfigFileTest is VaultModel {
     function testSignalOrder() external {
         runTo(Id.R2);
         vm.warp(timeOf(Id.D1));
-        checkSignals(Id.D1, "deposit", address(settings.depositVerifier));
+        checkSignals(Id.D1, "deposit", address(fixedValues.depositVerifier));
         accept(Id.D1);
         vm.warp(timeOf(Id.D2));
         accept(Id.D2);
         accept(Id.AP1);
-        checkSignals(Id.W1, "transact_1x1", address(settings.withdrawalVerifier));
-        checkSignals(Id.P3, "publicReturn", address(settings.publicReturnVerifier));
+        checkSignals(Id.W1, "transact_1x1", address(fixedValues.withdrawalVerifier));
+        checkSignals(Id.P3, "publicReturn", address(fixedValues.publicReturnVerifier));
     }
 
     function checkSignals(Id id, string memory shape, address verifier) internal {
