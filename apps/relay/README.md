@@ -4,8 +4,8 @@ Sends people's registrations and withdrawals to the first test vault on Base Sep
 paymaster pays the gas. People never need ETH.
 
 It is for test networks only, hasn't been deployed and has had no security review. The vault's
-contract isn't published yet, so its functions come from configuration and the tests use a neutral
-published contract.
+contract is written but not deployed. Its functions come from configuration, and the tests use a
+neutral published contract.
 
 Anyone may send a withdrawal to the vault, because its proof fixes the amount and the destination.
 The relay therefore can't change either. It can refuse a call, and then someone else can send it.

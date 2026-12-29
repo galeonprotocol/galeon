@@ -13,7 +13,7 @@
 ## Not done
 
 - The final design and flow. `src/ui` is a stand-in.
-- No contract yet. `src/chain/abi.ts` is empty until its ABI is exported, so nothing has run against a deployed vault.
+- Not connected to the contract. Its ABI is in `packages/vault-abi`, but `src/chain/abi.ts` is still empty and no vault is deployed, so nothing has run against one.
 - The public return. The app doesn't know its event, so on a vault where anyone has made one, every wallet would stop reading.
 - Restore.
 - The app doesn't say so when the approvals list is missing. The money shows as waiting.

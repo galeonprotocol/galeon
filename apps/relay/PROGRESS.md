@@ -14,7 +14,7 @@
 - Not deployed. The settings a maintainer creates are in the [README](README.md#settings-to-create).
 - Not run against Pimlico's service. The test for it needs a key, so it is skipped by default.
 - Not run on Vercel. `vercel.json` and `api/relay.js` follow its documentation.
-- The vault's ABI and the gas of its calls don't exist yet, so the limits in `.env.example` are placeholders.
+- The vault's ABI is in `packages/vault-abi`, but the relay hasn't been run with it or measured the gas of the vault's calls, so the limits in `.env.example` are placeholders.
 - No security review.
 
 ## Next
