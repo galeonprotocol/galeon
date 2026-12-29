@@ -5,7 +5,7 @@ import { RelayError } from '../src/errors'
 import { EXPIRES_MS, type Result } from '../src/relay'
 import { Rejected } from '../src/sender'
 import { MemoryStore } from '../src/store'
-import { filter, join, returnTicket, setup, ticket, useTwo } from './helpers'
+import { cappedFilter, filter, join, returnTicket, setup, ticket, useTwo } from './helpers'
 
 const settle = (promises: Promise<unknown>[]) =>
   Promise.all(promises.map((p) => p.catch((e: RelayError) => e.code)))
@@ -610,5 +610,103 @@ describe('limits', () => {
     const results = await settle([1n, 2n, 3n].map((i) => relay.send(ticket(i))))
     expect(results.filter((r) => r === 'busy')).toHaveLength(1)
     await expect(relay.status(`0x${'11'.repeat(32)}`)).rejects.toMatchObject({ code: 'not_found' })
+  })
+})
+
+describe('requests that the bundler meters', () => {
+  it('asks once for the price of a call that needs too much gas', async () => {
+    const { relay, sender, clock } = setup()
+    sender.gas = 1_000_001n
+    for (let i = 0; i < 10; i++)
+      await expect(relay.send(ticket(1n))).rejects.toMatchObject({ code: 'too_much_gas' })
+    expect(sender.quotes).toBe(1)
+    // Other calls for the same ticket still get their chance, and so does this one a bit later.
+    sender.gas = 1n
+    clock.now += 600_001
+    expect(await relay.send(ticket(1n))).toMatchObject({ status: 'done' })
+  })
+
+  it('asks for no price once the calls of the minute are used up', async () => {
+    const { relay, sender } = setup()
+    sender.gas = 1_000_001n
+    for (const n of [1, 2])
+      await expect(relay.send(join(n))).rejects.toMatchObject({ code: 'too_much_gas' })
+    for (const n of [3, 4, 5])
+      await expect(relay.send(join(n))).rejects.toMatchObject({ code: 'busy' })
+    expect(sender.quotes).toBe(2)
+  })
+
+  it('asks for no price once the money of the day is used up', async () => {
+    const { relay, sender } = setup()
+    sender.maxCost = sender.cost = parseEther('1')
+    await relay.send(ticket(1n))
+    for (const data of [ticket(2n), returnTicket(3n)])
+      await expect(relay.send(data)).rejects.toMatchObject({ code: 'daily_limit' })
+    expect(sender.quotes).toBe(1)
+  })
+
+  it('stops at the quotes of the day for one function and leaves the others', async () => {
+    const { relay, sender, clock } = setup({ filter: cappedFilter(3, 3) })
+    sender.gas = 1_000_001n
+    const results = await settle([1n, 2n, 3n, 4n, 5n].map((i) => relay.send(ticket(i))))
+    expect(results.filter((r) => r === 'daily_limit')).toHaveLength(2)
+    expect(sender.quotes).toBe(3)
+    sender.gas = 1n
+    expect(await relay.send(returnTicket(9n))).toMatchObject({ status: 'done' })
+    clock.now += 86_400_000
+    expect(await relay.send(ticket(6n))).toMatchObject({ status: 'done' })
+  })
+
+  it('stops at the paid calls of the day before it asks for another price', async () => {
+    const { relay, sender } = setup({ filter: cappedFilter(9, 2) })
+    for (const i of [1n, 2n]) await relay.send(ticket(i))
+    await expect(relay.send(ticket(3n))).rejects.toMatchObject({ code: 'daily_limit' })
+    expect(sender.quotes).toBe(2)
+    expect(sender.signed).toBe(2)
+  })
+
+  it('counts a paid call that the bundler refused, and not one that was never sponsored', async () => {
+    const { relay, sender } = setup({ filter: cappedFilter(9, 2) })
+    sender.maxCost = parseEther('2')
+    for (const i of [1n, 2n, 3n])
+      await expect(relay.send(ticket(i))).rejects.toMatchObject({ code: 'daily_limit' })
+    sender.maxCost = 1n
+    sender.arrives = false
+    sender.failBroadcast = new Rejected()
+    for (const i of [4n, 5n])
+      await expect(relay.send(ticket(i))).rejects.toMatchObject({ code: 'sponsor_refused' })
+    await expect(relay.send(ticket(6n))).rejects.toMatchObject({ code: 'daily_limit' })
+    expect(sender.signed).toBe(2)
+  })
+
+  it('says that the day is used up, and keeps saying it', async () => {
+    const { relay, sender } = setup({ filter: cappedFilter(1, 1) })
+    sender.gas = 1_000_001n
+    await expect(relay.send(join(1))).rejects.toMatchObject({ code: 'too_much_gas' })
+    for (const n of [2, 3, 4, 5])
+      await expect(relay.send(join(n))).rejects.toMatchObject({ code: 'daily_limit' })
+    expect(sender.quotes).toBe(1)
+  })
+
+  it('answers about old calls without lookups and with a node that dropped its logs', async () => {
+    const { relay, sender, clock } = setup({ lookupsPerDay: 0 })
+    const done = await relay.send(ticket(1n))
+    sender.mines = false
+    const lost = await relay.send(ticket(2n))
+    sender.recover = async () => Promise.reject(new RelayError('unavailable', 'chain'))
+    clock.now += EXPIRES_MS + 1
+    expect(await relay.status(lost.id)).toMatchObject({ status: 'expired' })
+    clock.now += 2 * 86_400_000
+    expect(await relay.status(done.id)).toEqual(done)
+    expect(sender.lookups).toBe(0)
+  })
+
+  it('looks up calls in the chain once the lookups of the day are used up', async () => {
+    const { relay, sender } = setup({ lookupsPerDay: 3 })
+    const done = await relay.send(ticket(1n))
+    for (let i = 0; i < 10; i++) expect(await relay.status(done.id)).toEqual(done)
+    expect(await relay.send(ticket(1n))).toEqual(done)
+    expect(await relay.send(ticket(2n))).toMatchObject({ status: 'done' })
+    expect(sender.lookups).toBe(3)
   })
 })
