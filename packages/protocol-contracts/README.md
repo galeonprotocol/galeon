@@ -90,10 +90,13 @@ To change the ABI on purpose, edit the interface and `abi/entries.txt`, run `abi
 `abi-vectors.mjs` without `--check` and copy its hashes into the test. The app and the relay then need
 the new ABI.
 
-**CI runs none of these commands,** because it doesn't install Foundry yet, so a green pull request says
-nothing about them. Run them by hand before each commit and put the results in the pull request. The
-repository-wide `lint`, `typecheck` and `build` pass without Foundry, because this package has no script
-with those names.
+The `Test Contracts` job in CI runs `forge fmt --check`, the whole suite, `test:no-yul`, `abi:check`,
+`poseidon:check`, `verifiers:check`, the check of the ABI hashes and `local:test`, on Linux with Foundry and
+Solidity pinned by SHA-256. `forge test` alone says nothing if a saved gas number or file is missing, so the
+job also fails if the measured numbers aren't exactly the committed ones. It doesn't start a copy of Base
+Sepolia, which needs a public network, and only the tests that use `vault-proofs.json` check it. The
+repository-wide `lint`, `typecheck` and `build` don't cover the contracts, because this package has no
+script with those names.
 
 ## Rules the ABI can't show
 

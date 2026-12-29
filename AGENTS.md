@@ -203,8 +203,9 @@ node --test scripts/*.test.mjs
 
 Repo-wide `pnpm lint`, `pnpm build`, `pnpm typecheck` and `pnpm format:check`
 also run over the clean-room workspace, so agents scope them to the packages
-they changed by package name and leave the full run to CI, together with
-`scripts/check-provenance.mjs` and `scripts/check-proofs.mjs`. Maintainers run
+they changed by package name and leave the full run to CI, together with the
+contract tests (the `Test Contracts` job), `scripts/check-provenance.mjs` and
+`scripts/check-proofs.mjs`. Maintainers run
 the full list in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Code standards

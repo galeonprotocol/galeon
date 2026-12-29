@@ -45,6 +45,6 @@ Both need the Prague rules or later. On Cancun, valid proofs are refused because
 - The constants match our recalculation with the Poseidon authors' published procedure. That checks the values and doesn't replace a review.
 - Foundry can fake any call with a test instruction. [`check-proofs.mjs`](../../scripts/check-proofs.mjs) refuses those instructions in Solidity files. It reads text only, so a review still has to look for other ways around it.
 - circomlibjs is LGPL-3.0 in its generator file and GPL-3.0 in its package. We record both and settle it before real funds.
-- CI installs Foundry from its release, pinned by SHA-256, before the pull request that adds the vault is merged. Until then the contract tests run locally.
+- CI installs Foundry and Solidity from their releases, pinned by SHA-256, and runs the contract tests in a job that the CI gate requires. That job has to pass before the pull request that adds the vault is merged.
 
 We reopen this if Foundry stops supporting something the vault needs on Base, if a reviewed BLS12-381 Poseidon contract is published, or if someone finds a weakness in the constants.

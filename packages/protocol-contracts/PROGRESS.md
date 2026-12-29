@@ -22,10 +22,12 @@
 - A bundle without contract source that starts a copy of Base Sepolia, or an empty chain, with the vault on it.
 - By hand on a copy of Base Sepolia: the BLS12-381 operations work, and the verifiers accept their real proofs. With the code of its USDC, the main line runs with real proofs, and a deposit costs 8,676 more gas, or 12,643 with a fee.
 - That USDC blocks and pauses transfers in the same cases as the one in the tests, with other error texts. While paused it also refuses `approve`.
+- A CI job, `Test Contracts`, with Foundry and Solidity pinned by SHA-256. It runs the format check, both suites, the checks of the ABI and the generated files, and the local chain tests. The CI gate requires it.
 
 ## Not done
 
-- CI doesn't install Foundry, so the contract tests and the ABI checks run by hand.
+- The CI job hasn't run on GitHub yet.
+- CI doesn't test the copy of Base Sepolia, because it needs a public network.
 - No deposit on the copy of Base Sepolia itself: it needs proofs for that chain, vault and token.
 - No test with the wallet, prover and relay together.
 - Not audited. The generated hash code has had no review, and the proof keys are for test money only.
@@ -35,4 +37,4 @@
 ## Next
 
 - The whole path with the wallet, prover and relay on a local copy of Base Sepolia. The vault address changes, so it needs its own proofs.
-- Foundry in CI, pinned by SHA-256, before the pull request with the vault is merged.
+- The first run of the CI job, before the pull request with the vault is merged.
