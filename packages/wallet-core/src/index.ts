@@ -11,6 +11,7 @@ export {
   withdrawContext,
   deliveriesHash,
   shapeWord,
+  keccak,
 } from './calls.js'
 export {
   type RegistrationTerms,

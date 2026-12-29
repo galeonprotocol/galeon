@@ -221,6 +221,25 @@ describe('the balance on the screen', () => {
     wire.restore()
   })
 
+  it('never shows what there was before as what is left', async () => {
+    const { app, seen, watch, received } = await opened()
+    await received()
+    app.openWithdraw()
+    // Another payment arrives while the proof is made, and its read ends before the money leaves.
+    watch.meanwhile(async () => {
+      watch.meanwhile()
+      await app.receive()
+      expect(app.state).toMatchObject({ outdated: false, wallet: { balance: 2n * TEST_PAYMENT } })
+    })
+    await app.withdraw(ALL)
+    const done = seen.filter(({ screen }) => screen.name === 'done')
+    expect(done[0].outdated).toBe(true)
+    for (const { outdated, wallet } of done) {
+      if (!outdated) expect(wallet.balance).toBe(TEST_PAYMENT)
+    }
+    expect(app.state.outdated).toBe(false)
+  })
+
   it('stays as it is during the regular look for news', async () => {
     const { app, vault, received } = await opened()
     await received()
@@ -317,6 +336,15 @@ describe('problems', () => {
     }
     await app.withdraw({ ...ALL, amount: '75,00' })
     expect(vault.paidTo(SHOP)).toBe(TEST_PAYMENT)
+  })
+
+  it('does not withdraw to the address people pay', async () => {
+    const { app, watch, received } = await opened()
+    await received()
+    app.openWithdraw()
+    await app.withdraw({ amount: 'all', destination: app.address! })
+    expect(app.state.screen).toMatchObject({ name: 'withdraw', problem: 'own address' })
+    expect(watch.seen.proofs).toBe(0)
   })
 
   it('stays on the first screen without a connection', async () => {

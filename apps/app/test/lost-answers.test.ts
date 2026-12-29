@@ -75,6 +75,23 @@ describe('a withdrawal whose answer was lost', () => {
     expect(vault.payouts).toHaveLength(1)
   })
 
+  it('counts each part once, however often the person checks', async () => {
+    const vault = new UnrulyVault()
+    const app = await atTheForm(vault, 30n, 30n)
+    once(vault, 'silent', 1) // the first part lands, and the reads don't show it yet
+    await app.withdraw({ ...THIRTY, amount: 'all' })
+    expect(app.state.screen).toMatchObject({ problem: 'unknown', sent: 0n })
+    vault.luck = { ...CALM, fate: () => 'lost' } // the second part never arrives
+    const taps = [app.retry(), app.retry()]
+    expect(app.state.screen).toMatchObject({ name: 'wait', task: { step: 'check' } })
+    await Promise.all(taps)
+    expect(app.state.screen).toMatchObject({ problem: 'unknown', sent: 30n * USDC })
+    vault.luck = CALM
+    await app.retry()
+    expect(app.state.screen).toMatchObject({ name: 'done', amount: 60n * USDC })
+    expect(vault.payouts).toHaveLength(2)
+  })
+
   it('stays open while it can still land, and is over once its time has passed', async () => {
     const vault = new UnrulyVault()
     const app = await atTheForm(vault, 30n, 30n)
