@@ -200,8 +200,8 @@ def deposit_calls(notes, foreign, sealed):
     calls = []
     for i, n in enumerate(notes):
         calls.append(deposit_call(n['name'], n, payer + i, pairs[i], after=names[:i], time=TIME + 60 * i))
-    more, else_ = {'value': notes[0]['value'] + 1}, {'commitment': notes[1]['commitment']}
-    calls.append(deposit_call('deposit_other_value', notes[0], payer, pairs[0], more))
+    less, else_ = {'value': notes[0]['value'] - 1}, {'commitment': notes[1]['commitment']}
+    calls.append(deposit_call('deposit_other_value', notes[0], payer, pairs[0], less))
     calls.append(deposit_call('deposit_other_commitment', notes[0], payer, pairs[0], else_))
     calls.append(deposit_call('deposit_other_token', foreign, payer, pairs[0]))
     return calls

@@ -79,6 +79,22 @@
     "reason": "noncanonical"
   },
   {
+    "name": "ragequit: owner plus the modulus",
+    "call": "ragequit",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "signals": [
+      "20389556019986214074461914083019749461074754142208735406351306535909657614235",
+      "24254219486737434916353523259504607648242301177546681549264513899211479050322",
+      "48262660426606264266660575522436429686878884882098427839117729526192245056400",
+      "52435875175126190479447740509585705207518731969876449491994537742328524880293",
+      "75000000",
+      "194866884977453722427157977695504402620791005730",
+      "41101332895888558364396606277189440807227903473126011131750791504071085808870"
+    ],
+    "reason": "noncanonical"
+  },
+  {
     "name": "spent nullifier plus the modulus",
     "call": "withdraw_again",
     "after": ["deposit", "deposit_bob", "deposit_carol", "withdraw"],
@@ -96,7 +112,7 @@
     "reason": "noncanonical"
   },
   {
-    "name": "valid proof of a smaller deposit",
+    "name": "valid proof of a larger deposit",
     "call": "deposit_other_value",
     "after": [],
     "time": "1800000360",
@@ -226,6 +242,13 @@
     "after": ["deposit", "deposit_bob", "deposit_carol"],
     "time": "1800000360",
     "reason": "root"
+  },
+  {
+    "name": "valid public exit of a note the vault never made",
+    "call": "ragequit",
+    "after": [],
+    "time": "1800000360",
+    "reason": "note"
   },
   {
     "name": "proof: a negated",

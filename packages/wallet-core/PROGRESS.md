@@ -10,7 +10,7 @@
 - Envelope format version 2 with a KEM id: X25519 HPKE implemented, hybrid X25519 + ML-KEM and seed-key self-notes reserved and rejected (#75).
 - A prover for the `Prover` interface, in `packages/prover`.
 - The contexts of deposits and withdrawals, the running hashes of spent notes and deliveries, and the owner's registration signature, checked against values from Foundry's `cast`.
-- Test vectors that a vault contract can run too, in `test/vectors`: hashes, registrations, trees, envelopes, contexts, signals, at least one real proof per circuit, and 38 calls to refuse. The values that aren't proofs come from an independent calculation in Python. No contract has run them yet.
+- Test vectors that a vault contract can run too, in `test/vectors`: hashes, registrations, trees, envelopes, contexts, signals, at least one real proof per circuit, and 40 calls to refuse. The values that aren't proofs come from an independent calculation in Python. No contract has run them yet.
 - Public exits (`ExitEvent`) mark a note as spent. Empty deposits, repeated notes and oversized or replaced key records no longer stop a scan.
 - Restore of keys that were registered more than once.
 - A decryption engine that breaks during a scan is an error, not an empty wallet.

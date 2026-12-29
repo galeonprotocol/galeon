@@ -30,6 +30,8 @@ All files except `keys.json` describe one vault, `vault` in `notes.json`. Its ch
 
 `H` is Poseidon on that field, with exponent 5, 8 full and 56 partial rounds. The state is one element longer than the inputs: it starts as zero and then the inputs, and the hash is its first element at the end. The round constants and the matrix come from the [paper's](https://eprint.iacr.org/2019/458) generator, for a 255-bit prime field, that width and those rounds. [`poseidon.py`](poseidon.py) makes them in 30 lines.
 
+`noteTag` is `H` of the ASCII bytes `privacy_pools_note` read as one integer.
+
 | Value               | Formula                                                                             |
 | ------------------- | ----------------------------------------------------------------------------------- |
 | `noteAddressHash`   | `H(owner, secret)`                                                                  |
@@ -59,15 +61,16 @@ In `paths`, `position` is where the leaf is in the tree. `index` is what the cir
 
 **Signals.** `order` names them. They have to say what the call and the vault do, because the context alone doesn't prove it: whoever makes the call chooses its terms.
 
-| Circuit        | Signal                                            | Equals                                                   |
-| -------------- | ------------------------------------------------- | -------------------------------------------------------- |
-| `deposit`      | `outputCommitment`, `value`                       | The terms `commitment` and `value`                       |
-| `deposit`      | `tokenId`                                         | The vault's token                                        |
-| `transact_1x1` | `amountOut`                                       | The term of that name                                    |
-| `transact_1x1` | `tokenIdOut`                                      | The vault's token. The wallet puts 0 if `amountOut` is 0 |
-| `ragequit`     | `tokenId`                                         | The vault's token                                        |
-| All with one   | `context`                                         | The context of the terms                                 |
-| All with one   | `stateRoot`, `keystoreRoot`, `associationSetRoot` | Roots of the vault's own trees                           |
+| Circuit        | Signal                                            | Equals                                                                       |
+| -------------- | ------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `deposit`      | `outputCommitment`, `value`                       | The terms `commitment` and `value`                                           |
+| `deposit`      | `tokenId`                                         | The vault's token                                                            |
+| `transact_1x1` | `amountOut`                                       | The term of that name                                                        |
+| `transact_1x1` | `tokenIdOut`                                      | The vault's token, when `amountOut` isn't 0                                  |
+| `ragequit`     | `tokenId`                                         | The vault's token                                                            |
+| `ragequit`     | `commitment`                                      | A note the vault made. This proof has no state root, so it doesn't show that |
+| All with one   | `context`                                         | The context of the terms                                                     |
+| All with one   | `stateRoot`, `keystoreRoot`, `associationSetRoot` | Roots of the vault's own trees                                               |
 
 **Running hashes.** `spent` and `delivered` in `calls.json` start as 32 zero bytes. Each step is the same tagged hash, over the hash so far and then one record: `Galeon/spent/1` with the nullifier, and `Galeon/delivered/1` with the leaf's position, its commitment and the Keccak-256 of its envelope.
 
@@ -89,7 +92,7 @@ In `paths`, `position` is where the leaf is in the tree. `index` is what the cir
 
 ## Running the calls
 
-1. Register `alice`, `bob` and `carol`, in that order, with `registrations.json`. Their keystore root is the one at size 3.
+1. Register `alice`, `bob` and `carol`, in that order, with `registrations.json`, before its `deadline` and with a keystore at the address it names. Their keystore root is the one at size 3.
 2. Send the three deposits, each at its block `time`, because the time is part of the state leaf.
 3. Approve the three labels. The root is the one at size 3.
 4. Send `withdraw` or `ragequit`. They spend the same note, so only one can pass.
@@ -109,10 +112,22 @@ A refusal is the call named `call`, sent after the calls in `after`, at the bloc
 | `terms`        | The proof is valid, but a signal differs from what the call or the vault says |
 | `spent`        | The nullifier was used before                                                 |
 | `root`         | The proof is valid, against a root the vault never had                        |
+| `note`         | The proof is valid, for a note the vault never made                           |
 | `context`      | The terms of the call don't give the context in the signals                   |
 | `proof`        | The proof doesn't verify, or isn't made of points in the right groups         |
 
-These are not the contract's error names. A call can be wrong in more than one way: the same withdrawal sent twice also has an old state root. Any refusal will do there.
+These are not the contract's error names. A call can be wrong in more than one way: the same withdrawal sent twice also has an old state root, and a signal plus the modulus can also differ from the terms. Any refusal will do there.
+
+## What they don't cover
+
+Passing every vector doesn't show that a contract is complete. These have no case here:
+
+- A `fee` above `amountOut`, an amount of 2^128 or more, and a context of 0.
+- `tokenIdOut` or a public exit's `tokenId` that names another token.
+- `B` and `C` off the curve, outside the subgroup or badly encoded. Only `A` is altered that way.
+- Registrations to refuse: another signer, a used nonce, a late signature.
+
+The wallet leaves some rules to the vault, so the vectors don't decide them. Among them are whether an older root is accepted, whether a withdrawal can pay out nothing and what `tokenIdOut` is then, whether a commitment can repeat, whether a deposit's `fee` is part of `value`, and who may send a public exit and where it pays.
 
 ## Making them again
 

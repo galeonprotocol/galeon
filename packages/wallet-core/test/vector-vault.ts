@@ -124,6 +124,7 @@ function termsMatch(circuit: CircuitName, signals: readonly bigint[], terms?: Te
 /** Three registered owners and three approved payments. Deposits and the rest come as calls. */
 export class VectorVault {
   readonly #spent = new Set<bigint>()
+  readonly #made = new Set<bigint>()
   #leaves = 0
 
   /** The first reason to refuse the call, or `null` once it is accepted and recorded. */
@@ -137,13 +138,17 @@ export class VectorVault {
     const spends = call.circuit !== 'deposit'
     if (spends && this.#spent.has(nullifier)) return 'spent'
     if (!termsMatch(call.circuit, signals, terms)) return 'terms'
+    if (call.circuit === 'ragequit' && !this.#made.has(signals[1])) return 'note'
     if (!this.#rootsMatch(call.circuit, signals)) return 'root'
     if (terms && contextOf(call.circuit, terms) !== signals.at(-1)) return 'context'
     const name = change.proof ?? call.name
     const { bytes } = byName([...proofs.proofs, ...proofs.altered], name)
     if (!verify(call.circuit, bytes, signals)) return 'proof'
     if (spends) this.#spent.add(nullifier)
-    if (call.circuit !== 'ragequit') this.#leaves++
+    if (call.circuit !== 'ragequit') {
+      this.#made.add(signals[spends ? 1 : 0])
+      this.#leaves++
+    }
     return null
   }
 

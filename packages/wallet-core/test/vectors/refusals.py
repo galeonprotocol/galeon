@@ -36,10 +36,11 @@ def signals_and_terms(r):
         r.add(f'{call}: first signal plus the modulus', call, 'noncanonical', signal=(0, R))
     r.add('withdraw: context plus the modulus', 'withdraw', 'noncanonical', signal=(7, R))
     r.add('ragequit: value plus the modulus', 'ragequit', 'noncanonical', signal=(4, R))
+    r.add('ragequit: owner plus the modulus', 'ragequit', 'noncanonical', signal=(3, R))
     spent = [*DEPOSITS, 'withdraw']
     r.add('spent nullifier plus the modulus', 'withdraw_again', 'noncanonical', spent, signal=(0, R))
 
-    r.add('valid proof of a smaller deposit', 'deposit_other_value', 'terms', [])
+    r.add('valid proof of a larger deposit', 'deposit_other_value', 'terms', [])
     r.add('valid proof of another commitment', 'deposit_other_commitment', 'terms', [])
     r.add('valid proof of a deposit in another token', 'deposit_other_token', 'terms', [])
     r.add('valid proof of a smaller withdrawal', 'withdraw_other_amount', 'terms', DEPOSITS)
@@ -63,6 +64,8 @@ def proofs_and_state(r):
         r.add(f'valid proof, {tree} root the vault never had', name, 'root', DEPOSITS)
     name = 'ragequit_unknown_keystore'
     r.add('valid public exit, keystore root the vault never had', name, 'root', DEPOSITS)
+
+    r.add('valid public exit of a note the vault never made', 'ragequit', 'note', [])
 
     for name in ALTERED:
         r.add(f'proof: {name}', 'withdraw', 'proof', proof=name)

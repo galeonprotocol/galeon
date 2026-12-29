@@ -113,6 +113,7 @@ describe('refusals.json', () => {
   it.each(refusals)('refused: $name', (r) => {
     const call = byName(signals.calls, r.call)
     expect(vaultAfter(r.after).send(call, r)).toBe(r.reason)
+    if (r.reason === 'deadline') expect(r.time).toBe(call.terms!.deadline)
     if (r.reason === 'noncanonical') {
       const added = r.signals!.map((x, i) => BigInt(x) - BigInt(call.signals[i]))
       expect(added.filter((x) => x !== 0n)).toEqual([MODULUS])
@@ -124,9 +125,9 @@ describe('refusals.json', () => {
     expect(r.context).not.toBe(call.context)
   })
 
-  it('has valid proofs behind the refusals for roots and terms', () => {
-    const valid = refusals.filter((r) => ['root', 'terms'].includes(r.reason))
-    expect(valid).toHaveLength(8)
+  it('has valid proofs behind the refusals for notes, roots and terms', () => {
+    const valid = refusals.filter((r) => ['note', 'root', 'terms'].includes(r.reason))
+    expect(valid).toHaveLength(9)
     for (const { call } of valid) {
       const { circuit, signals: list } = byName(signals.calls, call)
       expect(verify(circuit, byName(proofs.proofs, call).bytes, list.map(BigInt))).toBe(true)
@@ -139,6 +140,7 @@ describe('refusals.json', () => {
       'context',
       'deadline',
       'noncanonical',
+      'note',
       'proof',
       'root',
       'spent',
