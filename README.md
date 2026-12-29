@@ -126,7 +126,7 @@ seed, on a path that is still a proposal pending review. See the
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the checkout, commit rules, checks and review.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the checkout, commit rules, checks and review. Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
