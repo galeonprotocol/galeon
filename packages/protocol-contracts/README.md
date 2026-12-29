@@ -125,6 +125,16 @@ only the tests that use `vault-proofs.json` check it. The repository-wide `lint`
   such values itself. Any other code that calls the hashes must call `requireField` first.
 - A verifier answers false for a wrong proof, and uses all the gas it gets if a point isn't valid. Whoever
   sends a call should simulate it first.
+- `NotEnoughGas` means that too little gas was left to check the proof. It says nothing about the proof: the
+  app sends the same call with the same proof again, with more gas. It is checked after every other check of
+  the call, just before the proof. Errors of the USDC transfers come later. `InvalidProof` is only for a proof
+  that the verifier refused with enough gas, or one that isn't 512 bytes.
+- After that check, a call can still run out of gas. Then it reverts without an error of the vault, changes
+  nothing, and needs more gas too.
+- The gas needed for each proof is a fixed number in the vault, about 1% above what a good proof needs at
+  the prices of EIP-2537. It is a lower limit only, and the verifier gets all the gas that can be passed on. If
+  those prices rise, calls with enough gas keep working, but the numbers are then too low to notice every
+  call with too little.
 
 - Final answers come first: already spent, already used and already registered are checked before the
   deadline and the roots.
@@ -132,7 +142,8 @@ only the tests that use `vault-proofs.json` check it. The repository-wide `lint`
   `ReentrantCall`, when a call comes from inside another operation.
 - The constructor asks both hash contracts for one known hash, and each verifier about an empty proof,
   which must get `false`. Any other answer, or none, stops the deployment, normally with `WrongSetting`.
-  One that uses up the gas stops it without that error. The constructor can't notice a verifier made from
+  One that uses up the gas stops it without that error. With too little gas left to ask, the deployment stops
+  with `NotEnoughGas`. The constructor can't notice a verifier made from
   another key, a contract that is right for that one question only, one whose behaviour can change later,
   a wrong token, or a chain without the BLS12-381 operations. So whoever deploys the vault should also
   compare the code of all five contracts and the token's address, and try a deposit, a withdrawal and a

@@ -46,7 +46,7 @@ contract VaultAbiTest {
     uint256 constant DEADLINE = 1800000000;
 
     // Printed by scripts/abi-vectors.mjs, which also compares them with --check
-    bytes32 constant ABI = 0x1335eb0db03fd701dea39400d0bd6cc08ec2a7d02b7dbb708711d5bce9d766bd;
+    bytes32 constant ABI = 0x8575cd99e13f4c73611967ca77bdf4b079bc8f98a8b47a24e82007e3c90d1c59;
     bytes32 constant REGISTER = 0x93686eed35f46a038ba054f8cd0441bb7c92a1ce04a82d5a99664f95842efc8c;
     bytes32 constant DEPOSIT = 0x9699db35f23dfae82237401354d4582d2d8bd78efcc8096415be2aafa59fcb30;
     bytes32 constant PUBLISH = 0x7868fe521f45a8a43660ccde8f462bf67138dd59f09dc1d64d2211f0f861cdf2;
@@ -58,7 +58,7 @@ contract VaultAbiTest {
     bytes32 constant READ_ANSWERS =
         0x7121cb63c763e31cf3a7970d965bdbca6261bf062f13cdb943dee5037e73ff60;
     bytes32 constant EVENTS = 0x455884dbd1758f5aadc72551142db42ea5034b2189ec74107ea4719553a31c4d;
-    bytes32 constant ERRORS = 0x28e35901668c11ea2b2778220ff1bc6d26be21c0fab2824081b1d8d7b9cb1ee6;
+    bytes32 constant ERRORS = 0x4e9635b0f9b5e1dcb914adfaad677f487420cc7c3cce8f9da1d4ef17f7a48f8f;
 
     function filled(uint256 length, bytes1 value) internal pure returns (bytes memory out) {
         out = new bytes(length);
@@ -305,7 +305,7 @@ contract VaultAbiTest {
     function testErrors() external view {
         check(
             bytes.concat(
-                collect(this.stateErrors, 8),
+                collect(this.stateErrors, 9),
                 collect(this.limitErrors, 5),
                 collect(this.badCallErrors, 9),
                 collect(this.paymentErrors, 5),
@@ -337,9 +337,10 @@ contract VaultAbiTest {
         require(i != 2, V.ApprovedRootReplaced({root: 13}));
         require(i != 3, V.DeadlinePassed({deadline: DEADLINE}));
         require(i != 4, V.NothingApproved());
-        require(i != 5, V.NullifierAlreadySpent({nullifier: 5}));
-        require(i != 6, V.CommitmentAlreadyUsed({commitment: 99}));
-        require(i != 7, V.OwnerAlreadyRegistered({owner: OWNER}));
+        require(i != 5, V.NotEnoughGas());
+        require(i != 6, V.NullifierAlreadySpent({nullifier: 5}));
+        require(i != 7, V.CommitmentAlreadyUsed({commitment: 99}));
+        require(i != 8, V.OwnerAlreadyRegistered({owner: OWNER}));
     }
 
     function limitErrors(uint256 i) external pure {

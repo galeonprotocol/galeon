@@ -189,6 +189,7 @@ const errors = {
   ApprovedRootReplaced: { root: 13n },
   DeadlinePassed: { deadline: DEADLINE },
   NothingApproved: {},
+  NotEnoughGas: {},
   NullifierAlreadySpent: { nullifier: 5n },
   CommitmentAlreadyUsed: { commitment: 99n },
   OwnerAlreadyRegistered: { owner: OWNER },

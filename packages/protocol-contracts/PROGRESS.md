@@ -2,7 +2,7 @@
 
 ## Done
 
-- The interface of the first test vault: 20 functions, 7 events and 37 errors, with the rules in its comments.
+- The interface of the first test vault: 20 functions, 7 events and 38 errors, with the rules in its comments.
 - The JSON ABI for the app and the relay, checked against the interface and a reviewed list of its entries.
 - A test that fails when any entry of the ABI changes or an enum gets a new last member, with sample bytes that ethers also produces.
 - The two generated Poseidon contracts, with a script that makes them again and refuses any other result. They match the wallet's library on 200 inputs.
@@ -16,8 +16,10 @@
 - Random sequences of real and changed calls, compared with a model after each step and rebuilt from the events.
 - The gas of every operation, normal and worst case, in `snapshots/`, and the size of every call. A test fails if one changes.
 - The constructor tests both hash contracts and the three verifiers, and a wrong one stops the deployment. The README lists what it can't notice.
+- Before each proof, a check that enough gas is left for the verifier. With less, the call gets `NotEnoughGas`, and the same proof works with more gas. A test measures what each verifier needs with real proofs, and fails if the vault's number is below it or far above it.
+- Real calls with many gas limits, from far too low to enough. None gets `InvalidProof`, and no refused call changes anything.
 - Tests for a USDC that blocks an address or pauses, and a chain without the BLS12-381 operations.
-- The suite with only the Yul optimizer off, `pnpm test:no-yul`: 192 of the 215 tests, all passed. It leaves out the 23 gas snapshot tests. The hash contracts and verifiers keep their stored code, which was built with the normal settings.
+- The suite with only the Yul optimizer off, `pnpm test:no-yul`: 206 of the 229 tests, all passed. It leaves out the 23 gas snapshot tests. The hash contracts and verifiers keep their stored code, which was built with the normal settings.
 - A deployment script for local chains. It simulates by default, sends only to anvil on 127.0.0.1, and compares the code of every contract, every setting and the token with what they should be.
 - A bundle without contract source that starts a copy of Base Sepolia, or an empty chain, with the vault on it.
 - By hand on a copy of Base Sepolia: the BLS12-381 operations work, and the verifiers accept their real proofs. With the code of its USDC, the main line runs with real proofs, and a deposit costs 8,676 more gas, or 12,643 with a fee.

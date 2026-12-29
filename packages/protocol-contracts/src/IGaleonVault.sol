@@ -319,6 +319,15 @@ interface IGaleonVault {
     error NothingApproved();
 
     // ---------------------------------------------------------------------------------------------
+    // Errors: send more gas
+    // ---------------------------------------------------------------------------------------------
+
+    /// @notice Too little gas is left to check the proof, so this says nothing about the proof. The same
+    /// call with the same proof can be sent again with more gas. Checked after every other check of the
+    /// call, just before the proof. Errors of the USDC transfers come later.
+    error NotEnoughGas();
+
+    // ---------------------------------------------------------------------------------------------
     // Errors: stop
     // ---------------------------------------------------------------------------------------------
 
@@ -351,7 +360,8 @@ interface IGaleonVault {
     // Errors: bad call
     // ---------------------------------------------------------------------------------------------
 
-    /// @notice The verifier refused the proof, or it has the wrong length.
+    /// @notice The verifier refused the proof, or it isn't 512 bytes. With 512 bytes but too little gas to
+    /// check them, the call gets `NotEnoughGas` instead.
     error InvalidProof();
 
     /// @notice A number sent to an operation is at or above `r`. Checked before any other error about

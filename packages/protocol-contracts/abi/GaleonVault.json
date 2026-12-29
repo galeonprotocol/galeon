@@ -1123,6 +1123,11 @@
   },
   {
     "type": "error",
+    "name": "NotEnoughGas",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "NothingApproved",
     "inputs": []
   },

@@ -69,6 +69,25 @@ contract GaleonVault is V, VaultTrees {
     uint256 internal constant ENVELOPE_LENGTH = 314;
     uint256 internal constant PROOF_LENGTH = 512;
 
+    /// @dev The gas that must be left just before each verifier is called. A generated verifier answers
+    /// false when one of its curve operations runs out of gas, so with less the vault doesn't ask it.
+    ///
+    /// With real proofs, the lowest gas at this point that gets a good proof accepted is 220,077 for a
+    /// deposit, 253,256 for a withdrawal and 244,868 for a public return. Most of it is the price of the
+    /// curve operations, fixed by EIP-2537. The rest is the first call to the verifier's address, its
+    /// input, the 1/64 that each call keeps back and the 2,000 that a verifier keeps back. Every good proof
+    /// of one kind needs the same, within one unit of gas, so the numbers below are only about 1% higher.
+    /// That is enough for the same code without the Yul optimizer, which needs up to 2,152 more.
+    /// `test/LowGas.t.sol` measures the need again and compares.
+    ///
+    /// This is a lower limit only: a verifier gets all the gas that a call can pass on. The vault can't be
+    /// upgraded, so with a cap a later rise in prices could block every withdrawal for good. After such a
+    /// rise these numbers would be too low to notice every call with too little gas, but calls with
+    /// enough gas keep working.
+    uint256 private constant DEPOSIT_PROOF_GAS = 222_500;
+    uint256 private constant WITHDRAWAL_PROOF_GAS = 256_000;
+    uint256 private constant PUBLIC_RETURN_PROOF_GAS = 247_500;
+
     /// @dev What the approved hash contracts answer for (1, 2) and (1, 2, 3).
     uint256 private constant HASH_OF_1_2 =
         28821147804331559602169231704816259064962739503761913593647409715501647586810;
@@ -142,8 +161,10 @@ contract GaleonVault is V, VaultTrees {
     /// @dev The answer must be exactly one word with the expected value. An address without code answers
     /// nothing, so it is refused too. This notices a contract in the wrong place, not every wrong
     /// contract: one that is right for this call only, one whose behaviour can change later, or a verifier
-    /// made from another key, passes.
+    /// made from another key, passes. No question here needs more gas than a withdrawal's proof, and
+    /// storing the vault's code later needs far more, so this refuses no deployment that could work.
     function _requireAnswer(address account, bytes memory data, uint256 expected) private view {
+        _requireGas(WITHDRAWAL_PROOF_GAS);
         (bool success, bytes memory answer) = account.staticcall(data);
         if (!success || answer.length != 32 || abi.decode(answer, (uint256)) != expected) {
             revert WrongSetting();
@@ -252,6 +273,7 @@ contract GaleonVault is V, VaultTrees {
         (uint256[4] memory a, uint256[8] memory b, uint256[4] memory c) = _points(proof);
         uint256[4] memory signals =
             [terms.commitment, uint256(uint160(token)), terms.value, context];
+        _requireGas(DEPOSIT_PROOF_GAS);
         if (!DEPOSIT_VERIFIER.verifyProof(a, b, c, signals)) revert V.InvalidProof();
     }
 
@@ -351,6 +373,7 @@ contract GaleonVault is V, VaultTrees {
 
     function _verifyWithdrawal(uint256[8] memory signals, bytes calldata proof) private view {
         (uint256[4] memory a, uint256[8] memory b, uint256[4] memory c) = _points(proof);
+        _requireGas(WITHDRAWAL_PROOF_GAS);
         if (!WITHDRAWAL_VERIFIER.verifyProof(a, b, c, signals)) revert V.InvalidProof();
     }
 
@@ -457,6 +480,7 @@ contract GaleonVault is V, VaultTrees {
             uint256(uint160(token)),
             terms.label
         ];
+        _requireGas(PUBLIC_RETURN_PROOF_GAS);
         if (!PUBLIC_RETURN_VERIFIER.verifyProof(a, b, c, signals)) revert V.InvalidProof();
     }
 
@@ -504,6 +528,11 @@ contract GaleonVault is V, VaultTrees {
     {
         if (proof.length != PROOF_LENGTH) revert V.InvalidProof();
         return abi.decode(proof, (uint256[4], uint256[8], uint256[4]));
+    }
+
+    /// @dev Called right before a question whose answer would be misread if its gas ran out.
+    function _requireGas(uint256 needed) private view {
+        if (gasleft() < needed) revert V.NotEnoughGas();
     }
 
     // ---------------------------------------------------------------------------------------------
