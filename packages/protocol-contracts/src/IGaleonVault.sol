@@ -173,9 +173,10 @@ interface IGaleonVault {
 
     /// @notice Pays a note back to its owner in public. Needs no approval and adds no note.
     /// @dev Without a signature, only the owner may call it, with no fee, and there is no deadline. With
-    /// one, everything signed counts, the deadline too, whoever sends it, the owner included. The
-    /// nullifier is checked before the keystore root. Withdrawals and public returns share one set of
-    /// spent nullifiers.
+    /// one, everything signed counts, the deadline too, whoever sends it, the owner included. After the
+    /// numbers and the fee, the checks run in this order: nullifier, commitment, then the caller or the
+    /// deadline and signature, then the keystore root, then the proof. Withdrawals and public returns share
+    /// one set of spent nullifiers.
     /// @param nullifier Can be spent once, so it makes the call single-use.
     /// @param signature The owner's EIP-712 `PublicReturn` signature in 65 bytes, or empty.
     function publicReturn(

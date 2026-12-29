@@ -2,6 +2,7 @@
 // Provenance: P-034
 pragma solidity 0.8.39;
 
+import {Bindings} from "../src/Bindings.sol";
 import {GaleonVault} from "../src/GaleonVault.sol";
 import {IGaleonVault as V} from "../src/IGaleonVault.sol";
 import {TestUsdc} from "./TestUsdc.sol";
@@ -204,6 +205,27 @@ contract ReusedProofsTest is VaultModel {
             change(r, i);
             refuse(STRANGER, encode(r), abi.encodeWithSelector(V.InvalidSignature.selector));
         }
+        accept(Id.P2);
+    }
+
+    /// @dev Every signature has a second form with a high `s`, which the vault doesn't take.
+    function testRefusesARegistrationWithTheHighS() external {
+        vm.warp(timeOf(Id.R1));
+        RegisterCall memory c = registerCall(Id.R1);
+        bytes32 digest = Bindings.registerDigest(vaultId(VAULT), c.message);
+        c.signature = withHighS(c.signature, digest);
+        refuse(STRANGER, encode(c), abi.encodeWithSelector(V.InvalidSignature.selector));
+        accept(Id.R1);
+    }
+
+    function testRefusesAReturnWithTheHighS() external {
+        before(Id.P2);
+        ReturnCall memory c = returnCall(Id.P2);
+        bytes32 digest = Bindings.publicReturnDigest(
+            vaultId(VAULT), c.nullifier, c.terms.fee, c.terms.feeRecipient, c.terms.deadline
+        );
+        c.signature = withHighS(c.signature, digest);
+        refuse(STRANGER, encode(c), abi.encodeWithSelector(V.InvalidSignature.selector));
         accept(Id.P2);
     }
 

@@ -173,6 +173,22 @@ contract PublicReturnTest is VaultBase {
         refuse(invalidProof());
     }
 
+    /// @dev The caller, deadline and signature come before the keystore root, as `IGaleonVault` says.
+    function testTheSignatureComesBeforeTheRoot() external {
+        terms.keystoreRoot = 77;
+        send(STRANGER, signature(B), abi.encodeWithSelector(V.InvalidSignature.selector));
+        terms.keystoreRoot = 77;
+        send(STRANGER, "", abi.encodeWithSelector(V.CallerNotOwner.selector, STRANGER));
+        terms.keystoreRoot = 77;
+        send(OWNER_A, "", abi.encodeWithSelector(V.FeeNotSigned.selector, 10000));
+        terms.keystoreRoot = 77;
+        terms.deadline = START;
+        refuse(V.DeadlinePassed.selector, START);
+        // With the right signature, only the root is wrong.
+        terms.keystoreRoot = 77;
+        refuse(abi.encodeWithSelector(V.UnknownRoot.selector, V.Tree.Keystore, 77));
+    }
+
     /// @dev Nothing approved and a full state tree don't matter here.
     function testNeedsNoApprovalAndNoPlace() external {
         target.setSize(V.Tree.State, 2 ** 22);

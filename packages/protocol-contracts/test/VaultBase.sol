@@ -83,6 +83,8 @@ abstract contract VaultBase is TreeBase {
     address constant STRANGER = 0x14dC79964da2C08b23698B3D3cc7Ca32193d9955;
     uint32 constant A = 2;
     uint32 constant B = 3;
+    uint256 constant CURVE_ORDER =
+        0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141; // of secp256k1
 
     // Contracts 5 and 6 of the deployer, after the two hashes and the three verifiers. The address of a
     // contract depends on the account and the count only, so a change in the code doesn't move it.
@@ -153,6 +155,21 @@ abstract contract VaultBase is TreeBase {
     function signDigest(uint32 account, bytes32 digest) internal pure returns (bytes memory) {
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(vm.deriveKey(MNEMONIC, account), digest);
         return abi.encodePacked(r, s, v);
+    }
+
+    /// @dev The same signature with the high `s`. It recovers to the same account, so only the limit on `s`
+    /// can refuse it.
+    function withHighS(bytes memory signature, bytes32 digest)
+        internal
+        pure
+        returns (bytes memory)
+    {
+        (bytes32 r, bytes32 s) = abi.decode(signature, (bytes32, bytes32));
+        uint8 v = uint8(signature[64]);
+        bytes32 high = bytes32(CURVE_ORDER - uint256(s));
+        require(uint256(high) > CURVE_ORDER / 2, "not high");
+        require(ecrecover(digest, 55 - v, r, high) == ecrecover(digest, v, r, s), "signer");
+        return abi.encodePacked(r, high, 55 - v);
     }
 
     // ---------------------------------------------------------------------------------------------
