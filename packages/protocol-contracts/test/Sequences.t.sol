@@ -2,17 +2,22 @@
 // Provenance: P-036
 pragma solidity 0.8.39;
 
+import {GaleonVault} from "../src/GaleonVault.sol";
 import {IGaleonVault as V} from "../src/IGaleonVault.sol";
-import {VaultModel} from "./VaultModel.sol";
+import {UpgradeableGaleonVault} from "../src/UpgradeableGaleonVault.sol";
+import {AdminCalls} from "./AdminCalls.sol";
+import {ChangingRelease, FourthRelease, SecondRelease, ThirdRelease} from "./LaterReleases.sol";
 
 /// @notice Random sequences of the real calls in any order, mixed with changed calls, other senders,
-/// approvals, gifts of USDC and time jumps. `works` in the model says beforehand if each real call must
+/// approvals, gifts of USDC, time jumps, and changes of settings, admins and code. `works` in the model says beforehand if each real call must
 /// be accepted. After every step, accepted or refused, the whole state is compared, which covers these
 /// rules: the vault holds what it owes, nothing is spent or issued twice, the total owed is exact, a
-/// refused call changes nothing, no key moves funds, and the events rebuild every root and running hash.
-contract SequencesTest is VaultModel {
+/// refused call changes nothing, no key moves funds, and the events rebuild every root, running hash,
+/// setting and admin.
+contract SequencesTest is AdminCalls {
     uint256 constant STEPS = 30;
     uint256 constant SEQUENCES = 256;
+    uint256 constant ADMIN_CALLS = 10;
 
     /// @dev What the sequences reached.
     struct Counts {
@@ -24,6 +29,9 @@ contract SequencesTest is VaultModel {
         uint256 refusedReal; // a real call at the wrong moment
         uint256 refusedChanged;
         uint256 refusedSender;
+        uint256 lowCap; // deposits refused with a cap below what is owed
+        uint256 refusedAdmin; // wrong caller, value or code
+        uint256[ADMIN_CALLS] admin; // accepted, by kind
         uint256[15] accepted; // by call
         uint256[3] sequences; // how many had a deposit, a withdrawal, a return
     }
@@ -33,6 +41,17 @@ contract SequencesTest is VaultModel {
     uint256 private seed;
     uint256 private next; // of the main line
     Counts private counts;
+    uint256 private added; // the variable of the second release
+    address[3] private releases;
+    address private changing;
+
+    function setUp() public override {
+        super.setUp();
+        releases[0] = address(new SecondRelease(fixedValues));
+        releases[1] = address(new ThirdRelease(fixedValues));
+        releases[2] = address(new FourthRelease(fixedValues));
+        changing = address(new ChangingRelease(fixedValues));
+    }
 
     function pick(uint256 below) private returns (uint256) {
         seed = uint256(keccak256(abi.encode(seed)));
@@ -69,6 +88,10 @@ contract SequencesTest is VaultModel {
             real(id, senderOf(id));
             return;
         }
+        if (pick(4) == 0) {
+            admin(pick(ADMIN_CALLS + 4));
+            return;
+        }
         uint256 kind = pick(100);
         if (kind < 35) {
             Id id = Id(pick(15));
@@ -98,6 +121,7 @@ contract SequencesTest is VaultModel {
         require(accepted == expected, "the model says otherwise");
         if (!accepted) {
             counts.refusedReal++;
+            if (isDeposit(id) && owed > model.cap) counts.lowCap++;
             compare();
             return;
         }
@@ -146,6 +170,8 @@ contract SequencesTest is VaultModel {
         address sender = senders[pick(4)];
         if (sender == senderOf(id)) return;
         if (isDeposit(id) || id == Id.AP1 || id == Id.P1 || id == Id.P3) {
+            // Any of them may be the publisher by now.
+            if (id == Id.AP1 && sender == model.publisher) return;
             (bool accepted,) = send(sender, dataOf(id));
             require(!accepted, "accepted another sender");
             counts.refusedSender++;
@@ -159,10 +185,146 @@ contract SequencesTest is VaultModel {
         uint256[3] memory roots = [uint256(0), 77, approvedRootOf()];
         uint256 root = roots[pick(3)];
         uint256 size = root == 0 ? 0 : 1 + pick(2 ** 18);
-        (bool accepted,) = send(PUBLISHER, abi.encodeCall(V.publishApprovals, (root, size)));
-        require(accepted, "approvals");
+        address sender = model.publisher == address(0) ? PUBLISHER : model.publisher;
+        (bool accepted,) = send(sender, abi.encodeCall(V.publishApprovals, (root, size)));
+        require(accepted == (model.publisher != address(0)), "approvals");
+        if (!accepted) {
+            compare();
+            return;
+        }
         followApprovals(root, size);
         counts.approvals++;
+    }
+
+    /// @dev Half of the time the whole range is open again, or deposits would soon stop for good.
+    function newAmount() private returns (uint256) {
+        uint256 which = pick(6);
+        if (which == 0) return 0;
+        if (which == 1) return owed / 2;
+        if (which == 2) return pick(200e6);
+        return CAP;
+    }
+
+    function account() private returns (address) {
+        address[7] memory accounts =
+            [SETTINGS_ADMIN, UPGRADE_ADMIN, PUBLISHER, PUBLISHER, DEPLOYER, STRANGER, address(0)];
+        return accounts[pick(7)];
+    }
+
+    /// @dev One change by whoever may make it, or one that must be refused.
+    function admin(uint256 kind) private {
+        if (kind == 0) setCap(newAmount());
+        else if (kind == 1) setMaxDeposit(newAmount());
+        else if (kind == 2 && !newPublisher(account())) return;
+        else if (kind == 3) setKey(keccak256(abi.encode(pick(1000))));
+        else if (kind == 4) nameAdmin(account());
+        else if (kind == 5 && !acceptRole()) return;
+        else if (kind >= 6 && kind < 10 && !upgradeRole(kind)) return;
+        else if (kind >= 10) refusedAdmin();
+        if (kind < 10) counts.admin[kind]++;
+        if (model.release > 1) eq(SecondRelease(VAULT).added(), added, "added");
+    }
+
+    function isAdmin(address who) private view returns (bool) {
+        return who != address(0) && (who == model.admin || who == model.upgradeAdmin);
+    }
+
+    function samePublisher(address who) private pure returns (bytes memory) {
+        return abi.encodeWithSelector(GaleonVault.PublisherIsAdmin.selector, who);
+    }
+
+    function newPublisher(address who) private returns (bool) {
+        if (!isAdmin(who)) {
+            setPublisher(who);
+            return true;
+        }
+        bytes memory data = abi.encodeCall(GaleonVault.setApprovalsPublisher, (who));
+        refuse(model.admin, data, samePublisher(who));
+        counts.refusedAdmin++;
+        return false;
+    }
+
+    function acceptRole() private returns (bool) {
+        if (model.pendingAdmin == address(0)) nameAdmin(account());
+        address who = model.pendingAdmin;
+        if (who == address(0)) return false;
+        if (who != model.publisher) {
+            acceptAdmin();
+            return true;
+        }
+        refuse(who, abi.encodeCall(GaleonVault.acceptSettingsAdmin, ()), samePublisher(who));
+        counts.refusedAdmin++;
+        return false;
+    }
+
+    function upgradeRole(uint256 kind) private returns (bool) {
+        if (model.upgradeAdmin == address(0)) return false;
+        if (kind == 6) {
+            nameUpgradeAdmin(account());
+            return true;
+        }
+        if (kind == 7) {
+            if (model.pendingUpgradeAdmin == address(0)) nameUpgradeAdmin(account());
+            address who = model.pendingUpgradeAdmin;
+            if (who == address(0)) return false;
+            if (who != model.publisher) {
+                acceptUpgradeAdmin();
+                return true;
+            }
+            bytes memory data = abi.encodeCall(UpgradeableGaleonVault.acceptUpgradeAdmin, ());
+            refuse(who, data, samePublisher(who));
+            counts.refusedAdmin++;
+            return false;
+        }
+        if (kind == 8) {
+            if (model.release == 4) return false;
+            uint256 value = pick(1000);
+            bool withCall = pick(2) == 0;
+            if (withCall) added = value;
+            upgrade(
+                releases[model.release - 1],
+                withCall ? abi.encodeCall(SecondRelease.setAdded, (value)) : bytes("")
+            );
+            return true;
+        }
+        if (pick(4) != 0) return false;
+        giveUpUpgrades();
+        return true;
+    }
+
+    /// @dev Another caller, a value above the maximum, an old release, or code that changes the state.
+    function refusedAdmin() private {
+        bytes[8] memory calls = [
+            abi.encodeCall(GaleonVault.setCap, (newAmount())),
+            abi.encodeCall(GaleonVault.setMaxDeposit, (newAmount())),
+            abi.encodeCall(GaleonVault.setApprovalsPublisher, (DESTINATION)),
+            abi.encodeCall(GaleonVault.setApprovalsEncryptionKey, (CONFIG_ID)),
+            abi.encodeCall(GaleonVault.nameSettingsAdmin, (DESTINATION)),
+            abi.encodeCall(UpgradeableGaleonVault.nameUpgradeAdmin, (DESTINATION)),
+            abi.encodeCall(UpgradeableGaleonVault.giveUpUpgrades, ()),
+            upgradeCall(releases[pick(3)], "")
+        ];
+        uint256 which = pick(11);
+        address sender = model.admin;
+        bytes memory data;
+        if (which < 8) {
+            data = calls[which];
+            sender = account();
+            if (sender == address(0)) return;
+            if (sender == (which < 5 ? model.admin : model.upgradeAdmin)) return;
+        } else if (which == 8) {
+            data = abi.encodeCall(GaleonVault.setCap, (CAP + 1 + pick(CAP)));
+        } else {
+            sender = model.upgradeAdmin == address(0) ? UPGRADE_ADMIN : model.upgradeAdmin;
+            data = which == 9
+                ? upgradeCall(vaultCode, "")
+                : upgradeCall(changing, abi.encodeCall(ChangingRelease.change, (1 + pick(12))));
+        }
+        // A change that would go below zero already fails in the new code.
+        (bool accepted,) = send(sender, data);
+        require(!accepted, "accepted a change that must be refused");
+        counts.refusedAdmin++;
+        compare();
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -189,6 +351,11 @@ contract SequencesTest is VaultModel {
             total.refusedReal += one.refusedReal;
             total.refusedChanged += one.refusedChanged;
             total.refusedSender += one.refusedSender;
+            total.lowCap += one.lowCap;
+            total.refusedAdmin += one.refusedAdmin;
+            for (uint256 j; j < ADMIN_CALLS; j++) {
+                total.admin[j] += one.admin[j];
+            }
             for (uint256 j; j < 15; j++) {
                 total.accepted[j] += one.accepted[j];
             }
@@ -208,6 +375,14 @@ contract SequencesTest is VaultModel {
         emit log_named_uint("refused, real call at the wrong moment", total.refusedReal);
         emit log_named_uint("refused, changed call", total.refusedChanged);
         emit log_named_uint("refused, another sender", total.refusedSender);
+        emit log_named_uint("refused, cap below what is owed", total.lowCap);
+        emit log_named_uint("refused, setting, admin or upgrade", total.refusedAdmin);
+        for (uint256 i; i < ADMIN_CALLS; i++) {
+            emit log_named_uint("accepted, setting, admin or upgrade", total.admin[i]);
+            // The last kinds need several others before them.
+            require(total.admin[i] != 0, "a change was never accepted");
+        }
+        require(total.lowCap != 0, "never a low cap");
         for (uint256 i; i < 15; i++) {
             require(total.accepted[i] != 0, "a real call was never accepted");
         }
