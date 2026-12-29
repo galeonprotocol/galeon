@@ -116,6 +116,7 @@ export const en: Texts = {
     to: 'Goes to your own address',
     stays:
       'This test | cannot move the money | from that address. If you close the page, | you lose it.',
+    needs: 'To send it, | your address needs | a little test ETH.',
     submit: (amount) => `Take out ${amount} USDC in public`,
     done: 'The money is | in your own address, | where everyone can see it.',
   },

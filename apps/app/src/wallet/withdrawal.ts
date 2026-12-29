@@ -65,7 +65,7 @@ export class Withdrawal {
 
   /** Takes one whole note to the owner's own address, in the open. */
   static publicReturn(wallet: WalletSession, note: Part): Withdrawal {
-    return new Withdrawal(wallet, [note], (part, until) => wallet.proveReturn(part, until))
+    return new Withdrawal(wallet, [note], (part) => wallet.proveReturn(part))
   }
 
   get amount(): bigint {

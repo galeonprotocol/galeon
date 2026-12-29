@@ -583,6 +583,7 @@ async function inPublic() {
   // Before anything can be confirmed, it says who will see it.
   await app.inView(page.getByText(texts.return.warning), 'the warning')
   await page.getByText(texts.return.stays).waitFor()
+  await page.getByText(texts.return.needs).waitFor()
   assert.deepEqual(files, [])
   await tap(texts.return.submit('75'))
   await screen(texts.stopped.title)

@@ -141,7 +141,7 @@ Vite builds the app into static files, because it has no server and no pages to 
 A public return pays a whole payment to the person's own registered address and needs no approval. Everyone can see that the payment was theirs, so the private withdrawal stays the main way out. The app offers the return for money that isn't approved, and after a private withdrawal that stopped with nothing on its way. The screen says what will be seen before the button. For what is left of an earlier withdrawal, it also says that the return shows whose that withdrawal was.
 
 - The person's own account sends it and pays the gas. The vault takes the call from nobody else, so it is tried at the node first. Without enough ETH, nothing is sent.
-- It is the same machine as a withdrawal, in `src/wallet/withdrawal.ts`: one call at a time, the vault has the last word on a lost answer, and nobody can leave while one is open. Sending it again takes the place of the first transaction, so it can't cost gas twice.
+- It is the same machine as a withdrawal, in `src/wallet/withdrawal.ts`: one call at a time, the vault has the last word on a lost answer, and nobody can leave while one is open. Unlike a withdrawal, a lost one never expires, because nothing we can read says that the vault looks at the deadline when the owner sends the call. Trying again takes the place of the first transaction, so it can't cost gas twice.
 - Its circuit files, about 11 MB, are downloaded only when someone makes one.
 - The app can't move money out of that address yet, and the recovery phrase isn't shown. The screen says so.
 

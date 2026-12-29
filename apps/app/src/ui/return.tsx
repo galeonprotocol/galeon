@@ -46,6 +46,7 @@ export function PublicReturn({ app, screen: { notes } }: Props) {
       )}
       <Text strong text={chosen.change ? t.changeWarning : t.warning} />
       <Text strong text={t.stays} />
+      <Text text={t.needs} />
       {!chosen.approved && <Text text={t.wait} />}
       <div class="panel">
         <WholeAddressRow name={t.to} address={parseAddress(app.address ?? '') ?? 0n} />

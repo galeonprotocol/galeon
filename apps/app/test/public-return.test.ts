@@ -213,21 +213,23 @@ describe('nobody pays or signs twice', () => {
     expect(calls[1]).toBe(calls[0])
   })
 
-  it('when its time runs out, and says that it never went through', async () => {
-    const { app, vault, first, accounts, owner, pay, skip } = await opened()
+  it('when its time runs out, because the first call may still land', async () => {
+    const { app, vault, first, accounts, owner, pay, skip, calls } = await opened()
     accounts.lose('call')
     await app.openReturn()
     await app.returnInPublic(first())
     skip(4000)
     await pay(USDC) // the chain goes on, so its last block is after the deadline
     deviceClock()
+    accounts.lose('call')
     await app.retry()
-    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'expired', sent: 0n })
-    expect(vault.paidTo(owner)).toBe(0n)
-    // From here it starts anew, with another deadline.
+    // It never says that the first one can't land any more.
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'unknown', sent: 0n })
     await app.retry()
     expect(app.state.screen).toMatchObject({ name: 'done', amount: PAID })
     expect(vault.paidTo(owner)).toBe(PAID)
+    expect(accounts.sent).toHaveLength(1)
+    expect(calls.at(-1)!.terms.deadline).toBeGreaterThan(calls[0].terms.deadline)
   })
 })
 

@@ -118,6 +118,7 @@ export const es = {
     to: 'Llega a su propia dirección',
     stays:
       'Esta prueba | no puede mover el dinero | desde esa dirección. Si cierra la página, | lo pierde.',
+    needs: 'Para enviarlo, | su dirección necesita | un poco de ETH de prueba.',
     submit: (amount: string) => `Sacar ${amount} USDC en público`,
     done: 'El dinero está | en su propia dirección, | a la vista de todos.',
   },

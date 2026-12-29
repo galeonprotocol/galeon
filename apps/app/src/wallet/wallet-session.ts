@@ -219,13 +219,14 @@ export class WalletSession {
 
   /**
    * Proves that the wallet takes a whole note to its owner's own address, in the open. The vault
-   * needs no approval for it. `until` is as in `prove`.
+   * needs no approval for it. A new proof can have a later deadline than one that is still open,
+   * because any of them pays the same money to the same person, once.
    */
-  async proveReturn(part: Part, until?: bigint): Promise<PreparedReturn> {
-    const { log, input, time } = await this.#input(part, until)
+  async proveReturn(part: Part): Promise<PreparedReturn> {
+    const { log, input, time } = await this.#input(part)
     if (part.amount !== input.note.value) throw new WalletError('amount')
     const request = ragequitInputs(this.#keys, log, input.note)
-    const { nullifier, terms } = publicReturnTerms(request, until ?? time + WITHDRAW_TIME)
+    const { nullifier, terms } = publicReturnTerms(request, time + WITHDRAW_TIME)
     const proof = await proveRequest(this.#prover, request)
     return { call: { nullifier, terms, proof }, nullifier }
   }
@@ -293,7 +294,10 @@ export class WalletSession {
     const settled = history.log.filter((e) => e.height <= height)
     if (spentNullifiers(settled).includes(prepared.nullifier)) return 'spent'
     const gone = spentNullifiers(history.log).includes(prepared.nullifier)
-    const deadline = deadlineOf(prepared)
+    // Nothing says that the vault looks at the deadline when the owner sends the call. So a return
+    // stays open until the vault shows it, and trying again sends it again.
+    if (isReturn(prepared)) return 'open'
+    const { deadline } = prepared.call
     const late = time >= deadline && BigInt(Math.floor(Date.now() / 1000)) >= deadline
     return late && !gone ? 'expired' : 'open'
   }
