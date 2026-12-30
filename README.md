@@ -4,7 +4,7 @@
 
 Galeon protects both sides of a payment: who receives and where the money goes next, with compliance built in.
 
-> **Status (December 2026).** Research stage. The 2027 design is decided and only partly built, with Base as its primary network: see the [decision record](docs/decisions/0001-2027-architecture.md). The 2025 prototype is kept at the tag [`mantle-legacy-v1`](https://github.com/galeonprotocol/galeon/releases/tag/mantle-legacy-v1) and is no longer on `main`. Its contracts remain deployed on Mantle mainnet, unmaintained and unaudited, and nothing will be migrated from them. The hosted backend is paused. **Galeon's code has not been audited.** Website: [galeonprotocol.org](https://www.galeonprotocol.org).
+> **Status (December 2026).** Prototype. The first vault of the 2027 design is on Base Sepolia, a test network, with test money only, and the [launch guide](docs/launch-test-network.md) puts its app and relay online. The rest of the [design](docs/decisions/0001-2027-architecture.md), with Base as its primary network, is only partly built. The 2025 prototype is kept at the tag [`mantle-legacy-v1`](https://github.com/galeonprotocol/galeon/releases/tag/mantle-legacy-v1) and is no longer on `main`. Its contracts remain deployed on Mantle mainnet, unmaintained and unaudited, and nothing will be migrated from them. The hosted backend is paused. **Galeon's code has not been audited.** Website: [galeonprotocol.org](https://www.galeonprotocol.org).
 
 ## Overview
 
@@ -55,7 +55,7 @@ galeon/
 │   ├── eslint-config/       # Shared ESLint configuration
 │   └── 0xbow/               # Upstream submodule, kept uninitialized
 ├── research/2027/           # Feasibility runs behind the decision record
-├── docs/                    # Decision records, layout, litepaper, diagram, dependency inventory
+├── docs/                    # Decision records, layout, launch guide, QA plan, litepaper, dependencies
 └── scripts/                 # CI and repository checks
 ```
 
@@ -104,7 +104,7 @@ pnpm test         # Run tests
 | [Wallet core](./packages/wallet-core)               | Prototype for the 2027 design, not reviewed |
 | [Stealth](./packages/stealth)                       | ERC-5564 scheme 1, not audited              |
 | [App](./apps/app)                                   | For a test network only, not reviewed       |
-| [Relay](./apps/relay)                               | Testnet only, not deployed, not audited     |
+| [Relay](./apps/relay)                               | For a test network only, not audited        |
 | [Site](./apps/site)                                 | Public site                                 |
 | `packages/eslint-config`                            | Shared tooling                              |
 
@@ -130,7 +130,7 @@ seed, on a path that is still a proposal pending review. See the
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the checkout, commit rules, checks and review.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the checkout, commit rules, checks and review. Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
@@ -149,7 +149,7 @@ Open-source, privacy-preserving payment infrastructure. Users receive at stealth
 
 **Roadmap (planned):**
 
-1. New USDC vault contracts on a test network, around the Privacy Pools v2 circuit logic on the BLS12-381 curve
+1. New USDC vault contracts, around the Privacy Pools v2 circuit logic on the BLS12-381 curve. The first is on a test network
 2. A wallet that runs on low-end devices, with one recovery phrase in Spanish and keys that stay on the device
 3. Real deposit screening, replacing the prototype's automatic approval
 4. A standalone verifier, so a recipient can prove one payment to someone they choose
