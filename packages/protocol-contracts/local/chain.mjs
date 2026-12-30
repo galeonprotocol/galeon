@@ -6,18 +6,26 @@ import { execFileSync } from 'node:child_process'
 
 export const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase()
 
-export async function rpc(url, method, ...params) {
+/** Asks once. An error that the node itself answers has `fromNode`. */
+export async function ask(url, method, params, signal) {
   const answer = await fetch(url, {
     method: 'POST',
     // A redirect could lead to another machine.
     redirect: 'error',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    signal,
   })
   const { result, error } = await answer.json()
-  if (error) throw new Error(`${method}: ${error.message}`)
+  if (error) throw Object.assign(new Error(`${method}: ${error.message}`), { fromNode: true })
   return result
 }
+
+/** `node` is an address, or the patient connection that `network.mjs` opens. */
+export const rpc = (node, method, ...params) =>
+  typeof node === 'string' ? ask(node, method, params) : node.request(method, params)
+
+export const hex = (value) => '0x' + value.toString(16)
 
 /** Only this exact address counts as local. A name such as `localhost` can point elsewhere. */
 export function isLocal(url) {
@@ -40,7 +48,10 @@ export async function requireLocalAnvil(url) {
 
 const cast = (...args) => execFileSync('cast', args, { encoding: 'utf8' }).trim()
 
-export const keccak = (hex) => cast('keccak', hex)
+export const keccak = (data) => cast('keccak', data)
+
+/** The address with the upper and lower case letters of EIP-55. */
+export const checksummed = (address) => cast('to-check-sum-address', address)
 
 /** The address of the contract that an account creates with this nonce. */
 export const createdAddress = (account, nonce) =>

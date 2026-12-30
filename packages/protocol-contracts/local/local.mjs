@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import { isLocal, requireLocalAnvil, rpc } from './chain.mjs'
-import { checkRecord, checkSettings, deploy, readContracts } from './deploy.mjs'
+import { checkRecord, checkSettings, deploy, readBundle, readContracts } from './deploy.mjs'
 
 const file = (name) => fileURLToPath(new URL(name, import.meta.url))
 const RECORD = file('run/deployment.json')
@@ -125,7 +125,8 @@ async function up(values) {
     // in their name, and the copy has it too.
     for (const account of accounts) await rpc(url, 'anvil_setCode', account, '0x')
     const settings = settingsOf(values.plain)
-    const record = await deploy(url, settings, readContracts())
+    const { contracts, commit } = readBundle()
+    const record = await deploy(url, settings, contracts, commit)
     for (const account of accounts) await fund(url, record.addresses.token, account, '1000')
     writeFileSync(RECORD, JSON.stringify(record, null, 2) + '\n')
     console.log(`Running at ${url}, chain ${settings.chainId}, hard fork ${node.hardFork}`)

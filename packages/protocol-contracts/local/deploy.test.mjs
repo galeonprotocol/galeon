@@ -4,10 +4,19 @@
 // The deployment on an empty anvil with the code of the current build, and what it must refuse. It writes
 // only in a new folder of cache/. Run it with `pnpm local:test`.
 import assert from 'node:assert/strict'
-import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { createServer } from 'node:http'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
@@ -21,10 +30,10 @@ import {
   readContracts,
   simulate,
 } from './deploy.mjs'
+import { startAnvil, startProxy } from './test-copy.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const PORT = 18645
-const URL_ = 'http://127.0.0.1:' + PORT
+let PORT, URL_
 let work, folder, settings, contracts, anvil, snapshot
 
 before(async () => {
@@ -36,24 +45,18 @@ before(async () => {
     folder,
     '--build',
     join(work, 'build'),
+    '--allow-changes',
   ])
   contracts = readContracts(folder)
   settings = JSON.parse(readFileSync(join(folder, 'settings.plain.json'), 'utf8'))
-  const args = ['--port', String(PORT), '--network', 'base', '--chain-id', '84532']
-  anvil = spawn('anvil', args, { stdio: 'ignore' })
-  for (let i = 0; i < 100; i++) {
-    try {
-      snapshot = await rpc(URL_, 'evm_snapshot')
-      return
-    } catch {
-      await new Promise((next) => setTimeout(next, 100))
-    }
-  }
-  throw new Error('anvil did not start')
+  anvil = await startAnvil('--network', 'base')
+  URL_ = anvil.url
+  PORT = new URL(URL_).port
+  snapshot = await rpc(URL_, 'evm_snapshot')
 })
 
 after(() => {
-  anvil?.kill()
+  anvil?.stop()
   if (work) rmSync(work, { recursive: true, force: true })
 })
 
@@ -267,6 +270,39 @@ test('the simulation notices other code before anything is sent', async () => {
   assert.equal(await nonce(), 0)
 })
 
+test('it notices a changed answer after sending', async () => {
+  const { selectors } = contracts.vaultCode
+  let isSent
+  const onReceipt = (change) => (method, params, answer) =>
+    answer && method === 'eth_getTransactionReceipt' ? { ...answer, ...change } : answer
+  for (const [change, expected] of [
+    [onReceipt({ status: '0x0' }), /transaction failed/],
+    [onReceipt({ contractAddress: '0x' + '12'.repeat(20) }), /Other address: hash2/],
+    [(method, _, answer) => (method === 'eth_getCode' ? answer + '00' : answer), /Other code/],
+    [
+      (method, [call], answer) =>
+        method === 'eth_call' && call.data === '0x' + selectors['cap()'] ? '0x' : answer,
+      /Wrong answer: vault cap$/,
+    ],
+    [
+      (method, [call], answer) =>
+        method === 'eth_call' && call.data === '0x' + contracts.testUsdc.selectors['decimals()']
+          ? '0x' + word(18)
+          : answer,
+      /Wrong answer: token decimals$/,
+    ],
+  ]) {
+    isSent = false
+    const proxy = await startProxy(URL_, async ({ method, params }, forward) => {
+      const answer = await forward()
+      isSent ||= method === 'eth_sendTransaction'
+      return isSent ? change(method, params, answer) : answer
+    })
+    await assert.rejects(deploy(proxy.url, settings, contracts), expected).finally(proxy.stop)
+    assert.equal(isSent, true)
+  }
+})
+
 test('the check notices changed code, and any setting that differs', async () => {
   const record = await deploy(URL_, settings, contracts)
   const plan = {
@@ -413,10 +449,42 @@ test('the bundle has the exported ABI, matching hashes and no contract source', 
   const again = () =>
     execFileSync(
       'node',
-      [join(root, 'scripts/export-bundle.mjs'), folder, '--build', join(work, 'build')],
-      {
-        stdio: 'pipe',
-      }
+      [
+        ...[join(root, 'scripts/export-bundle.mjs'), folder],
+        ...['--build', join(work, 'build'), '--allow-changes'],
+      ],
+      { stdio: 'pipe' }
     )
   assert.throws(again, /EEXIST/)
+})
+
+test('no variable changes the code of a bundle, and other compiler settings are refused', () => {
+  const run = (from, target, variables) =>
+    execFileSync(
+      'node',
+      [
+        ...[join(from, 'scripts/export-bundle.mjs'), target],
+        ...['--build', join(work, 'build-' + basename(target)), '--allow-changes'],
+      ],
+      { env: { ...process.env, ...variables }, stdio: 'pipe' }
+    )
+  const same = join(work, 'with-variables')
+  run(root, same, { FOUNDRY_OPTIMIZER_RUNS: '1', DAPP_OPTIMIZER_RUNS: '1' })
+  const contractsOf = (path) => readFileSync(join(path, 'contracts.json'), 'utf8')
+  assert.equal(contractsOf(same), contractsOf(folder))
+
+  // Forge also reads a `.env` next to foundry.toml. This is a copy of the package with one.
+  const other = join(work, 'package')
+  mkdirSync(other)
+  for (const name of ['abi', 'foundry.toml', 'generated', 'local', 'scripts', 'src', 'test']) {
+    cpSync(join(root, name), join(other, name), { recursive: true })
+  }
+  symlinkSync(join(root, 'node_modules'), join(other, 'node_modules'))
+  writeFileSync(join(other, '.env'), 'FOUNDRY_OPTIMIZER_RUNS=1\n')
+  const target = join(work, 'with-env-file')
+  assert.throws(
+    () => run(other, target),
+    /Refused: \w+ was compiled with other settings.*"runs":1}/
+  )
+  assert.equal(existsSync(target), false)
 })
