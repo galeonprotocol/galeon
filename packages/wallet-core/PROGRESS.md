@@ -4,7 +4,7 @@
 
 - Keys, notes, envelopes, scan and two-source restore on BLS12-381.
 - Inputs and expected public signals for `deposit`, `transact_1x1` and `ragequit`.
-- Test values for owner indexes 0 and 1, rotations 0 and 1, versions 1 and 2.
+- Keys and owner addresses that differ in every vault, bound to chain, vault address and version. Test values from an independent calculation in Python.
 - Faster restore: trees built once and cached, indexed scan, WebAssembly X25519 and workers, resumable progress, the final-state check as the default, and all deposit fields compared across sources.
 - A test open through the chosen opener before each scan.
 - Envelope format version 2 with a KEM id: X25519 HPKE implemented, hybrid X25519 + ML-KEM and seed-key self-notes reserved and rejected (#75).
