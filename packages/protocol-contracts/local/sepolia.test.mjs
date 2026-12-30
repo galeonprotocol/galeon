@@ -5,14 +5,15 @@
 // anything is sent. `resume.test.mjs` has what happens after that. Run it with `pnpm local:test`.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 
-import { createdAddress, keccak, rpc, same } from './chain.mjs'
+import { createdAddress, hex, keccak, rpc, same, send, word } from './chain.mjs'
 import { deploy } from './deploy.mjs'
-import { FEE_ORACLE, openBaseSepolia } from './network.mjs'
+import { FEE_ORACLE, finality, openBaseSepolia } from './network.mjs'
 import { readRecord, recordPath } from './record.mjs'
+import { makeKeystore } from './rehearse.mjs'
 import { usdc } from './screen.mjs'
 import { checkBaseSepolia } from './sepolia.mjs'
 import { castSigner } from './signer.mjs'
@@ -207,6 +208,89 @@ test('the check compares the record, and says whether the deployment is final', 
   assert.equal((await check()).isFinal, true)
   assert.match(text.at(-1), /is final/)
   assert.equal(record.deploymentBlock, deploymentBlock)
+})
+
+test('the check refuses a node whose latest block is older than its final one', async () => {
+  const { options, run, deployer } = await copy.newDeployment()
+  const record = await run()
+  const { selectors } = copy.bundle.contracts.vaultCode
+  const data = '0x' + selectors['setCap(uint256)'] + word(5)
+  await rpc(copy.url, 'anvil_impersonateAccount', deployer)
+  await send(copy.url, { from: deployer, to: record.addresses.vault, data, gas: '0x7a120' })
+  await rpc(copy.url, 'anvil_mine', '0x80')
+  await assert.rejects(checkBaseSepolia({ ...options, record }), /Wrong answer: vault cap$/)
+
+  // Its latest block has the vault, and not the new cap.
+  const behind = await startProxy(copy.url, ({ method }, forward) =>
+    method === 'eth_blockNumber' ? hex(record.deploymentBlock) : forward()
+  )
+  const check = checkBaseSepolia({ ...options, node: await behind.open(), record })
+  const expected = /The node is behind: its latest block is \d+, and block \d+ is final already/
+  await assert.rejects(check, expected).finally(behind.stop)
+})
+
+test('the check refuses a node that gives no final block, and a new local chain has one', async () => {
+  const { options, run } = await copy.newDeployment()
+  const record = await run()
+  for (const answer of [null, {}]) {
+    const silent = await startProxy(copy.url, ({ params }, forward) =>
+      params[0] === 'finalized' ? answer : forward()
+    )
+    const check = checkBaseSepolia({ ...options, node: await silent.open(), record })
+    await assert.rejects(check, /Refused: the node gives no final block/).finally(silent.stop)
+  }
+  const fresh = await startAnvil('--network', 'base')
+  try {
+    const { hash } = await rpc(fresh.url, 'eth_getBlockByNumber', '0x0', false)
+    const first = { deploymentBlock: 0, deploymentBlockHash: hash }
+    assert.deepEqual(await finality(fresh.url, first), { isFinal: true, missing: 0, latest: 0 })
+  } finally {
+    fresh.stop()
+  }
+})
+
+test('during the handover the check names each role that waits for the new admin', async () => {
+  const { options, run, deployer, safe } = await copy.newDeployment()
+  const record = await run()
+  const { selectors } = copy.bundle.contracts.vaultCode
+  await rpc(copy.url, 'anvil_impersonateAccount', deployer)
+  const now = { settingsAdmin: safe, upgradeAdmin: safe }
+  const names = async () => {
+    const { message } = await checkBaseSepolia({ ...options, record, now }).catch((error) => error)
+    return message.match(/pending\w+/g)
+  }
+  assert.equal(await names(), null)
+  const seen = []
+  for (const role of ['SettingsAdmin', 'UpgradeAdmin']) {
+    const data = '0x' + selectors[`name${role}(address)`] + word(safe)
+    await send(copy.url, { from: deployer, to: record.addresses.vault, data, gas: '0x7a120' })
+    seen.push('pending' + role)
+    assert.deepEqual(await names(), seen)
+  }
+})
+
+test('another chain refuses what cast send signs with --chain 84532', async () => {
+  const folder = join(copy.work, 'other-chain')
+  mkdirSync(folder)
+  const { deployer, options } = makeKeystore(folder)
+  const other = await startAnvil()
+  try {
+    await rpc(other.url, 'anvil_setBalance', deployer, '0xde0b6b3a7640000')
+    const args = ['send', OTHER, 'setCap(uint256)', '5', '--chain', '84532', ...options]
+    const run = () => spawnSync('cast', [...args, '--rpc-url', other.url], { encoding: 'utf8' })
+    const count = async () =>
+      Number(await rpc(other.url, 'eth_getTransactionCount', deployer, 'latest'))
+    await rpc(other.url, 'anvil_setChainId', 84533)
+    const { status, stderr } = run()
+    assert.notEqual(status, 0)
+    assert.match(stderr, /invalid chain id/)
+    assert.equal(await count(), 0)
+    await rpc(other.url, 'anvil_setChainId', 84532)
+    assert.equal(run().status, 0)
+    assert.equal(await count(), 1)
+  } finally {
+    other.stop()
+  }
 })
 
 test('it refuses an unready chain or deployer before anything is sent', async () => {

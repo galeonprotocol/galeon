@@ -360,14 +360,71 @@ export async function deploy(url, settings, contracts, commit = null) {
   return { about, commit, ...recordOf(plan, block, codes, transactions) }
 }
 
-/** The code that the vault runs: the first release, or an upgrade that the record names. */
-async function runningCode(url, record, tag) {
-  const { vault, vaultCode: address } = record.addresses
+/** Compares the code at an address with the local build of a release. */
+async function compareRelease(
+  url,
+  { release, address },
+  { settings, at, contracts, releases, tag }
+) {
+  const build = release === RELEASE ? contracts.vaultCode : releases[release]
+  if (!build) throw new Error('contracts.json has no code for release ' + release)
+  const code = await rpc(url, 'eth_getCode', address, tag)
+  if (!same(code, vaultCode(build, settings, { ...at, vaultCode: address }))) {
+    throw new Error('Other code than the local build: release ' + release)
+  }
+}
+
+/**
+ * The code that the vault runs. The record must name its address, and the vault itself says which release it is.
+ * The code is compared with the build of that release, so the record can't pass other code off as a known one.
+ */
+async function runningCode(url, record, build) {
+  const { contracts, tag } = build
+  const { vault, vaultCode: first } = record.addresses
   const stored = await rpc(url, 'eth_getStorageAt', vault, IMPLEMENTATION_SLOT, tag)
-  const known = [{ release: RELEASE, address }, ...(record.upgrades ?? [])]
+  const known = [{ release: RELEASE, address: first }, ...(record.upgrades ?? [])]
   const found = known.find((code) => same(stored, '0x' + word(code.address)))
   if (!found) throw new Error('The vault runs other code')
-  return { release: found.release, address: found.address }
+  const data = '0x' + contracts.vaultCode.selectors['release()']
+  const release = Number(await rpc(url, 'eth_call', { to: vault, data }, tag))
+  const current = { release, address: found.address }
+  await compareRelease(url, current, build)
+  if (found.release !== release) {
+    throw new Error('The record has another release for the code of the vault, which is ' + release)
+  }
+  return current
+}
+
+/**
+ * Each upgrade in the record: the deployer's nonce gives its address, and the code there and its transaction are
+ * compared. Returns those that the vault doesn't run and that have no transaction on the chain. Another
+ * transaction with the same nonce can have left other code at such an address, so there is nothing to compare.
+ */
+async function compareUpgrades(url, record, build, current) {
+  const notCompared = []
+  for (const { release, address, nonce, attempts } of record.upgrades ?? []) {
+    if (!same(address, createdAddress(record.deployer, nonce))) {
+      throw new Error('The record has another address for release ' + release)
+    }
+    const receipts = []
+    for (const hash of attempts) {
+      const receipt = await rpc(url, 'eth_getTransactionReceipt', hash)
+      if (receipt) receipts.push(receipt)
+    }
+    if (!same(address, current.address) && release !== current.release) {
+      if (!receipts.length) {
+        notCompared.push({ release, address })
+        continue
+      }
+      // A creation that failed left no code.
+      if ((await rpc(url, 'eth_getCode', address, build.tag)) === '0x') continue
+    }
+    await compareRelease(url, { release, address }, build)
+    if (!receipts.some((receipt) => same(receipt.contractAddress, address))) {
+      throw new Error('The record has another transaction: release ' + release)
+    }
+  }
+  return notCompared
 }
 
 /**
@@ -393,7 +450,8 @@ async function compareTransactions(url, record) {
 
 /**
  * Checks a recorded deployment again, also after the vault has been used or upgraded. `now` has the settings
- * that an admin has changed since, with their new values. Returns the code that the vault runs.
+ * that an admin has changed since, with their new values. Returns the code that the vault runs, and the upgrades
+ * in the record that weren't compared.
  */
 export async function checkRecord(url, settings, contracts, record, options = {}) {
   const { now = {}, releases = {}, tag = 'latest' } = options
@@ -413,15 +471,9 @@ export async function checkRecord(url, settings, contracts, record, options = {}
   const steps = Object.keys(at)
     .filter((name) => name !== 'token')
     .map((name) => ({ name }))
-  const current = await runningCode(url, record, tag)
-  if (current.release !== RELEASE) {
-    const build = releases[current.release]
-    if (!build) throw new Error('contracts.json has no code for release ' + current.release)
-    const code = await rpc(url, 'eth_getCode', current.address, tag)
-    if (!same(code, vaultCode(build, settings, { ...at, vaultCode: current.address }))) {
-      throw new Error('Other code than the local build: release ' + current.release)
-    }
-  }
+  const build = { settings, at, contracts, releases, tag }
+  const current = await runningCode(url, record, build)
+  const notCompared = await compareUpgrades(url, record, build, current)
   const plan = { settings: { ...settings, ...now }, at, steps, current }
   const codes = await check(url, plan, contracts, record.deploymentBlock, false, tag)
   codes.token = await rpc(url, 'eth_getCode', at.token, tag)
@@ -433,7 +485,7 @@ export async function checkRecord(url, settings, contracts, record, options = {}
     }
   }
   await compareTransactions(url, record)
-  return current
+  return { ...current, notCompared }
 }
 
 async function main() {

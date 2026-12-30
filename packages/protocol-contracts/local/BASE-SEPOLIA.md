@@ -135,17 +135,17 @@ Change a setting. Without `--now` the last command would say that the cap is wro
 
 ```sh
 VAULT=$(node -p "require('./deployments/copy-of-base-sepolia-v1.json').addresses.vault")
-cast send "$VAULT" "setCap(uint256)" 5000000000 --account galeon-rehearsal --rpc-url "$BASE_SEPOLIA_RPC_URL"
+cast send "$VAULT" "setCap(uint256)" 5000000000 --chain 84532 --account galeon-rehearsal --rpc-url "$BASE_SEPOLIA_RPC_URL"
 node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --copy --stand-in "$STAND_IN" --check --now cap=5000000000
 ```
 
-Upgrade to release 2. The first command asks for the planned address of the new code. Then do the same four commands with
-`--release 3`:
+Upgrade to release 2. The first command asks for the planned address of the new code, and at the end says "The new code is at"
+and the address that it has checked. Put that one in the second command. Then do the same four commands with `--release 3`:
 
 ```sh
 node upgrade.mjs --network base-sepolia --settings settings.base-sepolia.json --copy --stand-in "$STAND_IN" --now cap=5000000000 --release 2 --send --account galeon-rehearsal
-CODE=$(node -p "require('./deployments/copy-of-base-sepolia-v1.json').upgrades.at(-1).address")
-cast send "$VAULT" "upgradeToAndCall(address,bytes)" "$CODE" 0x --account galeon-rehearsal --rpc-url "$BASE_SEPOLIA_RPC_URL"
+CODE=<address of the new code>
+cast send "$VAULT" "upgradeToAndCall(address,bytes)" "$CODE" 0x --chain 84532 --account galeon-rehearsal --rpc-url "$BASE_SEPOLIA_RPC_URL"
 node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --copy --stand-in "$STAND_IN" --check --now cap=5000000000
 ```
 
@@ -271,27 +271,51 @@ script notices an earlier vault of the same deployer, and not one of another dep
 continues with the next contract. Each transaction has a fixed nonce, so none can count twice. Don't use the deployer
 for anything else until it is finished. If the terminal was closed, first repeat the first two lines of step 6.
 
+**If a transaction gets stuck,** wait a few minutes and run the same command again. A script waits for the transaction that
+it sent, or sends the step again with the same nonce. Send nothing by hand from the deployer's account until it is done, also
+no cancellation or faster copy from a wallet. That would use the nonce, and then this deployment can't continue.
+
 **Continue on the same day.** To compare the contracts that exist already, the script reads the block they came in, and
 some nodes drop old blocks. If a node says that it doesn't have that state, use another one.
 
-| Message                                                    | What to do                                                                                                                                                                                                                                   |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No receipt yet, may not have been sent, the node is behind | Wait a minute and run it again                                                                                                                                                                                                               |
-| No receipt yet, for more than an hour                      | Look up the deployer in an explorer. If another transaction has the nonce in the message, stop: this one can never arrive. For a deployment, go on as in "can't continue" below. For an upgrade, keep the record and ask the contract author |
-| this node is anvil                                         | The address leads to a copy, not to Base Sepolia. Use the one of step 6                                                                                                                                                                      |
-| the settings file is not the one of the commit             | Use the file that came with the bundle, without changes                                                                                                                                                                                      |
-| compiled with other settings                               | From the export. Look for a `.env` file in `packages/protocol-contracts` or settings in `~/.foundry/foundry.toml`, and export again without them                                                                                             |
-| the block of the deployment was replaced                   | Don't share the vault. Look up its transaction in an explorer. Keep the record, also if the transaction is in another block now, and ask the contract author. Don't deploy again                                                             |
-| cast did not sign                                          | Wrong password or keystore. Run it again                                                                                                                                                                                                     |
-| the keystore is of another account                         | The key isn't the one of the deployer. Go back to step 3                                                                                                                                                                                     |
-| does not have enough ETH                                   | Send test ETH to the deployer and run it again                                                                                                                                                                                               |
-| the deployer has code                                      | The account lets a contract act in its name (EIP-7702). Take that back in its wallet first                                                                                                                                                   |
-| started with another commit, bundle or setting             | Use the same folder, with the bundle and settings it was started with                                                                                                                                                                        |
-| can't continue, or the transaction failed                  | Stop. If `attempts` in the record has no `vault`, no vault exists: keep the record under another name, and start again. If it has one, keep the record, don't deploy again and ask the contract author                                       |
-| the vault exists, but a check failed                       | Don't use the vault. Run it again to repeat the checks. If they fail again, keep the record and ask the contract author                                                                                                                      |
-| already deployed, already made a vault of this version     | There is a vault. Find its record. Never deploy the same `version` twice, also not after a failure or with another deployer, which this can't notice                                                                                         |
+| Message                                                    | What to do                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No receipt yet, may not have been sent, the node is behind | Wait a minute and run it again                                                                                                                                                                                                                                                                                  |
+| No receipt yet, for more than an hour                      | Look up the deployer in an explorer. If another transaction has the nonce in the message, stop: this one can never arrive. For a deployment, go on as in "can't continue" below. For an upgrade, run it again once that other transaction is final. It then creates the code at a new address                   |
+| this node is anvil                                         | The address leads to a copy, not to Base Sepolia. Use the one of step 6                                                                                                                                                                                                                                         |
+| the settings file is not the one of the commit             | Use the file that came with the bundle, without changes                                                                                                                                                                                                                                                         |
+| compiled with other settings                               | From the export. Look for a `.env` file in `packages/protocol-contracts` or settings in `~/.foundry/foundry.toml`, and export again without them                                                                                                                                                                |
+| the block of the deployment was replaced                   | Don't share the vault. Look up its transaction in an explorer. Keep the record, also if the transaction is in another block now, and ask the contract author. Don't deploy again                                                                                                                                |
+| cast did not sign                                          | Wrong password or keystore. Run it again                                                                                                                                                                                                                                                                        |
+| the keystore is of another account                         | The key isn't the one of the deployer. Go back to step 3                                                                                                                                                                                                                                                        |
+| does not have enough ETH                                   | Send test ETH to the deployer and run it again                                                                                                                                                                                                                                                                  |
+| the deployer has code                                      | The account lets a contract act in its name (EIP-7702). Take that back in its wallet first                                                                                                                                                                                                                      |
+| started with another commit, bundle or setting             | Use the same folder, with the bundle and settings it was started with                                                                                                                                                                                                                                           |
+| can't continue, or the transaction failed                  | For an upgrade, keep the record and run it again once the failed transaction is final. For a deployment, stop. If `attempts` in the record has no `vault`, no vault exists: keep the record under another name, and start again. If it has one, keep the record, don't deploy again and ask the contract author |
+| the vault exists, but a check failed                       | Don't use the vault. Run it again to repeat the checks. If they fail again, keep the record and ask the contract author                                                                                                                                                                                         |
+| already deployed, already made a vault of this version     | There is a vault. Find its record. Never deploy the same `version` twice, also not after a failure or with another deployer, which this can't notice                                                                                                                                                            |
 
 A `version` counts as used once the transaction of its vault is signed.
+
+## Which bundle to use
+
+| Step                                         | Bundle                                                                         |
+| -------------------------------------------- | ------------------------------------------------------------------------------ |
+| Deploy, until it says "Deployed and checked" | The one it was started with. Another commit or `contracts.json` is refused     |
+| Check, change a setting, upgrade, hand over  | That one, or a newer one with the same contracts and settings, with the record |
+
+To go on with a newer bundle, export it into `galeon-bundle-new` as in step 2, and copy the finished record once:
+
+```sh
+mkdir "$HOME/galeon-bundle-new/deployments"
+cp "$HOME/galeon-bundle/deployments/base-sepolia-v1.json" "$HOME/galeon-bundle-new/deployments/"
+```
+
+**From then on use only the new folder,** also in the commands below, because only its record gets the later upgrades. The
+check then says "The record names another commit", which is right: it compares the vault with the build of the newer bundle.
+
+**A newer bundle must keep the build of every release that the vault has run,** also of a rehearsal release. The check
+compares each one, and refuses a record with a release that the bundle doesn't have.
 
 ## Later: before each change
 
@@ -307,7 +331,13 @@ echo "$VAULT"
 ```
 
 It must print `84532` and the address of the vault. A `cast send` below asks for the password and sends at once. Its
-answer must have `status 1 (success)`.
+answer must have `status 1 (success)`. With `--chain 84532` the transaction is signed for that chain only, so another
+chain refuses it.
+
+**If a `cast send` gets stuck,** wait a few minutes and run the `--check` of that section. If it shows the change, go on. If
+not, run the same `cast send` again, and send nothing else from that account. It uses the same nonce until one of the two
+arrives, so only one counts. "Already known", "already imported" or "underpriced" means that the first is still on its way.
+For the handover to a Safe, its step 1 says how to read the check.
 
 **`--now`:** the check compares the vault with the first settings. Name each one that has changed since then, once for each, in
 every later `--check` and `upgrade.mjs`. For example: `--now cap=5000000000 --now maxDeposit=500000000`.
@@ -318,7 +348,7 @@ Amounts are in the smallest unit of USDC, so 5,000 USDC is `5000000000`. The fir
 
 ```sh
 cast call "$VAULT" "setCap(uint256)" 5000000000 --from "$DEPLOYER" --rpc-url "$BASE_SEPOLIA_RPC_URL"
-cast send "$VAULT" "setCap(uint256)" 5000000000 --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
+cast send "$VAULT" "setCap(uint256)" 5000000000 --chain 84532 --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
 node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --check --now cap=5000000000
 ```
 
@@ -341,17 +371,20 @@ them needs a higher number for its next real release, so rehearse on a copy unle
    node upgrade.mjs --network base-sepolia --settings settings.base-sepolia.json --release 2 --send --account galeon-deployer
    ```
 
-2. It has compared the new code with the build and simulated the upgrade. Now make the vault run it:
+2. It has compared the new code with the build and simulated the upgrade. Now make the vault run it. In the first command,
+   put the address that it showed after "The new code is at". Don't take one from the record, which can have several:
 
    ```sh
-   CODE=$(node -p "require('./deployments/base-sepolia-v1.json').upgrades.at(-1).address")
-   cast send "$VAULT" "upgradeToAndCall(address,bytes)" "$CODE" 0x --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
+   CODE=<address of the new code>
+   cast send "$VAULT" "upgradeToAndCall(address,bytes)" "$CODE" 0x --chain 84532 --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
    node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --check
    ```
 
    The check must say `release 2`.
 
-If the first step stops, run the same command again. The record now also has the upgrade, so commit it again.
+If the first step stops, run the same command again. The record now also has the upgrade, so commit it again as
+in step 10. After a move to a newer bundle, copy it from `galeon-bundle-new` there, because the record in `galeon-bundle`
+doesn't have the upgrade.
 
 ## Hand both roles over to a Safe
 
@@ -371,9 +404,13 @@ owner you don't know, it is the wrong address, and nobody might control the vaul
 1. Name the Safe for both roles. Until it accepts, the deployer keeps them, and naming the zero address takes the offer back:
 
    ```sh
-   cast send "$VAULT" "nameSettingsAdmin(address)" "$SAFE" --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
-   cast send "$VAULT" "nameUpgradeAdmin(address)" "$SAFE" --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
+   cast send "$VAULT" "nameSettingsAdmin(address)" "$SAFE" --chain 84532 --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
+   cast send "$VAULT" "nameUpgradeAdmin(address)" "$SAFE" --chain 84532 --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
    ```
+
+   **If one of them gets stuck,** run the check of step 4. It fails here in any case, so read what it names:
+   `pendingSettingsAdmin` shows that the first call arrived, and `pendingUpgradeAdmin` the second. Repeat only a call whose
+   name is missing.
 
 2. See whether the Safe can accept, and make the data of its two transactions:
 

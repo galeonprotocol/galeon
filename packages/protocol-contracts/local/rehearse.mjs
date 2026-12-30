@@ -23,7 +23,7 @@ import { readBundle } from './deploy.mjs'
 import { openBaseSepolia } from './network.mjs'
 import { readRecord, recordPath } from './record.mjs'
 import { checkBaseSepolia, deployToBaseSepolia } from './sepolia.mjs'
-import { withStandIn } from './settings.mjs'
+import { BASE_SEPOLIA, withStandIn } from './settings.mjs'
 import { castSigner } from './signer.mjs'
 import { prepareUpgrade, upgradeCall } from './upgrade.mjs'
 
@@ -94,7 +94,8 @@ export async function rehearse(options) {
   const { vault } = addresses
   /** Signs and sends as the guide does, and fails if the vault refuses it. */
   const asAdmin = (data) => {
-    const args = ['send', vault, data, '--rpc-url', url, '--json', ...keystore]
+    const chain = ['--chain', String(BASE_SEPOLIA.chainId)]
+    const args = ['send', vault, data, ...chain, '--rpc-url', url, '--json', ...keystore]
     const receipt = JSON.parse(execFileSync('cast', args, { encoding: 'utf8', stdio: 'pipe' }))
     if (Number(receipt.status) !== 1) throw new Error('The vault refused the call of the admin')
     return receipt.transactionHash

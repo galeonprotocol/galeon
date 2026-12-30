@@ -211,6 +211,26 @@ test('the commands refuse other networks, a missing setting and unknown options'
   assert.match(fixed, /only for --check/)
 })
 
+test('the guide names the chain, the checked release and what to do with a stuck transaction', () => {
+  const guide = readFileSync(join(root, 'local/BASE-SEPOLIA.md'), 'utf8')
+  const lines = guide.split('\n').map((line) => line.trim())
+  const signing = lines.filter((line) => /^cast (send|mktx|publish) /.test(line))
+  assert.equal(signing.length, 6)
+  for (const line of signing) assert.match(line, / --chain 84532 /)
+  // The last upgrade in the record can be another one than the script has just checked.
+  const codes = lines.filter((line) => line.startsWith('CODE=') && !line.includes('vaultCode'))
+  assert.deepEqual(codes, Array(2).fill('CODE=<address of the new code>'))
+  assert.match(guide, /^\*\*If a transaction gets stuck,\*\* wait .* run the same command again/m)
+  assert.match(guide, /send nothing by hand from the deployer/i)
+  const paragraphs = guide.split('\n\n').map((text) => text.replace(/\s+/g, ' ').trim())
+  const about = (start) => paragraphs.find((text) => text.startsWith(start)) ?? ''
+  const stuck = about('**If a `cast send` gets stuck,**')
+  assert.match(stuck, /run the `--check` .* run the same `cast send` again, and send nothing else/)
+  assert.match(stuck, /same nonce .* only one counts/)
+  assert.match(stuck, /"Already known", "already imported" or "underpriced"/)
+  assert.match(about('**If one of them gets'), /`pendingSettingsAdmin` .* `pendingUpgradeAdmin`/)
+})
+
 test('contracts.json is refused when a hash is not that of its code', () => {
   const right = {
     creationCodeSha256: createHash('sha256').update(Buffer.of(1)).digest('hex'),
