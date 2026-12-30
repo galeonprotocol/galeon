@@ -549,8 +549,11 @@ async function lostAnswer() {
   const app = await open(undefined, portOf(smallServer))
   const { page, screen, tap, context } = app
   await receive(app)
-  // The call reaches the vault, and then neither its answer nor anything else comes back.
+  // First the relay has no more for today. Then the call reaches the vault, and neither its answer
+  // nor anything else comes back.
+  let full = true
   await page.route('**/test/relay/', async (route) => {
+    if (full) return route.fulfill({ json: { error: 'daily_limit' } })
     await route.fetch(direct(route))
     await context.setOffline(true)
     await route.abort()
@@ -560,7 +563,12 @@ async function lostAnswer() {
   await app.review('75')
   await tap(texts.withdraw.submit('75'))
   await screen(texts.stopped.unknownTitle)
+  for (const part of texts.stopped.limited.split('. ')) await app.alert(part)
+  assert.equal(await page.getByText(texts.problems.unknown.split('. ')[0]).count(), 0)
+  full = false
+  await tap(texts.stopped.check)
   await app.alert(texts.problems.unknown.split('. ')[0])
+  await screen(texts.stopped.unknownTitle)
   for (const name of [texts.back, texts.dock.exit, texts.dock.back]) {
     assert.equal(await page.getByRole('button', { name, exact: true }).count(), 0, name)
   }

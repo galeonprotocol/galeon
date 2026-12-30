@@ -46,6 +46,8 @@ export type Screen =
       readonly mayLand?: boolean
       /** The app couldn't look again whether the chain still has what was sent. */
       readonly unchecked?: boolean
+      /** The service that sends the calls reached its limit for the day. */
+      readonly limited?: boolean
     }
   | {
       readonly name: 'done'
@@ -330,7 +332,12 @@ export class App {
       }
       const mayLand = inPublic && session.returning(note)
       const { sent, unchecked } = run
-      const more = { ...(mayLand && { mayLand }), ...(unchecked && { unchecked }) }
+      const limited = run.limited && problem === 'unknown'
+      const more = {
+        ...(mayLand && { mayLand }),
+        ...(unchecked && { unchecked }),
+        ...(limited && { limited }),
+      }
       return this.#show({ name: 'stopped', problem, sent, amount, inPublic, ...more })
     }
     this.#withdrawal = undefined

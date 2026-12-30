@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Someone has to pay for the calls. A person's wallet has nothing to pay with, so it hands its
 // calls to a sender, who can carry them but can't change them.
-import { ConnectionError, NotSent } from '../vault/vault.js'
+import { ConnectionError, DailyLimitError, NotSent } from '../vault/vault.js'
 import { type Call, hexAddress } from './rpc.js'
 
 export { NotSent }
@@ -113,6 +113,7 @@ export function relaySender(
           const { error } = answer
           if (first && NOTHING_SENT.has(error)) throw new NotSent(error)
           if (!id && error === 'would_revert') throw new CallReverted()
+          if (error === 'daily_limit') throw new DailyLimitError()
           // The relay lost its record. Sending the same call again finds out, or pays nothing.
           if (id && error === 'not_found') id = undefined
           else if (!PASSING.has(error)) throw new ConnectionError(true)

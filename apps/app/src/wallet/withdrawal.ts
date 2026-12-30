@@ -2,7 +2,7 @@
 // One withdrawal from start to finish, for all or part of the money, or one public return. It can
 // stop on a problem and carry on later from the same place, without paying anything twice.
 import { WalletError } from '@galeon/wallet-core'
-import { ConnectionError, neverSent } from '../vault/vault.js'
+import { ConnectionError, DailyLimitError, neverSent } from '../vault/vault.js'
 import type { Amount, Part } from './choose.js'
 import { type Prepared, type WalletSession, deadlineOf } from './wallet-session.js'
 
@@ -52,6 +52,7 @@ export class Withdrawal {
    */
   #repeatable = false
   #unchecked = false
+  #limited = false
 
   private constructor(wallet: WalletSession, parts: readonly Part[], prove: Prove) {
     this.#wallet = wallet
@@ -90,9 +91,15 @@ export class Withdrawal {
     return this.#unchecked && this.sent > 0n
   }
 
+  /** Whether it stopped because the service that sends the calls reached its limit for the day. */
+  get limited(): boolean {
+    return this.#limited
+  }
+
   /** Runs what is left. Throws if it has to stop; calling it again carries on from there. */
   async run(report: (progress: Progress) => void): Promise<void> {
     const parts = this.#payments.length
+    this.#limited = false
     for (let pass = 0; pass < MOST_PASSES; pass++) {
       await this.#settle()
       try {
@@ -105,6 +112,7 @@ export class Withdrawal {
           await this.#pay(payment, (step) => report({ step, ...at }))
         }
       } catch (err) {
+        this.#limited = err instanceof DailyLimitError
         // Without an answer, what the vault showed before stands.
         await this.#recheck().catch(() => {})
         throw this.#repeatable ? err : (this.#stop() ?? err)

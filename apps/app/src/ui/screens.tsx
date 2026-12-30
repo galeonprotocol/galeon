@@ -74,7 +74,7 @@ function Wait({ screen: { task } }: Props<'wait'>) {
 const SAID: readonly Problem[] = ['spent', 'refused']
 
 function Stopped({ app, screen }: Props<'stopped'>) {
-  const { problem, sent, amount, inPublic, mayLand, unchecked } = screen
+  const { problem, sent, amount, inPublic, mayLand, unchecked, limited } = screen
   const { texts, money } = useUi()
   const t = texts.stopped
   const unknown = problem === 'unknown'
@@ -95,7 +95,9 @@ function Stopped({ app, screen }: Props<'stopped'>) {
       title={unsure ? t.unsureTitle : unknown ? t.unknownTitle : t.title}
       filled={unknown || sent > 0n ? 0.85 : 0.3}
     >
-      {unknown && inPublic ? (
+      {limited ? (
+        <Message role="alert" text={t.limited} />
+      ) : unknown && inPublic ? (
         <Message role="alert" text={texts.return.unknown} />
       ) : (
         <Alert problem={unsure ? undefined : problem} />
