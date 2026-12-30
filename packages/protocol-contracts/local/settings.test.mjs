@@ -19,7 +19,6 @@ import {
 
 const read = (path) => readFileSync(new URL(path, import.meta.url))
 const committed = JSON.parse(read('settings.base-sepolia.json').toString('utf8'))
-const local = JSON.parse(read('settings.plain.json').toString('utf8'))
 
 // Addresses that nobody uses, with a right checksum.
 const DEPLOYER = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'
@@ -36,12 +35,13 @@ const refuses = (change, expected) =>
 
 test('the committed settings are exactly these', () => {
   assert.deepEqual(committed, {
+    // The amounts are in the smallest unit of USDC, which has six decimals.
     chainId: 84532,
     deployer: null,
     token: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
-    settingsMax: local.settingsMax,
-    cap: '10000000000', // 10,000 USDC, which has six decimals
-    maxDeposit: local.maxDeposit,
+    settingsMax: '10000000000', // 10,000 USDC
+    cap: '10000000000', // 10,000 USDC
+    maxDeposit: '1000000000', // 1,000 USDC
     version: 1,
     configId: keccak('0x' + read('../test/vectors/config.json').toString('hex')),
     approvalsPublisher: '0xc3f61E920ed77C098Cb81FDF0FCc448E4DA79a35',
