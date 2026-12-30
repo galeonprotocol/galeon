@@ -49,7 +49,14 @@ export const ROADMAP = {
         'The Privacy Pools v2 rules, moved to a stronger curve (BLS12-381), with test keys and no review yet.',
       ],
       ['A prover for phones', 'Written in Rust. It makes the proof on your device.'],
-      ['The wallet app', 'Receive and withdraw all or part, against a simulated pool for now.'],
+      [
+        'The first pool',
+        'On a test network, with test money only and no audit yet. Private withdrawals have no network fee for the person.',
+      ],
+      [
+        'The wallet app',
+        'Receive money and withdraw all or part of it, from the pool on the test network.',
+      ],
       ['A stealth address library', 'EIP-5564 one-time addresses in TypeScript.'],
     ] as const,
   },
@@ -61,10 +68,6 @@ export const ROADMAP = {
       size: { desktop: 124, phone: 44 },
     } satisfies DisplayTitle,
     items: [
-      {
-        name: 'The first pool on a test network',
-        text: 'Deposit, withdraw and take money out in public, with test money and no network fee for the person.',
-      },
       {
         name: 'A receive link',
         text: 'One link to share, and a fresh address for every payment.',

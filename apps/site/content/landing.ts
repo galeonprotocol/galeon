@@ -124,9 +124,9 @@ export const HOW = {
     {
       n: '02',
       name: 'Out of reach',
-      mono: 'Shared pool · first version in progress',
+      mono: 'Shared pool · first version on a test network',
       line: 'Payments sit in a shared pool, and the chain stops showing which deposit paid which withdrawal.',
-      text: 'Your device will prove that the money came from an approved deposit without saying which one. The contract checks the proof. You can take out all or part. Matching amounts or times, or a small pool, can still hint at which one.',
+      text: 'Your device proves that the money came from an approved deposit without saying which one. The contract checks the proof. You can take out all or part. Matching amounts or times, or a small pool, can still hint at which one.',
     },
     {
       n: '03',
@@ -211,7 +211,7 @@ export const WHO = {
     },
     {
       who: 'The server your app reads the chain from',
-      sees: 'Your internet address, what the app asks for and when, and your own withdrawal just before it is sent.',
+      sees: 'Your internet address, what the app asks for and when, and your registration and public withdrawals before they are final. Once a private withdrawal has been sent, it sees which one is yours.',
       hidden: 'Your keys.',
     },
     {
@@ -246,7 +246,7 @@ export const TRUST = {
     ],
   },
   qualifier:
-    'This design is not deployed yet. It will use only test money until an outside review is done.',
+    'The first version is on a test network, with test money only. It has not been audited.',
   link: {
     label: 'Risks and what is not done yet',
     href: `${LINKS.design}#risks`,
