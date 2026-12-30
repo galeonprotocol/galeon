@@ -131,7 +131,7 @@ export const es = {
     unsure:
       'Todo el dinero salió, | pero no pudimos revisar | que siga registrado en la red. No haga otro retiro todavía.',
     limited:
-      'El servicio que envía los retiros | llegó a su límite de hoy. | No haga otro retiro | ni cierre esta página.',
+      'El servicio que envía los retiros | llegó a su límite de hoy. No haga otro retiro | ni cierre esta página.',
     unchecked: 'No pudimos revisar | que sigan registrados en la red.',
     restUnknown: 'Falta averiguar | qué pasó con el resto.',
     retry: 'Intentar otra vez',
