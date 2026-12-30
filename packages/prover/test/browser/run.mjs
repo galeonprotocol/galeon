@@ -78,8 +78,14 @@ async function twoBuilds(context, whole) {
   assert.equal(await groth16.verify(vkey, made.publicSignals, made.proof), true)
   assert.deepEqual(web.setup.seen, [])
   await old.close()
-  assert.equal(await open(), 'artifact hash')
-  assert.deepEqual(await next.evaluate(() => globalThis.stored()), [], 'nobody uses them now')
+  // Chrome lets go of a closed page's locks a little later, and each visit looks again.
+  let left = whole
+  for (let i = 0; i < 50 && left.length; i++) {
+    assert.equal(await open(), 'artifact hash')
+    left = await next.evaluate(() => globalThis.stored())
+    if (left.length) await next.waitForTimeout(100)
+  }
+  assert.deepEqual(left, [], 'nobody uses them now')
 }
 
 /** One profile, opened again and again. Each page is new, so only storage outlives it. */
