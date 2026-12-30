@@ -222,6 +222,13 @@ test('the guide names the chain, the checked release and what to do with a stuck
   assert.deepEqual(codes, Array(2).fill('CODE=<address of the new code>'))
   assert.match(guide, /^\*\*If a transaction gets stuck,\*\* wait .* run the same command again/m)
   assert.match(guide, /send nothing by hand from the deployer/i)
+  const paragraphs = guide.split('\n\n').map((text) => text.replace(/\s+/g, ' ').trim())
+  const about = (start) => paragraphs.find((text) => text.startsWith(start)) ?? ''
+  const stuck = about('**If a `cast send` gets stuck,**')
+  assert.match(stuck, /run the `--check` .* run the same `cast send` again, and send nothing else/)
+  assert.match(stuck, /same nonce .* only one counts/)
+  assert.match(stuck, /"Already known", "already imported" or "underpriced"/)
+  assert.match(about('**If one of them gets'), /`pendingSettingsAdmin` .* `pendingUpgradeAdmin`/)
 })
 
 test('contracts.json is refused when a hash is not that of its code', () => {

@@ -314,6 +314,9 @@ cp "$HOME/galeon-bundle/deployments/base-sepolia-v1.json" "$HOME/galeon-bundle-n
 **From then on use only the new folder,** also in the commands below, because only its record gets the later upgrades. The
 check then says "The record names another commit", which is right: it compares the vault with the build of the newer bundle.
 
+**A newer bundle must keep the build of every release that the vault has run,** also of a rehearsal release. The check
+compares each one, and refuses a record with a release that the bundle doesn't have.
+
 ## Later: before each change
 
 The deployer's key signs all of these, with the same keystore. In a new terminal:
@@ -328,11 +331,13 @@ echo "$VAULT"
 ```
 
 It must print `84532` and the address of the vault. A `cast send` below asks for the password and sends at once. Its
-answer must have `status 1 (success)`. With `--chain 84532`, `cast` refuses a node of another chain.
+answer must have `status 1 (success)`. With `--chain 84532` the transaction is signed for that chain only, so another
+chain refuses it.
 
 **If a `cast send` gets stuck,** wait a few minutes and run the `--check` of that section. If it shows the change, go on. If
 not, run the same `cast send` again, and send nothing else from that account. It uses the same nonce until one of the two
-arrives, so only one counts. "Already imported" or "underpriced" means that the first is still on its way.
+arrives, so only one counts. "Already known", "already imported" or "underpriced" means that the first is still on its way.
+For the handover to a Safe, its step 1 says how to read the check.
 
 **`--now`:** the check compares the vault with the first settings. Name each one that has changed since then, once for each, in
 every later `--check` and `upgrade.mjs`. For example: `--now cap=5000000000 --now maxDeposit=500000000`.
@@ -377,7 +382,9 @@ them needs a higher number for its next real release, so rehearse on a copy unle
 
    The check must say `release 2`.
 
-If the first step stops, run the same command again. The record now also has the upgrade, so commit it again.
+If the first step stops, run the same command again. The record now also has the upgrade, so commit it again as
+in step 10. After a move to a newer bundle, copy it from `galeon-bundle-new` there, because the record in `galeon-bundle`
+doesn't have the upgrade.
 
 ## Hand both roles over to a Safe
 
@@ -400,6 +407,10 @@ owner you don't know, it is the wrong address, and nobody might control the vaul
    cast send "$VAULT" "nameSettingsAdmin(address)" "$SAFE" --chain 84532 --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
    cast send "$VAULT" "nameUpgradeAdmin(address)" "$SAFE" --chain 84532 --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
    ```
+
+   **If one of them gets stuck,** run the check of step 4. It fails here in any case, so read what it names:
+   `pendingSettingsAdmin` shows that the first call arrived, and `pendingUpgradeAdmin` the second. Repeat only a call whose
+   name is missing.
 
 2. See whether the Safe can accept, and make the data of its two transactions:
 

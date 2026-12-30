@@ -249,7 +249,27 @@ test('the check refuses a node that gives no final block, and a new local chain 
   }
 })
 
-test('cast send with --chain 84532 sends nothing to another chain', async () => {
+test('during the handover the check names each role that waits for the new admin', async () => {
+  const { options, run, deployer, safe } = await copy.newDeployment()
+  const record = await run()
+  const { selectors } = copy.bundle.contracts.vaultCode
+  await rpc(copy.url, 'anvil_impersonateAccount', deployer)
+  const now = { settingsAdmin: safe, upgradeAdmin: safe }
+  const names = async () => {
+    const { message } = await checkBaseSepolia({ ...options, record, now }).catch((error) => error)
+    return message.match(/pending\w+/g)
+  }
+  assert.equal(await names(), null)
+  const seen = []
+  for (const role of ['SettingsAdmin', 'UpgradeAdmin']) {
+    const data = '0x' + selectors[`name${role}(address)`] + word(safe)
+    await send(copy.url, { from: deployer, to: record.addresses.vault, data, gas: '0x7a120' })
+    seen.push('pending' + role)
+    assert.deepEqual(await names(), seen)
+  }
+})
+
+test('another chain refuses what cast send signs with --chain 84532', async () => {
   const folder = join(copy.work, 'other-chain')
   mkdirSync(folder)
   const { deployer, options } = makeKeystore(folder)
