@@ -70,6 +70,13 @@ export class ConnectionError extends Error {
   }
 }
 
+/** The service that sends the calls has paid for all it can today. An earlier copy may still land. */
+export class DailyLimitError extends ConnectionError {
+  constructor() {
+    super(true)
+  }
+}
+
 /**
  * The call went out, and the transaction that was said to carry it failed. The call itself could
  * still land, in another transaction, until its deadline.

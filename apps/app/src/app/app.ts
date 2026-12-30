@@ -35,6 +35,8 @@ export type Screen =
       readonly amount: bigint
       /** The app couldn't look again whether the chain still has what was sent. */
       readonly unchecked?: boolean
+      /** The service that sends the calls reached its limit for the day. */
+      readonly limited?: boolean
     }
   | { readonly name: 'done'; readonly amount: bigint; readonly destination: bigint }
 
@@ -235,7 +237,9 @@ export class App {
     } catch (err) {
       const { sent, unchecked } = run
       const problem = problemOf(err)
-      return this.#show({ name: 'stopped', problem, sent, amount, ...(unchecked && { unchecked }) })
+      const limited = run.limited && problem === 'unknown'
+      const more = { ...(unchecked && { unchecked }), ...(limited && { limited }) }
+      return this.#show({ name: 'stopped', problem, sent, amount, ...more })
     }
     this.#withdrawal = undefined
     // A read from before this moment may still count the money that just left.

@@ -2,9 +2,11 @@
 // A node that keeps what it is given, changes branch, mixes blocks or never finishes.
 import { type ExitEvent, type WalletEvent, Trees, vaultStateOf } from '@galeon/wallet-core'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { App } from '../src/app/app.js'
+import { formatAddress } from '../src/app/format.js'
 import { CallRefused, Rpc, type Transport, httpTransport, readJson } from '../src/chain/rpc.js'
 import { NotSent } from '../src/chain/sender.js'
-import { ConnectionError, type VaultHistory } from '../src/vault/vault.js'
+import { ConnectionError, DailyLimitError, type VaultHistory } from '../src/vault/vault.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
 import { Withdrawal } from '../src/wallet/withdrawal.js'
 import { ApprovalService, Organisation } from '../scripts/lib/organisation.js'
@@ -106,6 +108,28 @@ describe('a withdrawal', () => {
     expect(deadlines).toHaveLength(2)
     expect(deadlines[1]).toBeGreaterThan(deadlines[0] + 1800n)
   })
+})
+
+it('says that the service reached its limit for the day, until it takes the call', async () => {
+  const { vault, chain, pay } = await network()
+  let left = 0
+  const send = async (call: Parameters<typeof chain.send>[0]) => {
+    if (callOf(call.data).name === 'withdraw' && left-- < 1) throw new DailyLimitError()
+    return chain.send(call)
+  }
+  const app = new App({ vault: chain.connect({ sender: { send } }), prover }, () => {})
+  await app.create()
+  await pay(USDC, BigInt(app.address!))
+  await app.home()
+  app.openWithdraw()
+  await app.withdraw({ amount: 'all', destination: formatAddress(SHOP) })
+  // An earlier copy could still land, so it doesn't say that nothing went out.
+  const stopped = { name: 'stopped', problem: 'unknown', sent: 0n, amount: USDC }
+  expect(app.state.screen).toEqual({ ...stopped, limited: true })
+  left = 1
+  await app.retry()
+  expect(app.state.screen).toMatchObject({ name: 'done', amount: USDC })
+  expect(vault.paidTo(SHOP)).toBe(USDC)
 })
 
 describe('a block that can still change', () => {

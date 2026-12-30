@@ -128,6 +128,8 @@ export const en: Texts = {
     unsureTitle: 'The withdrawal | is not confirmed yet',
     unsure:
       'All the money went out, | but we could not check | that the network still has it on record. Don’t make another withdrawal yet.',
+    limited:
+      'The service that sends withdrawals | has reached its limit for today. | Don’t make another withdrawal | or close this page.',
     unchecked: 'We could not check | that the network still has them on record.',
     restUnknown: 'We still have to find out | what happened to the rest.',
     retry: 'Try again',

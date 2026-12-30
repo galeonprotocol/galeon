@@ -12,6 +12,7 @@ import {
 } from '@galeon/wallet-core'
 import {
   ConnectionError,
+  DailyLimitError,
   type DepositCall,
   type PayingVault,
   type Receipt,
@@ -296,7 +297,7 @@ export class ChainVault implements PayingVault {
     const call = { to: this.identity.vault, data, from: this.#options.sender.address }
     if (first) await this.#try(call)
     const tx = await this.#options.sender.send(call).catch(async (err: unknown) => {
-      if (err instanceof NotSent) throw err
+      if (err instanceof NotSent || err instanceof DailyLimitError) throw err
       if (err instanceof CallReverted) {
         // The node has to reach that block before it can say why.
         if (err.tx !== undefined) await this.#receipt(err.tx)

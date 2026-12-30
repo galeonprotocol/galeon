@@ -11,7 +11,7 @@ import { type Deployment, deployed } from '../src/chain/deployment.js'
 import { parseNetwork } from '../src/chain/network.js'
 import { CallRefused, type RawLog, Rpc, httpTransport } from '../src/chain/rpc.js'
 import { CallReverted, NotSent, relaySender } from '../src/chain/sender.js'
-import { ConnectionError } from '../src/vault/vault.js'
+import { ConnectionError, DailyLimitError } from '../src/vault/vault.js'
 import { VAULT, refusal } from './setup.js'
 
 const reply = (body: unknown, ok = true) =>
@@ -247,11 +247,19 @@ describe('the relay, as the app hears it', () => {
   })
 
   it('admits it does not know after any other answer', async () => {
-    const final = ['already_sent', 'too_many_reverts', 'daily_limit', 'too_much_gas', 'odd']
+    const final = ['already_sent', 'too_many_reverts', 'too_much_gas', 'odd']
     for (const code of [...final, 'not_found', 'method_not_allowed']) {
       const { asked, send } = relay(error(code))
       await expect(send()).rejects.toMatchObject({ unanswered: true })
       expect(asked).toHaveLength(1)
+    }
+  })
+
+  it('says when the relay has paid for all it can today, also later on', async () => {
+    for (const before of [[], [null], [pending]]) {
+      const sent = relay(...before, error('daily_limit')).send()
+      await expect(sent).rejects.toBeInstanceOf(DailyLimitError)
+      await expect(sent).rejects.toMatchObject({ unanswered: true })
     }
   })
 
