@@ -26,7 +26,7 @@
 
 ## Not done
 
-- Nothing has run against the contract's own code. `src/chain/deployment.ts` is empty until the test vault has an address, so the app can't be built for publishing.
+- The whole flow passed by hand in Chrome against the contract on a local chain, with an earlier build of it. It has to be repeated on the final one, and no automated test runs the contract's own code. `src/chain/deployment.ts` is empty until the test vault has an address, so the app can't be built for publishing.
 - The vault's `paused` and `switchedOff` flags aren't read. The first vault never sets them.
 - A public return through the relay. The person's address needs ETH, which people don't have.
 - Moving money out of the person's own address. The app can't, so what a public return puts there is lost when the page closes.
