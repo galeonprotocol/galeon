@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Provenance: P-077
+//
+// The rehearsal of the whole route, and what the upgrade command refuses. Everything on a local chain that
+// looks like Base Sepolia. Run it with `pnpm local:test`.
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+
+import { createdAddress, rpc, send } from './chain.mjs'
+import { readRecord, recordPath } from './record.mjs'
+import { rehearse } from './rehearse.mjs'
+import { changedSettings, checkBaseSepolia } from './sepolia.mjs'
+import { drop, startCopy, startProxy, TIMES } from './test-copy.mjs'
+import { prepareUpgrade, upgradeCall } from './upgrade.mjs'
+
+let copy
+before(async () => {
+  copy = await startCopy()
+})
+after(() => copy?.stop())
+
+test('the whole rehearsal: deploy, check, change a setting, upgrade twice, check again', async () => {
+  const text = []
+  const folder = copy.bundleFolder
+  const url = copy.url
+  const vault = await rehearse({ url, folder, times: TIMES, say: (line) => text.push(line) })
+  const shown = text.join('\n')
+  assert.match(shown, /the check refuses it: Wrong answer: vault cap/)
+  assert.match(shown, new RegExp(`vault ${vault}, release 3\nThe deployment is final`))
+  const record = readRecord(recordPath(folder, true, 1))
+  assert.deepEqual(
+    record.upgrades.map(({ release }) => release),
+    [2, 3]
+  )
+  assert.equal(record.release, 1) // what was deployed
+  assert.equal(/127\.0\.0\.1|password/.test(JSON.stringify(record)), false)
+  await assert.rejects(rehearse({ url, folder }), /An earlier rehearsal is here/)
+})
+
+test('the new code is created once, and only the admin makes the vault run it', async () => {
+  const deployment = await copy.newDeployment()
+  const { options, run, deployer, safe, text } = deployment
+  const upgrade = (changes) => prepareUpgrade({ ...options, release: 2, ...changes })
+  await assert.rejects(upgrade(), /There is no record/)
+  const { addresses } = await run()
+  const { vault } = addresses
+  const planned = createdAddress(deployer, 7)
+
+  await assert.rejects(upgrade({ release: 1 }), /has no release 1/)
+  await assert.rejects(upgrade({ release: 4 }), /has no release 4/)
+  await assert.rejects(upgrade({ now: { cap: '5' } }), /Wrong answer: vault cap/)
+  await assert.rejects(upgrade({ confirm: async () => vault }), /isn't the address of the new code/)
+  assert.equal(await upgrade({ send: false }), undefined)
+  assert.equal(await copy.count(deployer), 7)
+
+  // The answer about the receipt is lost, and the next run finds the code that is already there.
+  let isSent = false
+  const proxy = await startProxy(copy.url, async ({ method }, forward) => {
+    if (isSent) throw drop()
+    isSent = method === 'eth_sendRawTransaction'
+    return forward()
+  })
+  const node = await proxy.open()
+  await assert.rejects(upgrade({ node }), /failed 3 times/).finally(proxy.stop)
+  const nobody = () => assert.fail('nothing to type or sign')
+  assert.equal(await upgrade({ sign: nobody, confirm: nobody }), planned)
+  assert.equal(await copy.count(deployer), 8)
+
+  // It shows the transaction, and hasn't upgraded anything itself.
+  const build = options.bundle.contracts.vaultCode
+  const data = upgradeCall(build, planned)
+  assert.ok(text.includes('  to     ' + vault) && text.includes('  data   ' + data))
+  const check = (bundle = options.bundle) => {
+    const record = readRecord(recordPath(options.folder, true, 1))
+    return checkBaseSepolia({ ...options, bundle, record })
+  }
+  assert.equal((await check()).release, 1)
+
+  const transaction = { to: vault, data, gas: '0x2dc6c0' }
+  await rpc(copy.url, 'anvil_impersonateAccount', deployer)
+  await assert.rejects(send(copy.url, { ...transaction, from: deployer }), /reverted|failed/)
+  await send(copy.url, { ...transaction, from: safe })
+  assert.equal((await check()).release, 2)
+  await assert.rejects(upgrade(), /already runs release 2/)
+
+  // The check compares the code of the upgrade too.
+  const { releases, ...rest } = options.bundle
+  await assert.rejects(check({ ...rest, releases: {} }), /no code for release 2/)
+  await assert.rejects(check({ ...rest, releases: { 2: releases[3] } }), /local build: release 2/)
+})
+
+test('only settings that an admin can change are accepted with --now', () => {
+  assert.deepEqual(changedSettings(['cap=5', 'maxDeposit=6']), { cap: '5', maxDeposit: '6' })
+  for (const name of ['version', 'token', 'configId', 'settingsMax', 'deployer', 'other']) {
+    assert.throws(() => changedSettings([name + '=1']), /No admin can change this setting/)
+  }
+})

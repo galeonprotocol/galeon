@@ -2,7 +2,9 @@
 
 This folder starts a local chain with the first test vault on it. It has the ABIs and the compiled contracts,
 and no contract source. Test assets only: nothing here is audited, and the proof keys are throwaway test
-keys. Every command refuses to send unless anvil answers at `http://127.0.0.1`.
+keys. Every command in this guide refuses to send unless anvil answers at `http://127.0.0.1`.
+
+To deploy to the public test network Base Sepolia, or to rehearse that, follow [BASE-SEPOLIA.md](BASE-SEPOLIA.md).
 
 It needs Node 26 and Foundry 1.11.0, with `anvil` and `cast` on the path. Run every command from this folder.
 
@@ -69,8 +71,9 @@ node local.mjs stop
 ```
 
 `check` compares the code of all contracts with `contracts.json`, compares every code hash in the record with the
-deployed code, the token's too, and reads every setting and admin of the vault, its
-release number, and the token's symbol and decimals. It also reads from the chain which code the vault runs. If
+deployed code, the token's too, compares every recorded transaction, and reads every setting and admin of the vault, its
+release number, and the token's symbol and decimals. Each verifier must accept a real proof and refuse it with one signal
+changed, which also shows that the chain has the BLS12-381 operations. It also reads from the chain which code the vault runs. If
 an admin has changed something since the start, `check` fails and names it. `stop` ends the chain and removes `run/deployment.json`, because that vault is gone.
 
 ## Step by step
@@ -99,11 +102,18 @@ with `--out`. Stop anvil with Ctrl+C. `local.mjs` doesn't manage a chain started
 | ------------------------------------------- | ------------------------------------------------------------------------------------- |
 | `GaleonVault.abi.json`                      | The vault's calls, events and errors for an app. The calls of the admins aren't in it |
 | `TestUsdc.abi.json`                         | The test USDC. Anyone can mint. It has no `name`, no permit and no ERC-3009           |
-| `contracts.json`                            | Creation code and deployed code of every contract, with their hashes                  |
+| `contracts.json`                            | Creation code and deployed code of every contract, with their hashes and the commit   |
 | `config.json`                               | What `configId` stands for: the Keccak-256 of this file                               |
+| `proofs.json`                               | One real proof for each verifier, made with the test keys                             |
 | `settings.fork.json`, `settings.plain.json` | The settings, public values only. `token` is an address, or `test` for the test USDC  |
-| `local.mjs`, `deploy.mjs`, `chain.mjs`      | The commands above                                                                    |
+| `settings.base-sepolia.json`                | The settings for Base Sepolia. Each `null` has to be filled in first                  |
+| `local.mjs`, `deploy.mjs`                   | The commands above. `deploy.mjs` also deploys to Base Sepolia                         |
+| `rehearse.mjs`, `upgrade.mjs`               | The commands of `BASE-SEPOLIA.md`                                                     |
+| Other `.mjs` files                          | Parts of these commands                                                               |
 | `run/`                                      | Made by `up`: the record, the log and the process of the running chain                |
+
+Reading `contracts.json` compares each hash with its code, so a damaged file is refused. `commit` is where the build
+comes from. It is `null` for a bundle exported with `--allow-changes`, which only works on a local chain.
 
 Deploying, simulating and checking refuse any `configId` in the settings that isn't the hash of the `config.json`
 that came with this folder. They can't notice when both are changed together.

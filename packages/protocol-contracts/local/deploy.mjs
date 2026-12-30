@@ -12,7 +12,8 @@
 //   --rpc http://127.0.0.1:8545   the node
 //   --out deployment.json         the record. A deployment never replaces an existing one
 //
-// This route only sends to anvil on 127.0.0.1, from an account that anvil holds. It takes no key.
+// This route only sends to anvil on 127.0.0.1, from an account that anvil holds. It takes no key. With
+// `--network base-sepolia` it hands over to sepolia.mjs, which has its own rules and options.
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -426,6 +427,10 @@ export async function checkRecord(url, settings, contracts, record, options = {}
 }
 
 async function main() {
+  if (process.argv.some((value) => /^--network(=|$)/.test(value))) {
+    const sepolia = await import('./sepolia.mjs')
+    return sepolia.main(process.argv.slice(2))
+  }
   const { values } = parseArgs({
     options: {
       settings: { type: 'string' },

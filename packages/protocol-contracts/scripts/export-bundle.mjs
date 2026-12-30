@@ -29,12 +29,20 @@ const PROXY = 'node_modules/@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.s
 const SOURCES = ['src', 'test/TestUsdc.sol', 'local/RehearsalReleases.sol', PROXY]
 const COPIED = [
   'README.md',
+  'BASE-SEPOLIA.md',
   'chain.mjs',
   'deploy.mjs',
   'known-proofs.mjs',
   'local.mjs',
+  'network.mjs',
+  'record.mjs',
+  'rehearse.mjs',
+  'sepolia.mjs',
   'settings.base-sepolia.json',
   'settings.mjs',
+  'signer.mjs',
+  'steps.mjs',
+  'upgrade.mjs',
 ]
 const readJson = (path) => JSON.parse(readFileSync(join(root, path), 'utf8'))
 const sha256 = (hex) =>

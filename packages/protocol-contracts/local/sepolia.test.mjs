@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Provenance: P-075
+//
+// The route for Base Sepolia on a local chain that looks like it: what it does, and what it refuses before
+// anything is sent. `resume.test.mjs` has what happens after that. Run it with `pnpm local:test`.
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+
+import { createdAddress, keccak, rpc } from './chain.mjs'
+import { deploy } from './deploy.mjs'
+import { FEE_ORACLE, openBaseSepolia } from './network.mjs'
+import { readRecord, recordPath } from './record.mjs'
+import { checkBaseSepolia } from './sepolia.mjs'
+import { castSigner } from './signer.mjs'
+import { FAST, startAnvil, startCopy, startProxy } from './test-copy.mjs'
+
+const OTHER = '0xdbF03B407c01E7cD3CBea99509d93f8DDDC8C6FB'
+let copy
+
+before(async () => {
+  copy = await startCopy()
+})
+after(() => copy?.stop())
+
+const pathOf = ({ options }) => recordPath(options.folder, true, 1)
+
+/** It refuses, sent nothing, and left no record. */
+async function refusesFirst(deployment, changes, expected) {
+  const count = await copy.count(deployment.deployer)
+  await assert.rejects(deployment.run(changes), expected)
+  assert.equal(await copy.count(deployment.deployer), count)
+  assert.equal(existsSync(pathOf(deployment)), false)
+}
+
+test('without send it shows the settings and the planned vault, and sends nothing', async () => {
+  const deployment = await copy.newDeployment()
+  const { options, text, run, deployer } = deployment
+  const nobody = () => assert.fail('nothing to type or sign')
+  assert.equal(await run({ send: false, confirm: nobody, sign: nobody }), undefined)
+  const shown = text.join('\n')
+  for (const [name, value] of Object.entries(options.settings)) {
+    assert.match(shown, new RegExp(`^  ${name} +${value}$`, 'm'))
+  }
+  assert.ok(shown.includes('Planned vault: ' + createdAddress(deployer, 6)))
+  assert.ok(shown.includes('Built from commit ' + options.bundle.commit))
+  assert.match(shown, /Nothing was sent/)
+  assert.equal(await copy.count(deployer), 0)
+  assert.equal(existsSync(pathOf(deployment)), false)
+})
+
+test('it sends only after the operator types the planned address', async () => {
+  const deployment = await copy.newDeployment()
+  const planned = createdAddress(deployment.deployer, 6)
+  for (const typed of ['', 'yes', planned.toLowerCase(), planned.slice(0, -1), OTHER]) {
+    await refusesFirst(
+      deployment,
+      { confirm: async () => typed },
+      /isn't the address of the planned/
+    )
+  }
+  // Something else was sent while the operator was reading.
+  const late = async () => {
+    await rpc(copy.url, 'anvil_setNonce', deployment.deployer, '0x1')
+    return planned
+  }
+  await assert.rejects(deployment.run({ confirm: late }), /sent something in the meantime/)
+  assert.equal(existsSync(pathOf(deployment)), false)
+})
+
+test('it deploys with fixed fields, and its record names everything', async () => {
+  const deployment = await copy.newDeployment()
+  const { options, run, deployer } = deployment
+  const { settings, bundle } = options
+  let price
+  const sign = (transaction) => {
+    // The record is on the disk before anything is signed, with every earlier hash.
+    const { status, attempts } = readRecord(pathOf(deployment))
+    assert.equal(status, 'unfinished')
+    assert.equal(Object.keys(attempts).length, transaction.nonce)
+    price = [transaction.highest, transaction.tip]
+    return options.sign(transaction)
+  }
+  const record = await run({ sign })
+  assert.deepEqual(record, readRecord(pathOf(deployment)))
+  assert.equal(record.status, 'finished')
+  assert.equal(record.network, 'copy-of-base-sepolia')
+  assert.equal(record.commit, bundle.commit)
+  assert.equal(record.tokenIsTest, false)
+  for (const [name, value] of Object.entries(settings)) {
+    assert.equal(name === 'token' ? record.addresses.token : record[name], value, name)
+  }
+  const names = Object.keys(record.transactions)
+  assert.equal(names.length, 7)
+  for (const [nonce, name] of names.entries()) {
+    const hash = record.transactions[name]
+    const sent = await rpc(copy.url, 'eth_getTransactionByHash', hash)
+    assert.equal(record.addresses[name], createdAddress(deployer, nonce))
+    assert.equal(Number(sent.nonce), nonce)
+    assert.equal(Number(sent.chainId), 84532)
+    assert.equal(Number(sent.gas), { hash2: 5e6, hash3: 5e6, vaultCode: 7e6 }[name] ?? 3e6)
+    assert.deepEqual([sent.maxFeePerGas, sent.maxPriorityFeePerGas].map(BigInt), price)
+    const code = await rpc(copy.url, 'eth_getCode', record.addresses[name], 'latest')
+    assert.equal(record.codeHashes[name], keccak(code))
+  }
+  await assert.rejects(run(), /version 1 is already deployed/)
+  // Without the record, the chain still shows the vault.
+  const lost = { folder: options.folder + '-lost' }
+  await assert.rejects(run(lost), /already made a vault of this version: 0x/)
+  assert.equal(await copy.count(deployer), 7)
+})
+
+test('the check compares the record, and says whether the deployment is final', async () => {
+  const deployment = await copy.newDeployment()
+  const { options, text, run } = deployment
+  const record = await run()
+  const check = (change = {}, more = {}) =>
+    checkBaseSepolia({ ...options, record: { ...record, ...change }, ...more })
+  assert.equal((await check()).isFinal, false)
+  assert.match(text.at(-1), /Not final yet: \d+ blocks to go/)
+
+  const wrong = '0x' + '12'.repeat(32)
+  const { transactions, codeHashes, deploymentBlock } = record
+  for (const [change, expected] of [
+    [{ status: 'unfinished' }, /not finished. Continue it with --send/],
+    [{ network: 'base-sepolia' }, /for another network/],
+    [{ deploymentBlockHash: wrong }, /block of the deployment was replaced/],
+    [{ codeHashes: { ...codeHashes, vault: wrong } }, /another code hash: vault/],
+    [{ transactions: { ...transactions, vault: wrong } }, /another transaction: vault/],
+    [
+      { transactions: { ...transactions, hash2: transactions.hash3 } },
+      /another transaction: hash2/,
+    ],
+    [{ transactions: {} }, /another transaction: hash2/],
+    [{ cap: '5' }, /record has another cap/],
+  ]) {
+    await assert.rejects(check(change), expected)
+  }
+  const { hash } = await rpc(copy.url, 'eth_getBlockByNumber', '0x1', false)
+  const earlier = { deploymentBlock: 1, deploymentBlockHash: hash }
+  await assert.rejects(check(earlier), /vault deploymentBlock/)
+  await assert.rejects(check({}, { now: { cap: '5' } }), /Wrong answer: vault cap$/)
+
+  await rpc(copy.url, 'anvil_mine', '0x80')
+  assert.equal((await check()).isFinal, true)
+  assert.match(text.at(-1), /is final/)
+  assert.equal(record.deploymentBlock, deploymentBlock)
+})
+
+test('it refuses an unready chain or deployer before anything is sent', async () => {
+  const deployment = await copy.newDeployment()
+  const { deployer, safe, options } = deployment
+  const set = (method, ...values) => rpc(copy.url, method, ...values)
+  const refuses = (expected, changes) => refusesFirst(deployment, changes, expected)
+
+  await refuses(/names no commit/, { bundle: { ...options.bundle, commit: null } })
+  for (const code of ['0x', '0xef0100' + '12'.repeat(20)]) {
+    await set('anvil_setCode', safe, code)
+    await refuses(/settingsAdmin has no contract on this chain. It should be a Safe/)
+  }
+  await set('anvil_setCode', safe, '0x00')
+  const plain = { ...options.settings, upgradeAdmin: OTHER }
+  await refuses(/upgradeAdmin has no contract/, { settings: plain })
+
+  for (const balance of ['0x0', '0x2386f26fc10000']) {
+    await set('anvil_setBalance', deployer, balance) // nothing, and 0.01 ETH
+    await refuses(/does not have enough ETH for all of it/)
+  }
+  await set('anvil_setBalance', deployer, '0xde0b6b3a7640000')
+
+  await set('anvil_setNonce', deployer, '0x65')
+  await refuses(/has sent 101 transactions. Use a new account/)
+  await set('anvil_setNonce', deployer, '0x0')
+
+  const oracle = await rpc(copy.url, 'eth_getCode', FEE_ORACLE, 'latest')
+  await set('anvil_setCode', FEE_ORACLE, '0x')
+  await refuses(/no contract for the fees of Base/)
+  await set('anvil_setCode', FEE_ORACLE, oracle)
+
+  const change = async ({ method, params }, forward) => {
+    if (method === 'eth_maxPriorityFeePerGas') return '0x12a05f200' // 5 gwei
+    if (method === 'eth_getTransactionCount' && params[1] === 'pending' && isPending) return '0x1'
+    return forward()
+  }
+  let isPending = false
+  const proxy = await startProxy(copy.url, change)
+  try {
+    const node = await proxy.open()
+    await refuses(/gas costs far more than usual/, { node })
+    isPending = true
+    await refuses(/has a pending transaction/, { node })
+  } finally {
+    proxy.stop()
+  }
+})
+
+test('a chain without the BLS12-381 operations is refused on both routes', async () => {
+  const old = await startAnvil('--network', 'base', '--hardfork', 'holocene')
+  try {
+    const { contracts } = copy.bundle
+    const text = readFileSync(join(copy.bundleFolder, 'settings.plain.json'), 'utf8')
+    const expected =
+      /Wrong answer: depositVerifier with its real proof, withdrawalVerifier with its real proof, publicReturnVerifier with its real proof$/
+    await assert.rejects(deploy(old.url, JSON.parse(text), contracts), expected)
+
+    const deployment = await copy.newDeployment()
+    // The same chain as before, except that no verifier accepts anything.
+    const none = async ({ method }, forward) => {
+      const answer = await forward()
+      if (method !== 'eth_simulateV1') return answer
+      const no = '0x' + '0'.repeat(64)
+      const calls = answer[0].calls.map((call, i, all) =>
+        i < all.length - 6 ? call : { ...call, returnData: no }
+      )
+      return [{ ...answer[0], calls }]
+    }
+    const proxy = await startProxy(copy.url, none)
+    try {
+      await refusesFirst(deployment, { node: await proxy.open() }, expected)
+    } finally {
+      proxy.stop()
+    }
+  } finally {
+    old.stop()
+  }
+})
+
+test('it refuses a keystore of another account, and one that does not open', async () => {
+  const deployment = await copy.newDeployment()
+  const other = await copy.newDeployment()
+  const expected = new RegExp(`keystore is of ${other.deployer}`, 'i')
+  await assert.rejects(deployment.run({ sign: other.options.sign }), expected)
+  const missing = castSigner(['--keystore', join(copy.work, 'no-such-keystore')])
+  await assert.rejects(deployment.run({ sign: missing }), /cast did not sign. Nothing was sent/)
+  assert.equal(await copy.count(deployment.deployer), 0)
+  assert.deepEqual(readRecord(pathOf(deployment)).attempts, {})
+})
+
+test('only https, or anvil on 127.0.0.1 with --copy, and never another chain', async () => {
+  const open = (url, isCopy) => openBaseSepolia(url, isCopy, FAST)
+  for (const url of [undefined, '', 'sepolia.base.org', '/v2/made-up-key']) {
+    await assert.rejects(
+      open(url, false),
+      /^Error: Set BASE_SEPOLIA_RPC_URL to .*sepolia\.base\.org$/
+    )
+  }
+  await assert.rejects(open('http://sepolia.base.org', false), /must start with https/)
+  await assert.rejects(open(copy.url, false), /must start with https:.*add --copy/)
+  await assert.rejects(open('https://me:secret@example.com', false), {
+    message: /^Refused: BASE_SEPOLIA_RPC_URL has a user or password. Use an address without them$/,
+  })
+  for (const url of ['https://sepolia.base.org', 'http://localhost:8545', 'https://127.0.0.1']) {
+    await assert.rejects(open(url, true), /only for anvil on http:\/\/127.0.0.1/)
+  }
+  for (const [method, answer, expected] of [
+    ['web3_clientVersion', 'reth/v2.8.1', /reth\/v2.8.1 is not anvil/],
+    ['eth_chainId', '0x2105', /the node is on chain 8453/],
+  ]) {
+    const proxy = await startProxy(copy.url, (call, forward) =>
+      call.method === method ? answer : forward()
+    )
+    await assert.rejects(proxy.open(), expected).finally(proxy.stop)
+  }
+})
