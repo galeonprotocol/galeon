@@ -117,6 +117,7 @@ function Stopped({ app, screen }: Props<'stopped'>) {
       {sent > 0n && !unsure && problem !== 'spent' && (
         <Text text={unknown ? t.restUnknown : t.restKept} />
       )}
+      {unknown && !unsure && !inPublic && <Text text={t.keepOpen} />}
       {sent === 0n && !unknown && !mayLand && !SAID.includes(problem) && (
         <Text text={t.nothingSent} />
       )}

@@ -155,6 +155,8 @@ export const es = {
       'El servicio que envía los retiros | llegó a su límite de hoy. No haga otro retiro | ni cierre esta página.',
     unchecked: 'No pudimos revisar | que sigan registrados en la red.',
     restUnknown: 'Falta averiguar | qué pasó con el resto.',
+    keepOpen:
+      'Averiguarlo puede tardar | cerca de una hora. Si cierra la página, | pierde esta billetera.',
     retry: 'Intentar otra vez',
     check: 'Revisar ahora',
   },

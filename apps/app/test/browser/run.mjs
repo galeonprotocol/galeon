@@ -572,6 +572,8 @@ async function lostAnswer() {
   await tap(texts.stopped.check)
   await app.alert(texts.problems.unknown.split('. ')[0])
   await screen(texts.stopped.unknownTitle)
+  // There is no way back from here, so it says how long it can take and what closing the page costs.
+  for (const part of texts.stopped.keepOpen.split('. ')) await page.getByText(part).waitFor()
   for (const name of [texts.back, texts.dock.exit, texts.dock.back]) {
     assert.equal(await page.getByRole('button', { name, exact: true }).count(), 0, name)
   }
@@ -702,6 +704,7 @@ async function leftover() {
   await app.alert(texts.return.unknown)
   for (const part of texts.return.again.split('. ')) await page.getByText(part).waitFor()
   assert.equal(await page.getByText(texts.stopped.nothingSent.split('. ')[0]).count(), 0)
+  assert.equal(await page.getByText(texts.stopped.keepOpen.split('. ')[0]).count(), 0)
   await tap(texts.back)
   await page.getByText(texts.home.returning).waitFor()
   assert.equal(

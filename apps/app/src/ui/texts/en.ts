@@ -153,6 +153,8 @@ export const en: Texts = {
       'The service that sends withdrawals | has reached its limit for today. Don’t make another withdrawal | or close this page.',
     unchecked: 'We could not check | that the network still has them on record.',
     restUnknown: 'We still have to find out | what happened to the rest.',
+    keepOpen:
+      'Finding out can take | about an hour. If you close the page, | you lose this wallet.',
     retry: 'Try again',
     check: 'Check now',
   },
