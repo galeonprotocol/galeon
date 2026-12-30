@@ -41,8 +41,10 @@ The vault is one address with OpenZeppelin's `ERC1967Proxy`, and the code behind
 | `test/VaultModel.sol`                       | What the vault should hold after each call, and the comparison with it                         |
 | `test/SettingsModel.sol`                    | What the settings, admins and code should be after each change                                 |
 | `test/LaterReleases.sol`                    | Code to upgrade to: good releases, and each kind of bad one                                    |
-| `local/`                                    | Runs the vault on a local chain: deployment, settings, one command to start, and tests         |
+| `local/`                                    | Runs the vault on a local chain, or deploys it to Base Sepolia: commands, settings and tests   |
+| `local/RehearsalReleases.sol`               | Two releases that only change the release number, to rehearse upgrades with                    |
 | `scripts/export-bundle.mjs`                 | Writes `local/` with the ABIs and compiled contracts into a new folder, without source         |
+| `scripts/commit.mjs`                        | The commit of a clean working tree, which the export writes into the bundle                    |
 | `snapshots/VaultGas.json`                   | Gas of whole transactions. `forge test` fails if it changes                                    |
 | `snapshots/TreeGas.json`                    | Gas of one insert in each tree. `forge test` fails if it changes                               |
 | `snapshots/CallSize.json`                   | Bytes of each call. `forge test` fails if it changes                                           |
@@ -67,9 +69,16 @@ and compares the code of every contract and every setting with the local build. 
 its issuer's public list. Without one, the bundle only starts an empty chain with the test USDC.
 
 ```sh
-pnpm local:export cache/bundle --usdc <address of USDC on Base Sepolia>
+pnpm local:export cache/bundle --usdc 0x036CbD53842c5426634e7929541eC2318f3dCF7e
 pnpm local:test # starts and stops its own local chains
 ```
+
+The export refuses uncommitted changes and writes the commit into the bundle. With `--allow-changes` it names none,
+and the bundle only works on a local chain.
+
+The same bundle can deploy to the public test network Base Sepolia, for test money only, and to no other public
+network. That is a separate route with stricter rules, signed with an encrypted keystore:
+[local/BASE-SEPOLIA.md](local/BASE-SEPOLIA.md). It also has a rehearsal of the whole route on a local copy.
 
 `abi:export` writes two ABIs: `GaleonVault.json` for the app and the relay, and `GaleonVaultAdmin.json` for the
 two admins. The second has every call, event and error of `UpgradeableGaleonVault` that isn't in the first, except those
@@ -134,7 +143,8 @@ The `Test Contracts` job in CI runs `forge fmt --check`, the whole suite, `test:
 `poseidon:check`, `verifiers:check`, the check of the ABI hashes and of the signature example, and `local:test`, on Linux with Foundry and
 Solidity pinned by SHA-256. `forge test` alone says nothing if a saved gas number or file is missing, or if
 no test writes it any more. So the job deletes the saved files, measures again, and fails if the result
-isn't exactly what is committed. It doesn't start a copy of Base Sepolia, which needs a public network, and
+isn't exactly what is committed. It tests the route for Base Sepolia on an empty local chain with a test USDC at the
+real address. It doesn't start a copy of Base Sepolia, which needs a public network, and
 only the tests that use `vault-proofs.json` check it. The repository-wide `lint`, `typecheck` and
 `build` don't cover the contracts, because this package has no script with those names.
 
@@ -203,7 +213,8 @@ says nothing about what runs.
    depend on what the code says: `cast implementation <vault>`. Both addresses must be the same.
 2. Build the release from its source, and compare the code at that address with it. The compiler leaves places
    for the fixed values and for the address of the code itself, so fill them in first. For a vault on a local chain, in a bundle that you exported from that
-   source, `node deploy.mjs --settings settings.plain.json --check` fills them in and compares the code.
+   source, `node deploy.mjs --settings settings.plain.json --check` fills them in and compares the code. For Base Sepolia,
+   `local/BASE-SEPOLIA.md` has the command.
 3. Watch `CodeReleased`, or the proxy's `Upgraded`. An upgrade from this release sends both, and it counts at once.
    Dishonest new code could change the code again without an event, so also read the proxy's storage regularly, as
    in step 1.
@@ -347,7 +358,8 @@ is a placeholder and its `configId` is the one of this vault.
 ## Limits of this test vault
 
 - **Upgrades.** The upgrade admin can replace the code in one transaction, without a wait. Whoever has that
-  key could take all the money. Nobody can notice an upgrade in time to leave.
+  key could take all the money. Nobody can notice an upgrade in time to leave. On Base Sepolia one account
+  deploys the vault and has both admin roles, for test money only.
 - **Approvals publisher.** It can publish any root below `r` with a size from 1 to 262,144, or zero for
   both, and it counts at once. The vault can't check that the root covers real deposits. So the publisher
   can stop every withdrawal and private payment. It can't move funds, add notes, or stop registrations,

@@ -34,7 +34,8 @@ before(() => {
   work = mkdtempSync(join(root, 'cache/local-test-'))
   folder = join(work, 'bundle')
   const script = join(root, 'scripts/export-bundle.mjs')
-  execFileSync('node', [script, folder, '--build', join(work, 'build'), '--usdc', USDC])
+  const options = ['--build', join(work, 'build'), '--usdc', USDC, '--allow-changes']
+  execFileSync('node', [script, folder, ...options])
 })
 
 after(() => {
