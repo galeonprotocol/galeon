@@ -117,18 +117,19 @@ export async function requireNothingPending(node, account) {
 
 /**
  * Looks at every contract that this deployer has created, so a lost record doesn't lead to a second vault.
- * It can't see a vault that another deployer made.
+ * It can't see a vault that another deployer made. `nonce` comes from the block `tag`, and the code is read there
+ * too, so a machine that is behind can't answer that there is no vault.
  */
-export async function requireNoOtherVault(node, settings, contracts, nonce) {
+export async function requireNoOtherVault(node, settings, contracts, nonce, tag) {
   if (nonce > MOST_TRANSACTIONS) {
     throw new Error(`Refused: the deployer has sent ${nonce} transactions. Use a new account`)
   }
   const data = '0x' + contracts.vaultCode.selectors['version()']
   for (let i = 0; i < nonce; i++) {
     const address = createdAddress(settings.deployer, i)
-    const code = await rpc(node, 'eth_getCode', address, 'latest')
+    const code = await rpc(node, 'eth_getCode', address, tag)
     if (!same(code, contracts.vault.runtimeCode)) continue
-    const version = await rpc(node, 'eth_call', { to: address, data }, 'latest')
+    const version = await rpc(node, 'eth_call', { to: address, data }, tag)
     if (same(version, '0x' + word(settings.version))) {
       throw new Error(`Refused: this deployer already made a vault of this version: ${address}`)
     }

@@ -104,7 +104,8 @@ export async function deployToBaseSepolia(options) {
     throw new Error(`Refused: version ${settings.version} is already deployed. Record: ${path}`)
   }
   await requireAccounts(node, settings)
-  const start = record ? record.firstNonce : await nextNonce(node, settings.deployer)
+  const tag = await rpc(node, 'eth_blockNumber')
+  const start = record ? record.firstNonce : await nextNonce(node, settings.deployer, tag)
   const plan = planFrom(settings, contracts, start)
   const { deployer } = settings
 
@@ -113,7 +114,7 @@ export async function deployToBaseSepolia(options) {
     requireSamePlan(record, { plan, copy, commit })
     receipts = await settle(node, plan, record.attempts, times)
   } else {
-    await requireNoOtherVault(node, settings, contracts, start)
+    await requireNoOtherVault(node, settings, contracts, start, tag)
   }
   const done = Object.keys(receipts).length
   const steps = plan.steps.slice(done)

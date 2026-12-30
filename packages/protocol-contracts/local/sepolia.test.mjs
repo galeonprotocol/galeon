@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 
-import { createdAddress, keccak, rpc } from './chain.mjs'
+import { createdAddress, keccak, rpc, same } from './chain.mjs'
 import { deploy } from './deploy.mjs'
 import { FEE_ORACLE, openBaseSepolia } from './network.mjs'
 import { readRecord, recordPath } from './record.mjs'
@@ -140,6 +140,20 @@ test('it deploys with fixed fields, and its record names everything', async () =
   // Without the record, the chain still shows the vault.
   const lost = { folder: options.folder + '-lost' }
   await assert.rejects(run(lost), /already made a vault of this version: 0x/)
+  assert.equal(await copy.count(deployer), 7)
+})
+
+test('without the record, a machine that is behind does not hide the vault', async () => {
+  const { options, run, deployer } = await copy.newDeployment()
+  const { addresses } = await run()
+  // Its last block is the one before the vault, and it doesn't know the number of the next one.
+  const behind = ({ method, params }, forward) => {
+    const isVault = method === 'eth_getCode' && same(params[0], addresses.vault)
+    return isVault && params[1] === 'latest' ? '0x' : forward()
+  }
+  const proxy = await startProxy(copy.url, behind)
+  const lost = { node: await proxy.open(), folder: options.folder + '-lost' }
+  await assert.rejects(run(lost), /already made a vault of this version: 0x/).finally(proxy.stop)
   assert.equal(await copy.count(deployer), 7)
 })
 
