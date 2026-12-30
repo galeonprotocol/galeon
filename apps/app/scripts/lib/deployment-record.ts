@@ -77,11 +77,8 @@ export function networkFrom(record: unknown, relay: string): NetworkFile {
 const IMPORT = "import { galeonVault } from './galeon-vault.js'\n"
 const BEFORE = 'import { NETWORK_FIELDS'
 const EXPORT = 'export const deployment: Deployment | undefined ='
-const VALUE = new RegExp(
-  String.raw`^(const vault = '0x\w+'\nconst usdc = '0x\w+'\n)?` +
-    String.raw`${EXPORT.replace('|', String.raw`\|`)} (undefined|\{\n[\s\S]*?\n\})$`,
-  'm'
-)
+const VALUE =
+  /^(const vault = '0x\w+'\nconst usdc = '0x\w+'\n)?export const deployment: Deployment \| undefined = (undefined|\{\n[\s\S]*?\n\})$/m
 
 /**
  * The text of deployment.ts with this vault in it, in place of none or of an earlier one. The two
