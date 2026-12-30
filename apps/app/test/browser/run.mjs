@@ -11,6 +11,7 @@ import { keyFile } from '../../scripts/lib/keys.ts'
 import { en } from '../../src/ui/texts/en.ts'
 import { es } from '../../src/ui/texts/es.ts'
 import { pay, testNetwork } from './network.ts'
+import { screenReader } from './screen-reader.mjs'
 
 /** The texts as people read them, without the marks for line breaks. */
 const read = (value) => {
@@ -277,17 +278,22 @@ async function fullAddress(page) {
 }
 
 /**
- * Cuts the connection once the proof is made. The app reads the vault to plan and to prove, and a
- * third time before it sends. Each read starts with two questions about blocks.
+ * Cuts the connection once a proof is made and before it is sent, after `sent` other parts. It
+ * counts questions and not time, because a busy computer could finish first. Each read starts with
+ * two questions about blocks. The app reads the vault to plan, to prove and before it sends. For
+ * each part sent it also asks for one block and reads the vault again. `meanwhile` runs while the
+ * app waits for that last answer.
  */
-function cutAfterProof({ page, context }) {
-  let asked = 0
-  const count = async (request) => {
-    if (!request.postData()?.includes('eth_getBlockByNumber') || ++asked !== 5) return
-    page.off('request', count)
+async function cutAfterProof({ page, context }, sent = 0, meanwhile = async () => {}) {
+  let left = 4 + 7 * sent
+  await page.route('**/test/rpc', async (route) => {
+    const counts = route.request().postData()?.includes('eth_getBlockByNumber')
+    if (!counts || left-- !== 0) return route.continue()
+    // This question waits until the connection is down, so the app can't get past it.
+    await meanwhile()
     await context.setOffline(true)
-  }
-  page.on('request', count)
+    await route.abort('internetdisconnected')
+  })
 }
 
 /** The connection drops while the proof is made, and comes back. */
@@ -305,13 +311,14 @@ async function withdrawRest(app, destination) {
   await tap(texts.dock.back)
   await page.getByRole('textbox').fill(destination)
   await tap(texts.withdraw.next)
+  await page.waitForTimeout(600) // a tap right after the warning doesn't count
   await tap(texts.withdraw.change)
   assert.equal(await page.getByRole('textbox').inputValue(), '')
   await tap(texts.withdraw.made)
   await tap(texts.withdraw.next)
   await screen(texts.withdraw.review)
   assert.notEqual(await reviewed(page), destination)
-  cutAfterProof(app)
+  await cutAfterProof(app)
   await tap(texts.withdraw.submit('44,50'))
   await screen(texts.wait.prepare)
   await screen(texts.stopped.title)
@@ -501,12 +508,14 @@ async function partSent() {
   await app.review('150')
   await page.getByText(texts.withdraw.transfers(2).split('. ')[0]).waitFor()
   const destination = await reviewed(page)
+  await cutAfterProof(app, 1, async () => {
+    await page.getByText(texts.wait.part(2, 2)).waitFor()
+    await screen(texts.wait.send)
+  })
   await tap(texts.withdraw.submit('150'))
-  await page.getByText(texts.wait.part(2, 2)).waitFor()
-  await screen(texts.wait.prepare)
-  await context.setOffline(true)
   await screen(texts.stopped.title)
   await page.getByText(texts.stopped.partSent('75', '150')).waitFor()
+  await page.getByText(texts.stopped.unchecked).waitFor()
   await page.getByText(texts.stopped.restKept).waitFor()
   assert.equal(await page.getByText(texts.stopped.nothingSent.split('. ')[0]).count(), 0)
   await tap(texts.back)
@@ -612,6 +621,38 @@ async function otherLanguage() {
   await context.close()
 }
 
+/** With letters twice as big, a phrase that doesn't fit wraps, also in an answer that opens later. */
+async function largeText() {
+  const app = await open(
+    (page) =>
+      page.addInitScript(() =>
+        globalThis.addEventListener('DOMContentLoaded', () => {
+          globalThis.document.documentElement.style.fontSize = '32px'
+        })
+      ),
+    undefined,
+    { viewport: { width: 320, height: 568 } }
+  )
+  const { page, tap, context } = app
+  await tap(texts.dock.help)
+  for (const { question, answer } of Object.values(texts.help.questions)) {
+    await page.getByText(question).click()
+    await page.getByText(answer.split('. ')[0]).waitFor()
+    await page.waitForTimeout(100)
+    const cut = await page
+      .getByRole('dialog')
+      .evaluate((dialog) =>
+        [dialog, ...dialog.querySelectorAll('h2, p, summary, a')]
+          .filter((e) => e.checkVisibility() && e.scrollWidth > e.clientWidth + 1)
+          .map((e) => e.textContent)
+      )
+    assert.deepEqual(cut, [], 'the help is cut')
+  }
+  await context.close()
+}
+
+const readAloud = () => screenReader({ open, texts })
+
 /** The first one mostly waits, so it starts first. */
 const scenarios = [
   stalledDownload,
@@ -625,6 +666,8 @@ const scenarios = [
   inEnglish,
   lostAnswer,
   otherLanguage,
+  largeText,
+  readAloud,
 ]
 /** Each one makes proofs, so a computer with few cores can't run them all at once. */
 const together = Math.max(3, availableParallelism() - 3)

@@ -26,3 +26,6 @@ research/2027/**/.work/
 packages/circuits/keys/
 packages/circuits/test/proofs/
 packages/circuits/.work/
+
+# The vault's configId is the hash of these exact bytes
+packages/protocol-contracts/test/vectors/config.json

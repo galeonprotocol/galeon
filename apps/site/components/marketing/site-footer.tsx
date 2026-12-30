@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { Lockup } from '@/components/brand/lockup'
 import { FOOTER, NAV_COPY } from '@/content/landing'
-import { Phrased } from './phrased'
+import { keepWhole } from './keep-whole'
 import { SiteLinkAnchor } from './site-link'
 
 /** What it is and where it is made, every link once more, and a quiet way back to the previous site. */
@@ -15,9 +15,7 @@ export function SiteFooter() {
           </Link>
           <div className="f-lines">
             {FOOTER.lines.map((t) => (
-              <p key={t}>
-                <Phrased text={t} clauses />
-              </p>
+              <p key={t}>{keepWhole(t)}</p>
             ))}
           </div>
         </div>
@@ -36,7 +34,7 @@ export function SiteFooter() {
         <div className="f-base">
           <ul>
             {FOOTER.base.map((t) => (
-              <li key={t}>{t}</li>
+              <li key={t}>{keepWhole(t)}</li>
             ))}
             <li className="f-legacy">
               <SiteLinkAnchor link={FOOTER.legacy} />

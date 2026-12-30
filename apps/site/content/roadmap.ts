@@ -1,5 +1,5 @@
 /**
- * Roadmap page copy: what the code does today, then the plan. It must agree
+ * Roadmap page copy: what is on `main` today, then the plan. It must agree
  * with the trust section on the landing (`TRUST` in `content/landing.ts`).
  * Each entry is a line, not a paragraph. No chain is named; the brand name
  * comes from `lib/site.ts`.
@@ -13,7 +13,7 @@ export const ROADMAP = {
   label: 'Roadmap',
   meta: {
     title: `${BRAND} roadmap`,
-    description: `What ${BRAND} does today, and what comes next.`,
+    description: `What ${BRAND} has built so far, and what comes next.`,
   },
   og: [
     ['Where it stands,', 0],
@@ -29,24 +29,28 @@ export const ROADMAP = {
   } satisfies DisplayTitle,
   lede: 'The code is public, so the progress is too.',
   shipped: {
-    label: 'Built',
+    label: 'So far',
     title: {
-      lines: [['What works.', 0]],
-      phone: ['What works.'],
+      lines: [['What is written.', 0]],
+      phone: ['What is written.'],
       size: { desktop: 124, phone: 44 },
     } satisfies DisplayTitle,
     items: [
-      ['Ports', 'Each payment lands at a fresh EIP-5564 one-time address.'],
       [
-        'The privacy pool',
-        'Withdraw privately with a zero-knowledge proof, or take a deposit back in public.',
+        'The design',
+        'Accepted in December 2026, with the options we turned down and the risks we know.',
       ],
-      ['Port-only deposits', 'Only money that came through a Port gets in.'],
-      ['Merged deposits', 'Deposits add up, so one proof withdraws them.'],
-      ['Proofs in the browser', 'Built on your device. Your spending keys never leave it.'],
-      ['A relayer', 'Sends private withdrawals, so the address you withdraw to pays no gas.'],
-      ['Reports', 'Tax summaries per Port and period, as PDF for the US or Colombia.'],
-      ['A stealth address library', 'EIP-5564 in TypeScript, with an EIP-6538 registry.'],
+      [
+        'Wallet core',
+        'Keys, encrypted notes and a wallet that comes back from its twelve words, in Spanish or English.',
+      ],
+      [
+        'Circuits',
+        'The Privacy Pools v2 rules, moved to a stronger curve (BLS12-381), with test keys and no review yet.',
+      ],
+      ['A prover for phones', 'Written in Rust. It makes the proof on your device.'],
+      ['The wallet app', 'Receive and withdraw all or part, against a simulated pool for now.'],
+      ['A stealth address library', 'EIP-5564 one-time addresses in TypeScript.'],
     ] as const,
   },
   next: {
@@ -58,42 +62,30 @@ export const ROADMAP = {
     } satisfies DisplayTitle,
     items: [
       {
-        name: 'Native USDC',
-        text: 'The contracts take ERC-20 already. Next, native USDC across the app, on a chain where proofs stay cheap.',
+        name: 'The first pool on a test network',
+        text: 'Deposit, withdraw and take money out in public, with test money and no network fee for the person.',
       },
       {
-        name: 'A mobile-first app',
-        text: 'Receive, deposit and withdraw, tuned for low-end Android phones.',
+        name: 'A receive link',
+        text: 'One link to share, and a fresh address for every payment.',
       },
       {
-        name: 'Keys on your device',
-        text: 'Viewing keys stay with you. Any server keeps only an index it cannot read.',
-      },
-      {
-        name: 'Private Port names',
-        text: 'Names stored as hashes, so the chain shows less about each Port.',
-      },
-      {
-        name: 'More than one operator',
-        text: "Screening under each deployment's own policy, with recorded decisions, and relayers run by more than one party.",
-      },
-      {
-        name: 'Shared control',
-        text: 'A multisig and a delay before any privileged change, then shared governance.',
-      },
-      {
-        name: 'Open circuits, reviewed',
-        text: 'Circuit source and a public setup ceremony, then an outside review with published findings.',
+        name: 'Tools for organisations',
+        text: 'Pay many people at once, approve deposits and keep a public log of those decisions.',
       },
       {
         name: 'Proof of source',
-        text: 'Link chosen incoming payments to a withdrawal. Anyone can check it without your spending keys.',
+        text: 'Show one reader which of your own deposits a withdrawal came from, without your keys or your other deposits.',
       },
       {
-        name: 'Disclosure as proofs',
-        text: 'Prove a payment, or income under a threshold, without showing the rest.',
+        name: 'Measured on low-end devices',
+        text: 'A time limit for making a proof, and results from a second Android phone.',
+      },
+      {
+        name: 'An outside review',
+        text: 'Contracts, circuits and a public key setup, reviewed before any real money.',
       },
     ],
-    after: 'The order follows what the first deployments need.',
+    after: 'The board has the dates and the state of each piece.',
   },
 } as const
