@@ -74,6 +74,8 @@ export interface WalletView {
   readonly setAside: number
   /** What a withdrawal can choose from. */
   readonly notes: readonly (Choice & Pick<Held, 'change' | 'returning'>)[]
+  /** Public returns of this wallet that the vault shows. The money is at the owner's address. */
+  readonly returned: readonly Part[]
 }
 
 /** A proved withdrawal, ready to send. It can be sent again without paying twice. */
@@ -122,8 +124,8 @@ export class WalletSession {
   /** Own notes this wallet saw spent, however it happened, and the last history it believed. */
   readonly #confirmed = new Set<bigint>()
   #seen: VaultHistory | undefined
-  /** Notes with a public return on its way, as far as anyone knows. */
-  readonly #returning = new Set<bigint>()
+  /** Notes with a public return on its way or done, as far as anyone knows, and what they hold. */
+  readonly #returning = new Map<bigint, bigint>()
 
   private constructor(
     vault: Vault,
@@ -170,7 +172,9 @@ export class WalletSession {
   }
 
   async view(): Promise<WalletView> {
-    const { held, payments, setAside } = await this.#load()
+    const { log, held, payments, setAside } = await this.#load()
+    const out = new Set(log.flatMap((e) => (e.kind === 'exit' ? [e.nullifier] : [])))
+    const returning = [...this.#returning].map(([nullifier, amount]) => ({ nullifier, amount }))
     const ready = held.filter((h) => h.approved)
     return {
       balance: sum(held),
@@ -181,6 +185,7 @@ export class WalletSession {
       notes: held.map(({ nullifier, approved, small, change, returning, note: { value } }) => ({
         ...{ nullifier, approved, small, change, returning, note: { value } },
       })),
+      returned: returning.filter((r) => out.has(r.nullifier)),
     }
   }
 
@@ -282,7 +287,7 @@ export class WalletSession {
 
   async #sendReturn({ call, nullifier }: PreparedReturn): Promise<void> {
     const earlier = this.#returning.has(nullifier)
-    this.#returning.add(nullifier)
+    this.#returning.set(nullifier, call.terms.value)
     try {
       await this.#vault.publicReturn(call, this.#sign)
     } catch (err) {

@@ -114,7 +114,7 @@ export const en: Texts = {
     returning: 'Sent, not confirmed',
     unknown: 'The connection dropped | while sending it.',
     again:
-      'If it did not arrive, | you can try again. It can only go out once, | and always to your address.',
+      'If it did not arrive, | you can try again. It can only go out once, | and always to your address. For now | it cannot go out | with privacy.',
     yours: 'Your address',
     warning: 'Everyone will see forever | who paid you, how much | and your address.',
     changeWarning:

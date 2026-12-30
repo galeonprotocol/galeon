@@ -2,12 +2,16 @@
 // Accounts with ETH in front of the vault double, so that a person can pay for their own
 // transaction. It checks each signature, charges the gas and takes each nonce once.
 import { Transaction } from 'micro-eth-signer'
+import { FEE_ORACLE } from '../../src/chain/account.js'
 import { CallRefused, type Transport, hexAddress } from '../../src/chain/rpc.js'
 import { ConnectionError } from '../../src/vault/vault.js'
 import type { chainOver } from './chain.js'
 
 type Chain = Pick<ReturnType<typeof chainOver>, 'send' | 'transport'>
 const GAS = 500_000n
+/** What the oracle's two functions are called with, by their first bytes. */
+const L1_FEE = '0xf1c7a58b'
+const OPERATOR_FEE = '0x275aedd2'
 const hex = (x: bigint | number) => '0x' + x.toString(16)
 
 export function withAccounts(chain: Chain, chainId: bigint) {
@@ -18,6 +22,8 @@ export function withAccounts(chain: Chain, chainId: bigint) {
   const sent: bigint[] = []
   let losing: 'call' | 'answer' | undefined
   let price = 1_000_000_000n
+  /** What Base charges on top of the gas. Without them, the chain has no oracle. */
+  let extra: { l1: bigint; operator: bigint } | undefined
   let failing: string | undefined
   let failsInBlock = false
   /** Transactions the node took and no block has yet. */
@@ -32,9 +38,10 @@ export function withAccounts(chain: Chain, chainId: bigint) {
     const balance = balances.get(from) ?? 0n
     if (Number(nonce) !== (nonces.get(from) ?? 0) || tx.raw.chainId !== chainId || value)
       throw new ConnectionError()
-    if (balance < gasLimit * maxFeePerGas) throw new ConnectionError()
+    const more = extra ? extra.l1 + extra.operator : 0n
+    if (balance < gasLimit * maxFeePerGas + more) throw new ConnectionError()
     nonces.set(from, Number(nonce) + 1)
-    balances.set(from, balance - GAS * price)
+    balances.set(from, balance - GAS * price - more)
     const hash = '0x' + tx.hash.replace(/^0x/, '')
     if (failsInBlock) {
       failsInBlock = false
@@ -63,6 +70,11 @@ export function withAccounts(chain: Chain, chainId: bigint) {
       const waiting = params[1] === 'pending' ? (held?.length ?? 0) : 0
       return hex((nonces.get(of()) ?? 0) + waiting)
     }
+    if (method === 'eth_call' && BigInt(first.to) === FEE_ORACLE) {
+      if (!extra) return '0x'
+      const fees: Record<string, bigint> = { [L1_FEE]: extra.l1, [OPERATOR_FEE]: extra.operator }
+      return '0x' + fees[first.data.slice(0, 10)].toString(16).padStart(64, '0')
+    }
     if (method === 'eth_estimateGas') {
       await chain.transport('eth_call', [first, 'latest'])
       return hex(GAS)
@@ -90,6 +102,7 @@ export function withAccounts(chain: Chain, chainId: bigint) {
     /** The next transaction gets into a block and fails there. */
     failNext: () => void (failsInBlock = true),
     price: (wei: bigint) => void (price = wei),
+    charge: (l1: bigint, operator: bigint) => void (extra = { l1, operator }),
     /** The node takes transactions, doesn't answer and puts them in no block until `release`. */
     hold: () => void (held = []),
     release: async () => {

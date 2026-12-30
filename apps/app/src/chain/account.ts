@@ -30,6 +30,19 @@ const big = (x: unknown): bigint => {
   return BigInt(x)
 }
 
+/**
+ * Base also charges for writing a transaction on Ethereum, and may charge an operator fee. This
+ * contract, which is part of every OP Stack chain, says how much. A chain without it answers
+ * nothing. https://docs.base.org/specifications/transactions/network-fees
+ */
+export const FEE_ORACLE = 0x420000000000000000000000000000000000000fn
+/** `getL1FeeUpperBound(uint256)`, from the bytes of an unsigned transaction. */
+const L1_FEE = '0xf1c7a58b'
+/** `getOperatorFee(uint256)`, from its gas. */
+const OPERATOR_FEE = '0x275aedd2'
+/** The most that everything but the data takes in an unsigned transaction. */
+const OTHER_BYTES = 150n
+
 export class Account implements Sender {
   readonly address: bigint
   #queue: Promise<unknown> = Promise.resolve()
@@ -77,15 +90,31 @@ export class Account implements Sender {
     if (big(chain) !== this.options.chain) throw new Error('the endpoint is on another chain')
     const gasLimit = (big(gas) * 12n) / 10n
     const maxFeePerGas = big(price) * 2n + big(tip)
-    await this.#afford(gasLimit * maxFeePerGas)
+    await this.#afford(data, gasLimit, maxFeePerGas)
     return { data, nonce: big(nonce), gasLimit, maxFeePerGas, maxPriorityFeePerGas: big(tip) }
   }
 
-  async #afford(cost: bigint): Promise<void> {
+  /** The node refuses a transaction if the balance doesn't cover the most it could cost. */
+  async #afford(data: string, gasLimit: bigint, maxFeePerGas: bigint): Promise<void> {
     const { transport, most } = this.options
     if (most === undefined) return
-    const balance = big(await transport('eth_getBalance', [this.#own, 'latest']))
+    const bytes = BigInt(data.length / 2 - 1) + OTHER_BYTES
+    const [held, l1, operator] = await Promise.all([
+      transport('eth_getBalance', [this.#own, 'latest']),
+      this.#fee(L1_FEE, bytes),
+      this.#fee(OPERATOR_FEE, gasLimit),
+    ])
+    const balance = big(held)
+    // Ethereum's price moves until the transaction lands.
+    const cost = gasLimit * maxFeePerGas + (l1 * 5n) / 4n + operator
     if (cost > most) throw new NotSent('high price')
     if (cost > balance) throw new NotSent('no gas')
+  }
+
+  async #fee(name: string, amount: bigint): Promise<bigint> {
+    const data = name + amount.toString(16).padStart(64, '0')
+    const call = { to: hexAddress(FEE_ORACLE), data }
+    const answer = await this.options.transport('eth_call', [call, 'latest'])
+    return answer === '0x' ? 0n : big(answer)
   }
 }

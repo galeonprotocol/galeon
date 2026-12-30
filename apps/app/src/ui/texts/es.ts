@@ -116,7 +116,7 @@ export const es = {
     returning: 'Enviado, sin confirmar',
     unknown: 'Se cortó la conexión | al enviarlo.',
     again:
-      'Si no llegó, | puede intentarlo otra vez. Solo puede salir una vez, | y siempre a su dirección.',
+      'Si no llegó, | puede intentarlo otra vez. Solo puede salir una vez, | y siempre a su dirección. Por ahora | no puede salir | con privacidad.',
     yours: 'Su dirección',
     warning: 'Todos verán para siempre | quién le pagó, cuánto | y su dirección.',
     changeWarning:

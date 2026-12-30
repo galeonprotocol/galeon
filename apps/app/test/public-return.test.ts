@@ -259,11 +259,57 @@ describe('nobody pays or signs twice', () => {
     const again = first()
     await accounts.release()
     await app.returnInPublic(again)
-    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'spent' })
+    // It was the first one that spent it, so this is good news.
+    const done = { name: 'done', amount: PAID, destination: owner, inPublic: true }
+    expect(app.state.screen).toEqual(done)
     await app.home()
+    expect(app.state.screen.name).toBe('home')
     expect(app.state.wallet).toMatchObject({ balance: 20n * USDC, available: 20n * USDC })
     expect(vault.paidTo(owner)).toBe(PAID)
     expect(accounts.sent).toHaveLength(1)
+  })
+
+  it('says that it arrived when it lands after the person went home', async () => {
+    const { app, vault, owner, first, pay, accounts } = await opened()
+    accounts.hold()
+    await app.openReturn()
+    await app.returnInPublic(first())
+    await app.home()
+    await app.check()
+    expect(app.state.screen).toEqual({ name: 'home' })
+    await accounts.release()
+    await app.check()
+    const done = { name: 'done', amount: PAID, destination: owner, inPublic: true }
+    expect(app.state.screen).toEqual(done)
+    expect(vault.paidTo(owner)).toBe(PAID)
+    // Once is enough, also after another payment and a return that is answered.
+    await app.home()
+    await app.check()
+    expect(app.state.screen).toEqual({ name: 'home' })
+    await pay(20n * USDC)
+    await app.openReturn()
+    await app.returnInPublic(first())
+    expect(app.state.screen).toEqual({ ...done, amount: 20n * USDC })
+    await app.home()
+    await app.check()
+    expect(app.state.screen).toEqual({ name: 'home' })
+  })
+
+  it('waits to say it until the person is home again', async () => {
+    const { app, first, pay, accounts } = await opened()
+    await pay(20n * USDC, true)
+    accounts.hold()
+    await app.openReturn()
+    await app.returnInPublic(first())
+    await app.home()
+    app.openWithdraw()
+    await accounts.release()
+    await app.check()
+    expect(app.state.screen.name).toBe('withdraw')
+    await app.withdraw({ amount: 'all', destination: formatAddress(SHOP) })
+    expect(app.state.screen).toMatchObject({ name: 'done', amount: 20n * USDC, inPublic: false })
+    await app.home()
+    expect(app.state.screen).toMatchObject({ name: 'done', amount: PAID, inPublic: true })
   })
 
   it('keeps a payment with an open return out of private withdrawals', async () => {
@@ -378,6 +424,8 @@ describe('what stops it', () => {
     expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'no gas' })
     await app.home()
     expect(app.state.screen.name).toBe('home')
+    // The first one may still land, so the payment stays out of private withdrawals.
+    expect(app.state.wallet.notes.map((n) => n.returning)).toEqual([true])
   })
 
   it('does not blame a service, or the person, for a node that fails', async () => {
@@ -442,6 +490,23 @@ describe('what stops it', () => {
     accounts.fund(owner)
     await app.openReturn()
     await app.returnInPublic(first())
+    expect(vault.paidTo(owner)).toBe(PAID)
+  })
+
+  it('counts what Base charges on top of the gas', async () => {
+    const { app, vault, owner, first, accounts } = await opened()
+    const gas = 600_000n * (2n * 1_000_000_000n + 1n)
+    const [l1, operator] = [4_000_000n, 7_000_000n]
+    accounts.charge(l1, operator)
+    const enough = gas + (l1 * 5n) / 4n + operator
+    accounts.fund(owner, enough - 1n)
+    await app.openReturn()
+    await app.returnInPublic(first())
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'no gas' })
+    expect(accounts.asked).not.toContain('eth_sendRawTransaction')
+    accounts.fund(owner, enough)
+    await app.retry()
+    expect(app.state.screen).toMatchObject({ name: 'done', inPublic: true })
     expect(vault.paidTo(owner)).toBe(PAID)
   })
 

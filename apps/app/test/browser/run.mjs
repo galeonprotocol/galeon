@@ -679,15 +679,17 @@ async function leftover() {
   for (const part of texts.return.changeWarning.split('. ')) {
     await page.locator('.warnings').getByText(part).waitFor()
   }
-  await page.route('**/test/rpc', (route) =>
-    route.request().postData()?.includes('eth_sendRawTransaction')
-      ? route.abort()
-      : route.continue()
-  )
+  let held
+  await page.route('**/test/rpc', (route) => {
+    const body = route.request().postData()
+    if (!body?.includes('eth_sendRawTransaction')) return route.continue()
+    held = body
+    return route.abort()
+  })
   await tap(texts.return.open)
   await screen(texts.stopped.unknownTitle)
   await app.alert(texts.return.unknown)
-  await page.getByText(texts.return.again.split('. ')[0]).waitFor()
+  for (const part of texts.return.again.split('. ')) await page.getByText(part).waitFor()
   assert.equal(await page.getByText(texts.stopped.nothingSent.split('. ')[0]).count(), 0)
   await tap(texts.back)
   await page.getByText(texts.home.returning).waitFor()
@@ -696,10 +698,12 @@ async function leftover() {
     0
   )
   await page.unroute('**/test/rpc')
-  await tap(texts.return.open)
-  await screen(texts.return.title('45'))
-  await tap(texts.return.open)
+  // It was only late. Home doesn't just show the money as gone, because closing the page loses it.
+  await page.evaluate((body) => globalThis.fetch('/test/rpc', { method: 'POST', body }), held)
   await screen(texts.done.title)
+  await page.getByText(texts.return.done).waitFor()
+  await tap(texts.done.close)
+  await page.getByText(texts.home.empty).waitFor()
   await context.close()
 }
 

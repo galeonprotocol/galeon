@@ -91,6 +91,7 @@ const EMPTY: WalletView = {
   payments: [],
   setAside: 0,
   notes: [],
+  returned: [],
 }
 
 const offerOf = ({ available, small }: WalletView): Offer => ({ all: available - small, small })
@@ -107,6 +108,8 @@ export class App {
   #shown = 0
   /** The first read that is new enough to say the balance is up to date. */
   #newEnough = 0
+  /** Public returns the person was told about. */
+  readonly #told = new Set<bigint>()
   #withdrawal:
     | {
         readonly run: Withdrawal
@@ -319,12 +322,18 @@ export class App {
       const why = refused ? 'refused' : problemOf(err)
       // No service sends a public return.
       const problem = inPublic && why === 'sender' ? 'failed' : why
+      if (inPublic && problem === 'spent') {
+        // An earlier send of it may be what spent it.
+        await this.#refresh(session).catch(() => {})
+        if (this.#tell(note)) return
+      }
       const mayLand = inPublic && session.returning(note)
       const { sent, unchecked } = run
       const more = { ...(mayLand && { mayLand }), ...(unchecked && { unchecked }) }
       return this.#show({ name: 'stopped', problem, sent, amount, inPublic, ...more })
     }
     this.#withdrawal = undefined
+    if (inPublic) this.#told.add(note)
     // A read from before this moment may still count the money that just left.
     this.#outdate()
     this.#show({ name: 'done', amount, destination, inPublic })
@@ -339,6 +348,27 @@ export class App {
     if (turn < this.#shown) return
     this.#shown = turn
     this.#set({ wallet, outdated: this.#state.outdated && turn < this.#newEnough })
+    // The chain can drop one, and then it isn't at the person's address any more.
+    for (const note of this.#told)
+      if (!wallet.returned.some((r) => r.nullifier === note)) this.#told.delete(note)
+    if (this.#state.screen.name === 'home') this.#tell()
+  }
+
+  /**
+   * Shows that a public return arrived whose answer was lost: `note`, or any the person doesn't know
+   * about. Closing the page loses that money, so home can't just show it as gone.
+   */
+  #tell(note?: bigint): boolean {
+    const { returned } = this.#state.wallet
+    const news = returned.find(
+      ({ nullifier }) => !this.#told.has(nullifier) && (note ?? nullifier) === nullifier
+    )
+    if (!news || !this.#session) return false
+    this.#told.add(news.nullifier)
+    this.#withdrawal = undefined
+    const { amount } = news
+    this.#show({ name: 'done', amount, destination: this.#session.owner, inPublic: true })
+    return true
   }
 
   /** From here on, only a read that starts later counts. */
