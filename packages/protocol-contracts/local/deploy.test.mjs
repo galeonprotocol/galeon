@@ -5,9 +5,18 @@
 // only in a new folder of cache/. Run it with `pnpm local:test`.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { createServer } from 'node:http'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
@@ -447,4 +456,35 @@ test('the bundle has the exported ABI, matching hashes and no contract source', 
       { stdio: 'pipe' }
     )
   assert.throws(again, /EEXIST/)
+})
+
+test('no variable changes the code of a bundle, and other compiler settings are refused', () => {
+  const run = (from, target, variables) =>
+    execFileSync(
+      'node',
+      [
+        ...[join(from, 'scripts/export-bundle.mjs'), target],
+        ...['--build', join(work, 'build-' + basename(target)), '--allow-changes'],
+      ],
+      { env: { ...process.env, ...variables }, stdio: 'pipe' }
+    )
+  const same = join(work, 'with-variables')
+  run(root, same, { FOUNDRY_OPTIMIZER_RUNS: '1', DAPP_OPTIMIZER_RUNS: '1' })
+  const contractsOf = (path) => readFileSync(join(path, 'contracts.json'), 'utf8')
+  assert.equal(contractsOf(same), contractsOf(folder))
+
+  // Forge also reads a `.env` next to foundry.toml. This is a copy of the package with one.
+  const other = join(work, 'package')
+  mkdirSync(other)
+  for (const name of ['abi', 'foundry.toml', 'generated', 'local', 'scripts', 'src', 'test']) {
+    cpSync(join(root, name), join(other, name), { recursive: true })
+  }
+  symlinkSync(join(root, 'node_modules'), join(other, 'node_modules'))
+  writeFileSync(join(other, '.env'), 'FOUNDRY_OPTIMIZER_RUNS=1\n')
+  const target = join(work, 'with-env-file')
+  assert.throws(
+    () => run(other, target),
+    /Refused: \w+ was compiled with other settings.*"runs":1}/
+  )
+  assert.equal(existsSync(target), false)
 })

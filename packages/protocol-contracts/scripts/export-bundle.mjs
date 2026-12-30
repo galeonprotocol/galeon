@@ -18,7 +18,7 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseArgs } from 'node:util'
+import { isDeepStrictEqual, parseArgs } from 'node:util'
 
 import { keccak, rpc, same } from '../local/chain.mjs'
 import { checkSettings, testEncryptionKey } from '../local/settings.mjs'
@@ -59,6 +59,28 @@ function cleanEnvironment() {
   return Object.fromEntries(kept)
 }
 
+/** What foundry.toml says, as the compiler writes it into the metadata of each contract. */
+const COMPILER = {
+  version: '0.8.39',
+  evmVersion: 'prague',
+  optimizer: { enabled: true, runs: 200 },
+  metadata: { bytecodeHash: 'ipfs' },
+  libraries: {},
+  remappings: ['@openzeppelin/contracts/=node_modules/@openzeppelin/contracts/'],
+}
+
+/**
+ * A `.env` file, which git ignores, or the settings of Foundry in the home folder can change the code too. So
+ * this reads what each contract was compiled with.
+ */
+function requireCompiler(name, { metadata }) {
+  const { compilationTarget: _, ...settings } = metadata.settings
+  const found = { version: metadata.compiler.version.split('+')[0], ...settings }
+  if (!isDeepStrictEqual(found, COMPILER)) {
+    throw new Error(`Refused: ${name} was compiled with other settings: ${JSON.stringify(found)}`)
+  }
+}
+
 function build(folder) {
   const args = ['--ast', '--out', join(folder, 'out'), '--cache-path', join(folder, 'cache')]
   execFileSync('forge', ['build', ...SOURCES, ...args], {
@@ -66,8 +88,12 @@ function build(folder) {
     env: cleanEnvironment(),
     stdio: 'pipe', // an error shows what it caught
   })
-  return (file, name = file) =>
-    JSON.parse(readFileSync(join(folder, `out/${file}.sol/${name}.json`), 'utf8'))
+  return (file, name = file) => {
+    const text = readFileSync(join(folder, `out/${file}.sol/${name}.json`), 'utf8')
+    const artifact = JSON.parse(text)
+    requireCompiler(name, artifact)
+    return artifact
+  }
 }
 
 /** Every immutable of a source, by the ID that the compiler gave it. */
@@ -202,7 +228,7 @@ const write = (name, value) =>
 write('contracts.json', {
   about: 'Test assets only. Not audited. Made by scripts/export-bundle.mjs. Never edit it by hand.',
   commit,
-  compiler: 'Solidity 0.8.39, EVM version prague, optimizer on with 200 runs',
+  compiler: `Solidity ${COMPILER.version}, EVM version ${COMPILER.evmVersion}, optimizer on with ${COMPILER.optimizer.runs} runs`,
   contracts,
   releases: {
     2: release(artifact('RehearsalReleases', 'RehearsalRelease2')),
