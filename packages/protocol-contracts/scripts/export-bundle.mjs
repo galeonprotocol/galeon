@@ -26,7 +26,7 @@ import { commitOf } from './commit.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const PROXY = 'node_modules/@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol'
-const SOURCES = ['src', 'test/TestUsdc.sol', PROXY]
+const SOURCES = ['src', 'test/TestUsdc.sol', 'local/RehearsalReleases.sol', PROXY]
 const COPIED = [
   'README.md',
   'chain.mjs',
@@ -195,6 +195,10 @@ write('contracts.json', {
   commit,
   compiler: 'Solidity 0.8.39, EVM version prague, optimizer on with 200 runs',
   contracts,
+  releases: {
+    2: release(artifact('RehearsalReleases', 'RehearsalRelease2')),
+    3: release(artifact('RehearsalReleases', 'RehearsalRelease3')),
+  },
 })
 write('GaleonVault.abi.json', readJson('abi/GaleonVault.json'))
 write('TestUsdc.abi.json', usdc.abi)
