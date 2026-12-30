@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 
@@ -75,6 +76,30 @@ test('it signs with a keystore, and refuses any signed field that differs', () =
   assert.throws(() => inspect(elsewhere, TRANSACTION, deployer), /another chainId/)
   const call = cast('--chain', '84532', ...fixed, other)
   assert.throws(() => inspect(call, TRANSACTION, deployer), /other data/)
+  const paid = cast('--chain', '84532', ...fixed, '--value', '1', '--create', TRANSACTION.data)
+  assert.throws(() => inspect(paid, TRANSACTION, deployer), /another value/)
+})
+
+test('a redirect to another machine is never followed', async () => {
+  let isAsked = false
+  const other = await startProxy('', () => {
+    isAsked = true
+    return '0x14a34'
+  })
+  const server = createServer((_, response) => {
+    response.writeHead(307, { location: other.url }).end()
+  })
+  await new Promise((done) => server.listen(0, '127.0.0.1', done))
+  try {
+    const url = 'http://127.0.0.1:' + server.address().port
+    await assert.rejects(rpc(url, 'eth_chainId'))
+    const node = connect(url, { tries: 1 })
+    await assert.rejects(rpc(node, 'eth_chainId'), /failed 1 times: the node did not answer/)
+    assert.equal(isAsked, false)
+  } finally {
+    server.close()
+    other.stop()
+  }
 })
 
 test('cast gets no password, no key and no address of a node', async () => {

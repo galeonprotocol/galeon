@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 
-import { createdAddress, rpc, send } from './chain.mjs'
+import { createdAddress, rpc, same, send } from './chain.mjs'
 import { readRecord, recordPath } from './record.mjs'
 import { rehearse } from './rehearse.mjs'
 import { changedSettings, checkBaseSepolia } from './sepolia.mjs'
@@ -63,6 +63,16 @@ test('the new code is created once, and only the admin makes the vault run it', 
   const node = await proxy.open()
   await assert.rejects(upgrade({ node }), /failed 3 times/).finally(proxy.stop)
   const nobody = () => assert.fail('nothing to type or sign')
+  // Other code there is refused before the admin gets a transaction to sign.
+  const other = await startProxy(copy.url, async ({ method, params }, forward) => {
+    const answer = await forward()
+    return method === 'eth_getCode' && same(params[0], planned) ? answer + '00' : answer
+  })
+  const changed = { node: await other.open(), sign: nobody, confirm: nobody }
+  await assert
+    .rejects(upgrade(changed), /Other code than the local build: release 2/)
+    .finally(other.stop)
+  assert.equal(text.join('\n').includes('Transaction for the upgrade admin'), false)
   assert.equal(await upgrade({ sign: nobody, confirm: nobody }), planned)
   assert.equal(await copy.count(deployer), 8)
 
