@@ -62,7 +62,8 @@ export class ProvingSession {
     this.fresh = fresh
     // Reading the key is part of the proof's time, because nothing arrives meanwhile.
     tell({ proving: true })
-    // Without the key's file, because the engine has its own copy and a phone may not have room.
+    // Without the key's file, because the engine has its own copy and a phone may not have room. One
+    // that was downloaded here goes once it is stored, after the proof.
     this.current = { id, wasm, key: await engine(zkey) }
     return this.current
   }

@@ -50,6 +50,7 @@ Circuit files stay on the device after the first download, in the browser's [Cac
 - `load` deletes the files that the page's `artifacts` no longer list, so a new pinned hash removes the old file. It leaves the ones that another open page uses, which that page says with a [Web Lock](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API). Where a browser has no locks, nothing is deleted.
 - Storing goes on in the background, so neither `load` nor a proof waits for it. Once a circuit's files are there, the page's copy in memory goes. A proof that had to download a file by itself stores it after it is made.
 - Storage is never needed. When it is full, blocked, cleared or takes more than 5 seconds to answer, the prover downloads. What `load` downloaded and couldn't store stays in memory until the page closes.
+- **One limit:** if storage is cleared while a page is open, its next proof has to download the files. If a new build with other keys went online meanwhile, the old ones may no longer be there, and that proof fails. Before, the files stayed in the page's memory.
 - The browser can delete the files when the device runs out of space, and Safari does after seven days without a visit. The prover doesn't ask to keep them for longer, because Firefox shows the person a question for that. A private window deletes them when it closes.
 
 ## Rust code

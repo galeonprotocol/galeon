@@ -193,6 +193,15 @@ describe('without a storage to rely on', () => {
     }
   )
 
+  it('says which files it uses without waiting for storage', async () => {
+    device.trouble.open = 'hangs'
+    const page = new AbortController()
+    const start = performance.now()
+    await new StoredFiles(2_000).use([deposit.zkey.sha256], page.signal)
+    expect(performance.now() - start).toBeLessThan(1_000)
+    page.abort()
+  })
+
   it('looks again for the next proof after one time without an answer', async () => {
     for (const [name, file] of [
       [names(deposit.wasm)[0], steps.wasm],

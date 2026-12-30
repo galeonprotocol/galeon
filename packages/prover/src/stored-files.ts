@@ -68,7 +68,9 @@ export class StoredFiles {
           lock?.catch(() => have())
         })
     )
-    await this.ask(() => Promise.all(held), undefined)
+    // Only another page that is deleting one of them right now makes this wait.
+    const limit = new Promise((done) => setTimeout(done, this.limitMs))
+    await Promise.race([Promise.all(held), limit])
   }
 
   /** Deletes the files that aren't one of these, unless another open page uses them. */
