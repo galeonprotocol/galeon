@@ -9,7 +9,9 @@ message or an issue. None of it has been tried on the real hosts yet, so correct
 
 ## Before you start
 
-- The vault's public deployment record, with `status` as `finished`.
+- The vault's public deployment record, with `status` as `finished` and `release` as 1, and its check passed. The
+  package that checks it can be newer than the one that deployed it, but only the package that started a deployment
+  can finish it.
 - A computer with this repository and what the [app's README](../apps/app/README.md#run-it) asks for: Node 26,
   pnpm, Rust, `wasm-bindgen-cli` and the circuit files. Also `jq` and the [Vercel CLI](https://vercel.com/docs/cli).
 - Access to Pimlico, Railway, Vercel and the domain in Cloudflare.
