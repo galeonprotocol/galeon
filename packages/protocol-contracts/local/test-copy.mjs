@@ -53,10 +53,13 @@ export async function startAnvil(...more) {
   throw new Error('anvil did not start')
 }
 
+/** The code of a contract that gives this number to every call. */
+export const answerWith = (number) => '0x7f' + word(number) + '5f5260205ff3'
+
 /** Puts the test USDC at the real address, and a contract that always answers one fee for the oracle. */
 export async function addBaseContracts(url, contracts) {
   await rpc(url, 'anvil_setCode', BASE_SEPOLIA.usdc, contracts.testUsdc.runtimeCode)
-  await rpc(url, 'anvil_setCode', FEE_ORACLE, '0x7f' + word(10n ** 10n) + '5f5260205ff3')
+  await rpc(url, 'anvil_setCode', FEE_ORACLE, answerWith(10n ** 10n))
 }
 
 /** A bundle whose commit is only a name, because the tests also run before anything is committed. */

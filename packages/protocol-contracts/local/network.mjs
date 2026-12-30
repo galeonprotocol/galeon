@@ -88,6 +88,11 @@ export async function openBaseSepolia(url, copy, options) {
   }
   if (copy) await requireLocalAnvil(url)
   const node = connect(url, options)
+  // A copy has the same chain number, and can also be behind https. A node can lie about its name, so the guide
+  // repeats the check through a second provider.
+  if (!copy && /^anvil\//i.test(await rpc(node, 'web3_clientVersion'))) {
+    throw new Error('Refused: this node is anvil, so it has a copy and not Base Sepolia itself')
+  }
   const chainId = Number(await rpc(node, 'eth_chainId'))
   if (chainId !== BASE_SEPOLIA.chainId) {
     throw new Error(`Refused: the node is on chain ${chainId}, and Base Sepolia is 84532`)

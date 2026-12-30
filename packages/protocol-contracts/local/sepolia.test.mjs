@@ -15,7 +15,7 @@ import { readRecord, recordPath } from './record.mjs'
 import { usdc } from './screen.mjs'
 import { checkBaseSepolia } from './sepolia.mjs'
 import { castSigner } from './signer.mjs'
-import { FAST, startAnvil, startCopy, startProxy } from './test-copy.mjs'
+import { answerWith, FAST, startAnvil, startCopy, startProxy } from './test-copy.mjs'
 
 const OTHER = '0xdbF03B407c01E7cD3CBea99509d93f8DDDC8C6FB'
 let copy
@@ -229,6 +229,9 @@ test('it refuses an unready chain or deployer before anything is sent', async ()
   const oracle = await rpc(copy.url, 'eth_getCode', FEE_ORACLE, 'latest')
   await set('anvil_setCode', FEE_ORACLE, '0x')
   await refuses(/no contract for the fees of Base/)
+  // A fee for the data of 0.1 ETH each is more than the account has, whatever the gas costs.
+  await set('anvil_setCode', FEE_ORACLE, answerWith(10n ** 17n))
+  await refuses(/does not have enough ETH for all of it. It has 1 ETH, and needs 1\.\d+ ETH/)
   await set('anvil_setCode', FEE_ORACLE, oracle)
 
   const change = async ({ method, params }, forward) => {
@@ -310,6 +313,26 @@ test('it refuses a keystore of another account, and one that does not open', asy
   await assert.rejects(deployment.run({ sign: missing }), /cast did not sign. Nothing was sent/)
   assert.equal(await copy.count(deployment.deployer), 0)
   assert.deepEqual(readRecord(pathOf(deployment)).attempts, {})
+})
+
+test('a copy behind https is refused as Base Sepolia', async () => {
+  const { fetch } = globalThis
+  let version
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, 'https://example.com')
+    if (version && JSON.parse(options.body).method === 'web3_clientVersion') {
+      return Response.json({ jsonrpc: '2.0', id: 1, result: version })
+    }
+    return fetch(copy.url, options)
+  }
+  try {
+    const open = () => openBaseSepolia('https://example.com', false, FAST)
+    await assert.rejects(open(), /this node is anvil, so it has a copy/)
+    version = 'reth/v2.8.1'
+    assert.equal(Number(await rpc(await open(), 'eth_chainId')), 84532)
+  } finally {
+    globalThis.fetch = fetch
+  }
 })
 
 test('only https, or anvil on 127.0.0.1 with --copy, and never another chain', async () => {
