@@ -431,6 +431,17 @@ describe('a read that is behind', () => {
     expect(app.state.screen).toEqual({ ...stopped, amount: 60n * USDC })
   })
 
+  it('has nothing to look at again when nothing was sent', async () => {
+    const vault = new UnrulyVault()
+    const app = await atTheForm(vault, 30n, 30n)
+    vault.luck = { ...CALM, fate: () => 'unsent' }
+    const kept = vi.spyOn(WalletSession.prototype, 'kept').mockRejectedValue(new Error('down'))
+    await app.withdraw({ ...THIRTY, amount: 'all' })
+    kept.mockRestore()
+    const stopped = { name: 'stopped', problem: 'offline', sent: 0n, amount: 60n * USDC }
+    expect(app.state.screen).toEqual(stopped)
+  })
+
   it('does not say done when the last look fails', async () => {
     const vault = new UnrulyVault()
     const app = await atTheForm(vault, 30n, 30n)

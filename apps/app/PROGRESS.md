@@ -3,7 +3,7 @@
 ## Done
 
 - Create a wallet, receive a payment and withdraw all or part of it. Tested against a vault double that verifies every proof, over RPC.
-- Nothing is simulated in the published build. It stops without a vault, on any chain that isn't a named test chain, and if code of the tests gets in.
+- Nothing is simulated in the published build. It stops without a vault, if the chain in the file isn't a named test chain, and if code of the tests gets in.
 - Withdrawals survive a lost answer, no connection, a payment that waits for approval and a stale proof.
 - Generated withdrawals over a vault that drops, delays and reorders answers. In those runs, what left the vault matches what the app said.
 - Public exits by anyone are read, through the `exit` log in `src/chain/binding.ts`.

@@ -60,6 +60,7 @@ describe('the network file', () => {
         ...['https://…', 'https://example.org/…', 'https://...', 'https://', 'https://rpc'],
         ...['//example.org/rpc', '/\\example.org', 'http://localhost.example.org/'],
         ...['https://user:key@example.org', 'ftp://localhost/', 'example.org'],
+        ...['https:example.org', 'https:/example.org', 'http:localhost:8545'],
       ].map((url): [object, string] => [{ senderUrl: url }, 'network senderUrl']),
       [{ rpcUrl: 'http://example.org' }, 'network rpcUrl'],
       [{ readTag: 'pending' }, 'network readTag'],

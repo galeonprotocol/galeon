@@ -81,7 +81,8 @@ export function parseNetwork(json: unknown): Network {
     return Number.isSafeInteger(value) && Number(value) >= least ? Number(value) : refuse(name)
   }
   const url = (name: string) => {
-    const value = text(name, /^[!-~]+$/)
+    // Without the slashes, a browser would take `https:host` for a path of the app's own site.
+    const value = text(name, /^(https?:\/\/|\/)[!-~]*$/)
     return isEndpoint(value) ? value : refuse(name)
   }
   const chain = count('chain', 1)

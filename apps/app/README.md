@@ -32,7 +32,7 @@ These scripts are `build:demo` and `dev:demo`, and there is no `test`, because t
 - `network`: the chain, the addresses, the deployment block, and the RPC, approvals and sender addresses. The file has an example.
 - `binding`: how the contract encodes its calls, events and errors, from its exported ABI, `GaleonVault.json` in [`packages/vault-abi`](../../packages/vault-abi). Copy the ABI into `src/chain`, because the published build only takes the app's own files. `src/chain/binding.ts` lists every function.
 
-The build stops if a field is missing or malformed. It takes only the chains named in `src/chain/network.ts`, Base Sepolia and one on your own computer, because every screen says that the money isn't real. It refuses a zero address, a service that isn't `https`, on `localhost` or a path on the app's own site, and a `binding` that lacks a function.
+The build stops if a field is missing or malformed. It takes only the chains named in `src/chain/network.ts`, Base Sepolia and one on your own computer, because every screen says that the money isn't real. It refuses a zero address and a `binding` that lacks a function. The address of a service has to be `https`, on `localhost`, or a path on the app's own site. The build doesn't ask the node which chain it is on. The command below does.
 
 This reads the vault as the app does and sends nothing:
 
