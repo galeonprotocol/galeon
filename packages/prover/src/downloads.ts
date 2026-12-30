@@ -5,17 +5,18 @@
 import type { CircuitName } from '@galeon/wallet-core'
 import { loadFile } from './artifacts.js'
 import { type CircuitFiles, type PinnedFile, ProverError } from './protocol.js'
-import type { StoredFiles } from './stored-files.js'
+import { StoredFiles } from './stored-files.js'
 
 export class Downloads {
   private readonly kept = new Map<CircuitName, Promise<CircuitFiles>>()
   private readonly stop = new AbortController()
+  private using?: Promise<void>
 
   constructor(
     private readonly stallMs: number,
-    private readonly stored: StoredFiles,
     /** Hashes of every file this build uses. Any other stored file is from an older one. */
-    private readonly pinned: ReadonlySet<string>
+    private readonly pinned: ReadonlySet<string>,
+    private readonly storage = () => new StoredFiles()
   ) {}
 
   /** Fetches and checks the files, once. After a failure the next call starts again. */
@@ -55,26 +56,49 @@ export class Downloads {
     }
   }
 
-  private async fetch({ wasm, zkey }: CircuitFiles): Promise<CircuitFiles> {
-    await this.stored.only(this.pinned)
-    // One after the other, so that neither looks stalled while the other one moves.
-    const first = await this.fetchFile(wasm)
-    return { wasm: first, zkey: await this.fetchFile(zkey) }
+  /** Keeps other pages from deleting the files this one uses. */
+  use(): Promise<void> {
+    this.using ??= this.storage().use(this.pinned, this.stop.signal)
+    return this.using
   }
 
-  /**
-   * A stored file isn't read here, because the worker checks it when it reads it. The answer
-   * doesn't wait for storage, so a first visit takes no longer.
-   */
-  private async fetchFile(file: PinnedFile): Promise<PinnedFile> {
-    const { sha256 } = file
-    if (await this.stored.has(sha256)) return file
+  /** A stored file isn't read here, because the worker checks it when it reads it. */
+  private async fetch({ wasm, zkey }: CircuitFiles): Promise<CircuitFiles> {
+    await this.use()
+    // A new one each time, because a storage that was slow once can be fine later.
+    const stored = this.storage()
+    await stored.only(this.pinned)
+    const held = new Map<PinnedFile, Blob>()
+    try {
+      // One after the other, so that neither looks stalled while the other one moves.
+      const first = await this.fetchFile(wasm, stored, held)
+      const second = await this.fetchFile(zkey, stored, held)
+      void this.store(stored, held)
+      return { wasm: first, zkey: second }
+    } catch (err) {
+      for (const { url } of held.keys()) URL.revokeObjectURL(url)
+      throw err
+    }
+  }
+
+  private async fetchFile(
+    file: PinnedFile,
+    stored: StoredFiles,
+    held: Map<PinnedFile, Blob>
+  ): Promise<PinnedFile> {
+    if (await stored.has(file.sha256)) return file
     const bytes = await loadFile(file, { stallMs: this.stallMs, signal: this.stop.signal })
     if (this.stop.signal.aborted) throw new ProverError('closed')
     const blob = new Blob([bytes])
-    const url = URL.createObjectURL(blob)
-    // The worker looks in storage first, so once it is there the memory can go.
-    void this.stored.keep(sha256, blob).then((kept) => kept && URL.revokeObjectURL(url))
-    return { url, sha256 }
+    const kept = { url: URL.createObjectURL(blob), sha256: file.sha256 }
+    held.set(kept, blob)
+    return kept
+  }
+
+  /** In the background. The memory goes only once all of it is stored, or none of it does. */
+  private async store(stored: StoredFiles, held: ReadonlyMap<PinnedFile, Blob>): Promise<void> {
+    const files = [...held]
+    const kept = await Promise.all(files.map(([{ sha256 }, blob]) => stored.keep(sha256, blob)))
+    if (kept.every(Boolean)) for (const [{ url }] of files) URL.revokeObjectURL(url)
   }
 }

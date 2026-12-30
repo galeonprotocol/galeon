@@ -17,7 +17,7 @@ globalThis.prove = async ({ options, circuit, input, times }) => {
 const FILES = 'galeon-circuit-files'
 
 /** What is stored, as the name and the real hash of each file. */
-async function stored() {
+globalThis.stored = async () => {
   try {
     const cache = await globalThis.caches.open(FILES)
     const names = (await cache.keys()).map((x) => x.url)
@@ -56,7 +56,19 @@ globalThis.visit = async ({ options, circuit, input, look = true }) => {
   }
   prover.close()
   // Reading the files again takes memory, so a measurement goes without it.
-  return { ...result, engine: prover.engine, ready, ms, stored: look ? await stored() : [] }
+  return {
+    ...result,
+    engine: prover.engine,
+    ready,
+    ms,
+    stored: look ? await globalThis.stored() : [],
+  }
+}
+
+/** A page that stays open: it loads the files now, and proves when it is asked to. */
+globalThis.load = async ({ options, circuit }) => {
+  globalThis.waiting = createProver(options)
+  await globalThis.waiting.load(circuit)
 }
 
 /** Changes one byte of a stored file. */

@@ -2,7 +2,7 @@
 // Circuit files that stay on the device between visits, and a storage that can't be relied on.
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { snarkjs } from '../src/engines.js'
-import { createProver } from '../src/index.js'
+import { type Artifacts, type BrowserProver, createProver } from '../src/index.js'
 import { ProvingSession } from '../src/session.js'
 import { StoredFiles } from '../src/stored-files.js'
 import { CacheDouble } from './cache-double.js'
@@ -30,10 +30,19 @@ beforeEach(() => {
   vi.stubGlobal('caches', device.storage)
   web.seen.length = 0
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  closeAll()
+  vi.unstubAllGlobals()
+})
 
 /** A page opened anew: nothing is left in memory from the one before. */
-const visit = (artifacts = { deposit }) => createProver({ artifacts, ...local() })
+function visit(artifacts: Artifacts = { deposit }) {
+  const prover = createProver({ artifacts, ...local() })
+  open.push(prover)
+  return prover
+}
+const open: BrowserProver[] = []
+const closeAll = () => open.splice(0).forEach((prover) => prover.close())
 const stored = () => [...device.entries.keys()].sort()
 const everything = () =>
   vi.waitFor(() => expect(stored()).toEqual(names(...Object.values(deposit))))
@@ -69,6 +78,7 @@ describe('a second visit', () => {
     ['incomplete', (bytes: Uint8Array) => bytes.slice(0, -1)],
   ])('deletes a %s file and downloads that one again', async (_, damage) => {
     await proves(visit())
+    await everything()
     const [name] = names(deposit.zkey)
     device.entries.set(name, damage(steps.zkey))
     web.seen.length = 0
@@ -77,13 +87,14 @@ describe('a second visit', () => {
     await proves(prover)
     expect(device.calls).toContain('delete')
     expect(web.seen).toEqual(['steps.zkey'])
-    expect(sha256(device.entries.get(name)!)).toBe(deposit.zkey.sha256)
+    await vi.waitFor(() => expect(sha256(device.entries.get(name)!)).toBe(deposit.zkey.sha256))
   })
 
   it('removes the files that this build no longer uses', async () => {
     await proves(visit())
-    const next = createProver({ artifacts: { ragequit }, ...local() })
-    await next.load('ragequit')
+    await everything()
+    closeAll()
+    await visit({ ragequit }).load('ragequit')
     await vi.waitFor(() => expect(stored()).toEqual(names(...Object.values(ragequit))))
   })
 })
@@ -94,7 +105,8 @@ describe('what is stored', () => {
     const prover = visit({ deposit: { ...deposit, zkey } })
     await expect(prover.load('deposit')).rejects.toThrow('artifact hash')
     await expect(prover.prove('deposit', steps.input)).rejects.toThrow('artifact hash')
-    expect(stored()).toEqual(names(deposit.wasm))
+    await new Promise((done) => setTimeout(done, 50))
+    expect(stored()).toEqual([])
   })
 
   it('leaves the memory of the page, and what is not stored stays there', async () => {
@@ -154,6 +166,7 @@ describe('without a storage to rely on', () => {
 
   it('tries a download twice and no more when it is cleared and there is no connection', async () => {
     await proves(visit())
+    await everything()
     const prover = visit()
     await prover.load('deposit')
     device.entries.clear()
@@ -163,7 +176,7 @@ describe('without a storage to rely on', () => {
     expect(offline).toHaveBeenCalledTimes(2)
   })
 
-  it.each(['open', 'match', 'put', 'delete', 'keys'] as const)(
+  it.each(['open', 'match', 'delete', 'keys'] as const)(
     'waits for it once when %s never answers',
     async (step) => {
       device.trouble[step] = 'hangs'
@@ -172,15 +185,113 @@ describe('without a storage to rely on', () => {
       if (step === 'delete') device.entries.set(name, new Uint8Array(3))
       await files.only(new Set(['another']))
       await files.read(deposit.zkey.sha256)
-      expect(await files.keep(deposit.zkey.sha256, new Blob([steps.zkey]))).toBe(false)
       const { length } = device.calls
       expect(await files.has(deposit.zkey.sha256)).toBe(false)
+      expect(await files.keep(deposit.zkey.sha256, new Blob([steps.zkey]))).toBe(false)
       expect(device.calls).toHaveLength(length)
-      // The worker still proves, with files from the network.
-      const session = new ProvingSession(async () => snarkjs, new StoredFiles(20))
-      const message = { engine: 'snarkjs', threads: 1, stallMs: 1000, files: deposit } as const
-      const reply = await session.answer({ ...message, input: steps.input }, () => {})
-      expect(reply).toMatchObject({ ok: true })
+      expect(await answer(new ProvingSession(async () => snarkjs, storage))).toMatchObject(good)
     }
   )
+
+  it('looks again for the next proof after one time without an answer', async () => {
+    for (const [name, file] of [
+      [names(deposit.wasm)[0], steps.wasm],
+      [names(deposit.zkey)[0], steps.zkey],
+    ] as const)
+      device.entries.set(name, file)
+    device.trouble.match = 'hangs'
+    const session = new ProvingSession(async () => snarkjs, storage)
+    expect(await answer(session)).toMatchObject(good)
+    expect(web.seen).toHaveLength(2)
+    delete device.trouble.match
+    const later = new ProvingSession(async () => snarkjs, storage)
+    expect(await answer(later)).toMatchObject(good)
+    expect(web.seen).toHaveLength(2)
+  })
+})
+
+/** Less patient, so that the tests don't take long. */
+const storage = () => new StoredFiles(20)
+const good = { ok: true }
+const answer = (session: ProvingSession) =>
+  session.answer(
+    { engine: 'snarkjs', threads: 1, stallMs: 1000, files: deposit, input: steps.input },
+    () => {}
+  )
+
+describe('storing', () => {
+  it.each([
+    ['an early download', async (prover: ReturnType<typeof visit>) => prover.load('deposit')],
+    ["a proof's own download", async () => {}],
+  ])('never holds up a proof after %s', async (_, first) => {
+    device.trouble.put = 'hangs'
+    const prover = visit()
+    const start = performance.now()
+    await first(prover)
+    await proves(prover)
+    expect(performance.now() - start).toBeLessThan(4_000) // storage may take 5 seconds
+    await vi.waitFor(() => expect(device.calls).toContain('put'))
+    // While the page stores a file it still has it, so the worker doesn't ask storage for it.
+    if (_ === 'an early download') expect(device.calls.lastIndexOf('match')).toBeLessThan(8)
+  })
+
+  it('lets go of the first file when the second one fails', async () => {
+    const [make, free] = [vi.spyOn(URL, 'createObjectURL'), vi.spyOn(URL, 'revokeObjectURL')]
+    const zkey = { ...deposit.zkey, url: web.base + 'missing' }
+    await expect(visit({ deposit: { ...deposit, zkey } }).load('deposit')).rejects.toThrow()
+    expect(make).toHaveBeenCalledTimes(1)
+    expect(free).toHaveBeenCalledWith(make.mock.results[0].value)
+    make.mockRestore()
+    free.mockRestore()
+  })
+
+  it('keeps both files in memory when only one fits', async () => {
+    const free = vi.spyOn(URL, 'revokeObjectURL')
+    const put = vi.spyOn(StoredFiles.prototype, 'keep')
+    put.mockImplementation(async (sha256) => sha256 === deposit.wasm.sha256)
+    const prover = visit()
+    await prover.load('deposit')
+    await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(2))
+    await proves(prover)
+    expect(free).not.toHaveBeenCalled()
+    expect(web.seen).toHaveLength(2)
+    put.mockRestore()
+    free.mockRestore()
+  })
+})
+
+describe('an open page of an older build', () => {
+  /** The host no longer has the files of the older build. */
+  const newBuild = async () => {
+    await visit({ ragequit }).load('ragequit')
+    const files = names(...Object.values(ragequit))
+    await vi.waitFor(() => expect(stored()).toEqual(expect.arrayContaining(files)))
+  }
+
+  it('can still prove after another page opened a new one', async () => {
+    const free = vi.spyOn(URL, 'revokeObjectURL')
+    const old = visit()
+    await old.load('deposit')
+    await vi.waitFor(() => expect(free).toHaveBeenCalledTimes(2)) // nothing left in memory
+    free.mockRestore()
+    await newBuild()
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('not found')))
+    await proves(old)
+    vi.unstubAllGlobals()
+    vi.stubGlobal('caches', device.storage)
+    // Its files go with the first visit after it closes.
+    old.close()
+    await vi.waitFor(async () => {
+      await newBuild()
+      expect(stored()).toEqual(names(...Object.values(ragequit)))
+    })
+  })
+
+  it('loses nothing where the browser has no locks', async () => {
+    vi.stubGlobal('navigator', {})
+    await proves(visit())
+    await everything()
+    await newBuild()
+    expect(stored()).toEqual(expect.arrayContaining(names(...Object.values(deposit))))
+  })
 })

@@ -58,6 +58,30 @@ async function check(title, path, engine, options) {
   console.log(`${title}: ${engine}, first ${first} ms, then ${median} ms, peak ${peak} MB`)
 }
 
+/** A page with other pinned hashes doesn't take the files away from one that is still open. */
+async function twoBuilds(context, whole) {
+  const options = { artifacts, arkworksUrl, threads: Number(threads) }
+  const old = await context.newPage()
+  await old.goto(base)
+  await old.evaluate((x) => globalThis.load(x), { options, circuit })
+  const next = await context.newPage()
+  await next.goto(base)
+  const other = { ...artifacts[circuit].wasm, sha256: '00'.repeat(32) }
+  const another = { options: { artifacts: { [circuit]: { wasm: other, zkey: other } } }, circuit }
+  // Its own files are wrong, but by then it has looked for old ones to delete.
+  const open = () => next.evaluate((x) => globalThis.load(x).catch(({ code }) => code), another)
+  assert.equal(await open(), 'artifact hash')
+  assert.deepEqual(await next.evaluate(() => globalThis.stored()), whole)
+  web.setup.seen.length = 0
+  const prove = ([name, values]) => globalThis.waiting.prove(name, values)
+  const made = await old.evaluate(prove, [circuit, input])
+  assert.equal(await groth16.verify(vkey, made.publicSignals, made.proof), true)
+  assert.deepEqual(web.setup.seen, [])
+  await old.close()
+  assert.equal(await open(), 'artifact hash')
+  assert.deepEqual(await next.evaluate(() => globalThis.stored()), [], 'nobody uses them now')
+}
+
 /** One profile, opened again and again. Each page is new, so only storage outlives it. */
 async function visits() {
   const context = await browser.newContext()
@@ -90,9 +114,14 @@ async function visits() {
   await cdp.send('Storage.overrideQuotaForOrigin', { origin: base, quotaSize: 1000 })
   assert.equal((await visit()).files, 2, 'a full device still proves')
   assert.deepEqual(await visit(), { files: 2, stored: [] })
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin: base })
+  assert.deepEqual(await visit(), { files: 2, stored: whole })
   web.setup.storage = false
-  assert.equal((await visit()).files, 2, 'a browser that blocks storage still proves')
+  // The files are there, so downloading them shows that neither the page nor its worker sees them.
+  assert.deepEqual(await visit(), { files: 2, stored: [] }, 'blocked storage still proves')
   web.setup.storage = true
+  assert.deepEqual(await visit(), { files: 0, stored: whole })
+  await twoBuilds(context, whole)
   await context.close()
   console.log('stored files: kept, checked, replaced, and not needed')
 }

@@ -11,7 +11,6 @@ import {
   type ProveMessage,
   type ProveReply,
 } from './protocol.js'
-import { StoredFiles } from './stored-files.js'
 
 /** What this package needs from a worker. A browser `Worker` fits. */
 export interface ProvingWorker {
@@ -88,7 +87,7 @@ class WorkerProver implements BrowserProver {
     this.engine = chooseEngine(options.arkworksUrl)
     this.stallMs = options.stallMs ?? STALL_MS
     const files = Object.values(options.artifacts).flatMap((x) => [x.wasm.sha256, x.zkey.sha256])
-    this.downloads = new Downloads(this.stallMs, new StoredFiles(), new Set(files))
+    this.downloads = new Downloads(this.stallMs, new Set(files))
   }
 
   prove(circuit: CircuitName, input: CircuitInput): Promise<Groth16Result> {
@@ -117,6 +116,7 @@ class WorkerProver implements BrowserProver {
 
   private async run(circuit: CircuitName, input: CircuitInput): Promise<Groth16Result> {
     const files = this.files(circuit)
+    await this.downloads.use()
     const kept = await this.downloads.find(circuit).catch((err: unknown) => {
       throw this.closed ? new ProverError('closed') : err
     })

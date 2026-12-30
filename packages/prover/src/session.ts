@@ -18,10 +18,12 @@ export class ProvingSession {
   private engine?: Promise<Engine>
   // One key at a time, because a phone may not have room for two.
   private current?: Current
+  /** Downloaded here, and stored once nobody waits for this worker. */
+  private fresh: ReadonlyMap<string, Uint8Array<ArrayBuffer>> = new Map()
 
   constructor(
     private readonly start: StartEngine,
-    private readonly stored = new StoredFiles()
+    private readonly storage = () => new StoredFiles()
   ) {}
 
   /** Tells while files arrive, and once they are here. */
@@ -33,7 +35,15 @@ export class ProvingSession {
     } catch (err) {
       const known = err instanceof ProverError ? err : new ProverError('engine', true)
       return { ok: false, code: known.code, broken: known.broken }
+    } finally {
+      this.store()
     }
+  }
+
+  private store(): void {
+    const stored = this.storage()
+    for (const [sha256, bytes] of this.fresh) void stored.keep(sha256, new Blob([bytes]))
+    this.fresh = new Map()
   }
 
   private async load(message: ProveMessage, tell: (news: ProveReply) => void): Promise<Current> {
@@ -48,10 +58,11 @@ export class ProvingSession {
     const engine = await this.engine
     const moved = () => tell({ loading: true })
     const options = { stallMs: message.stallMs, moved }
-    const { wasm, zkey } = await loadCircuit(message.files, options, this.stored)
+    const { wasm, zkey, fresh } = await loadCircuit(message.files, options, this.storage())
+    this.fresh = fresh
     // Reading the key is part of the proof's time, because nothing arrives meanwhile.
     tell({ proving: true })
-    // The key's file isn't kept beside what the engine makes of it: a phone may not have room.
+    // Without the key's file, because the engine has its own copy and a phone may not have room.
     this.current = { id, wasm, key: await engine(zkey) }
     return this.current
   }

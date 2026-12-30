@@ -44,7 +44,7 @@ async function start(): Promise<void> {
   root.replaceChildren() // the loading message
   draw(opened.state)
   setInterval(() => void opened.check(), CHECK_EVERY_MS)
-  // The wallet isn't stored, so leaving ends the wallet. The browser asks first.
+  // The wallet isn't stored, so leaving loses it. The browser asks first.
   addEventListener('beforeunload', askFirst)
 }
 

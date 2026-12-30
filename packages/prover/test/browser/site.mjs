@@ -17,7 +17,7 @@ const blocked = `Object.defineProperty(globalThis, 'caches', { get() { throw new
 export async function serveCircuit(
   name = 'steps',
   dir = undefined,
-  threads = '4',
+  threads = undefined,
   port = 0,
   given
 ) {
@@ -41,7 +41,9 @@ export async function serveCircuit(
   })
 
   // snarkjs starts a thread for each core it sees, so the served code sees as many as asked for.
-  const cores = `Object.defineProperty(navigator, 'hardwareConcurrency', { value: ${Number(threads)} });`
+  const cores =
+    threads &&
+    `Object.defineProperty(navigator, 'hardwareConcurrency', { value: ${Number(threads)} });`
   // Every file the page may ask for, by address. Nothing else is served.
   const files = new Map([
     ['/', join(site, 'index.html')],
@@ -77,7 +79,7 @@ export async function serveCircuit(
       ...{ 'content-type': type, 'cache-control': 'no-store' },
       ...(req.url === '/plain' ? {} : isolation),
     })
-    const before = cores + (setup.storage ? '' : blocked)
+    const before = (cores ?? '') + (setup.storage ? '' : blocked)
     res.end(own ? before + readFileSync(path) : readFileSync(path))
   })
   await new Promise((done) => server.listen(port, '127.0.0.1', done))

@@ -59,24 +59,34 @@ export async function loadFile(
 export interface LoadedCircuit {
   readonly wasm: Uint8Array<ArrayBuffer>
   readonly zkey: Uint8Array<ArrayBuffer>
+  /** Files that came from the network and aren't stored yet, by hash. */
+  readonly fresh: ReadonlyMap<string, Uint8Array<ArrayBuffer>>
 }
 
-/** From the device if it is there, or downloaded and stored. */
+/**
+ * From the page's memory, the device or the network, in that order. Memory goes first because the
+ * page may be storing the same file, and reading from storage would wait for that.
+ */
 async function findFile(file: PinnedFile, options: Download, stored: StoredFiles) {
-  const kept = await stored.read(file.sha256)
-  if (kept) return kept
-  const bytes = await loadFile(file, options)
-  // The page stores what it holds itself, and gives it another address.
-  if (!file.url.startsWith('blob:')) await stored.keep(file.sha256, new Blob([bytes]))
-  return bytes
+  const inMemory = file.url.startsWith('blob:')
+  const held = inMemory ? await loadFile(file, options).catch(() => undefined) : undefined
+  const kept = held ?? (await stored.read(file.sha256))
+  if (kept) return { bytes: kept, fresh: false }
+  // Without its copy in memory, only the page knows where to download this one.
+  if (inMemory) throw new ProverError('artifact download')
+  return { bytes: await loadFile(file, options), fresh: true }
 }
 
 /** One file after the other, so that neither looks stalled while the other one moves. */
 export async function loadCircuit(
-  files: CircuitFiles,
+  { wasm, zkey }: CircuitFiles,
   options: Download,
   stored: StoredFiles
 ): Promise<LoadedCircuit> {
-  const wasm = await findFile(files.wasm, options, stored)
-  return { wasm, zkey: await findFile(files.zkey, options, stored) }
+  const first = await findFile(wasm, options, stored)
+  const second = await findFile(zkey, options, stored)
+  const fresh = new Map<string, Uint8Array<ArrayBuffer>>()
+  if (first.fresh) fresh.set(wasm.sha256, first.bytes)
+  if (second.fresh) fresh.set(zkey.sha256, second.bytes)
+  return { wasm: first.bytes, zkey: second.bytes, fresh }
 }

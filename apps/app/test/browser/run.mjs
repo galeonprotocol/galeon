@@ -440,9 +440,11 @@ async function nextVisit() {
 /** The browser refuses all storage, as some do in private windows. Nobody notices. */
 async function noStorage() {
   const blocked = `Object.defineProperty(globalThis, 'caches', { get() { throw new Error('blocked') } });`
+  let workers = 0
   const app = await open(async (page) => {
     await page.addInitScript(blocked)
     await page.route('**/assets/worker-*.js', async (route) => {
+      workers++
       const response = await route.fetch(direct(route))
       await route.fulfill({ response, body: blocked + (await response.text()) })
     })
@@ -450,6 +452,11 @@ async function noStorage() {
   await receive(app)
   await app.withdrawAll('75')
   await app.screen(texts.done.title)
+  await assert.rejects(
+    app.page.evaluate(() => globalThis.caches.keys()),
+    /blocked/
+  )
+  assert.ok(workers > 0, 'the worker is blocked too')
   assert.deepEqual(app.messages, [])
   await app.context.close()
 }

@@ -10,13 +10,17 @@ export const CACHE = 'galeon-circuit-files'
 /** Cache Storage names things by address. This one can't exist, so it is never taken for a real one. */
 const PREFIX = 'https://circuit-files.invalid/'
 const nameOf = (sha256: string) => PREFIX + sha256
+const lockOf = (sha256: string) => `${CACHE}/${sha256}`
+
+/** The browser's locks between its open pages, where it has them. */
+const locks = (): LockManager | undefined => globalThis.navigator?.locks
 
 export class StoredFiles {
-  /** Set once storage doesn't answer in time, so that nothing waits for it twice. */
+  /** Set once storage doesn't answer in time, so that whoever has this doesn't wait twice. */
   private silent = false
 
   constructor(
-    /** Longest wait for one step. */
+    /** Longest wait for one step, except for storing, which nobody waits for. */
     private readonly limitMs = 5_000
   ) {}
 
@@ -38,30 +42,66 @@ export class StoredFiles {
 
   /** Keeps a file whose hash was just checked. Says whether it can be found again. */
   keep(sha256: string, file: Blob): Promise<boolean> {
-    return this.ask(async (cache) => {
-      await cache.put(nameOf(sha256), new Response(file))
-      return !!(await cache.match(nameOf(sha256)))
-    }, false)
+    return this.ask(
+      async (cache) => {
+        await cache.put(nameOf(sha256), new Response(file))
+        return !!(await cache.match(nameOf(sha256)))
+      },
+      false,
+      Infinity
+    )
   }
 
-  /** Deletes every file that isn't one of these, such as the ones of an older build. */
+  /**
+   * Says to the other open pages that this one uses these files, until `signal`. A page of an older
+   * build may not find them anywhere else, and the money in it can't move without them.
+   */
+  async use(hashes: Iterable<string>, signal: AbortSignal): Promise<void> {
+    const over = new Promise<void>((done) => signal.addEventListener('abort', () => done()))
+    const held = [...hashes].map(
+      (sha256) =>
+        new Promise<void>((have) => {
+          const hold = () => (have(), signal.aborted ? undefined : over)
+          const lock = locks()?.request(lockOf(sha256), { mode: 'shared' }, hold)
+          // Without locks nothing is ever deleted, so there is nothing to wait for.
+          if (!lock) have()
+          lock?.catch(() => have())
+        })
+    )
+    await this.ask(() => Promise.all(held), undefined)
+  }
+
+  /** Deletes the files that aren't one of these, unless another open page uses them. */
   async only(hashes: ReadonlySet<string>): Promise<void> {
     await this.ask(async (cache) => {
-      const names = (await cache.keys()).map(({ url }) => url)
-      const old = names.filter((url) => !hashes.has(url.slice(PREFIX.length)))
-      await Promise.all(old.map((url) => cache.delete(url)))
+      const stored = (await cache.keys()).map(({ url }) => url.slice(PREFIX.length))
+      const old = stored.filter((sha256) => !hashes.has(sha256))
+      const free = { mode: 'exclusive', ifAvailable: true } as const
+      // Another page that wants the file waits for this lock, so it can't last for ever.
+      const limit = new Promise((done) => setTimeout(done, this.limitMs))
+      const remove = (sha256: string) => Promise.race([cache.delete(nameOf(sha256)), limit])
+      await Promise.all(
+        old.map((sha256) =>
+          locks()?.request(lockOf(sha256), free, (lock) => lock && remove(sha256))
+        )
+      )
     }, undefined)
   }
 
   /** Any failure of storage, or no answer in time, is the same as having nothing stored. */
-  private async ask<T>(work: (cache: Cache) => Promise<T>, otherwise: T): Promise<T> {
+  private async ask<T>(
+    work: (cache: Cache) => Promise<T>,
+    otherwise: T,
+    limitMs = this.limitMs
+  ): Promise<T> {
     if (this.silent) return otherwise
     let timer: ReturnType<typeof setTimeout> | undefined
     const late = new Promise<T>((resolve) => {
+      if (limitMs === Infinity) return
       timer = setTimeout(() => {
         this.silent = true
         resolve(otherwise)
-      }, this.limitMs)
+      }, limitMs)
     })
     const done = async () => {
       try {

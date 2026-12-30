@@ -10,7 +10,8 @@ export class CacheDouble {
   readonly trouble: Partial<Record<Step, 'fails' | 'hangs'>> = {}
 
   readonly storage = {
-    open: async () => {
+    open: async (name: string) => {
+      if (name !== 'galeon-circuit-files') throw new Error(`another cache: ${name}`)
       await this.step('open')
       return this.cache
     },

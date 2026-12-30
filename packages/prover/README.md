@@ -47,9 +47,9 @@ Circuit files stay on the device after the first download, in the browser's [Cac
 
 - Only files whose hash was just checked go in, each under its own SHA-256, in a cache of their own called `galeon-circuit-files`. The code that stores takes nothing else.
 - The worker checks the hash again every time it reads a file. One that changed or is incomplete is deleted and downloaded again.
-- `load` deletes the files that the page's `artifacts` no longer list, so a new pinned hash removes the old file.
-- Storing goes on in the background, so `load` and the first proof don't wait for it. Once a file is there, the page's copy in memory goes. A proof that had to download a file by itself stores it before it proves.
-- Storage is never needed. When it is full, blocked, cleared or takes more than 5 seconds to answer, the prover downloads, and keeps early downloads in memory until the page closes.
+- `load` deletes the files that the page's `artifacts` no longer list, so a new pinned hash removes the old file. It leaves the ones that another open page uses, which that page says with a [Web Lock](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API). Where a browser has no locks, nothing is deleted.
+- Storing goes on in the background, so neither `load` nor a proof waits for it. Once a circuit's files are there, the page's copy in memory goes. A proof that had to download a file by itself stores it after it is made.
+- Storage is never needed. When it is full, blocked, cleared or takes more than 5 seconds to answer, the prover downloads. What `load` downloaded and couldn't store stays in memory until the page closes.
 - The browser can delete the files when the device runs out of space, and Safari does after seven days without a visit. The prover doesn't ask to keep them for longer, because Firefox shows the person a question for that. A private window deletes them when it closes.
 
 ## Rust code
@@ -89,13 +89,13 @@ In both tables the test limits snarkjs to the same number of threads. arkworks i
 
 ### With the files on the device
 
-`transact_1x1` on 30 December 2026, in headless Chrome on a Linux server with 4 cores, with the page's thread slowed down 4 times and the files coming from the same computer. Each number is the median of 3 visits, from `load` to a finished proof. "All of Chrome" adds up its processes, which share part of that memory.
+`transact_1x1` on 30 December 2026, in headless Chrome on a Linux server with 4 cores and 4 threads of arkworks, with the page's thread slowed down 4 times and the files coming from the same computer. Each number is the median of 3 visits, from `load` to a finished proof. "All of Chrome" adds up its processes, which share part of that memory.
 
 | Visit                      | Downloads | Files ready | Proof done | Page process | All of Chrome |
 | -------------------------- | --------- | ----------- | ---------- | ------------ | ------------- |
-| Without storage, as before | 2         | 0.45 s      | 5.1 s      | 384 MB       | 1,162 MB      |
-| First visit, storing       | 2         | 0.46 s      | 5.2 s      | 375 MB       | 1,153 MB      |
-| Next visit                 | 0         | 0.01 s      | 4.9 s      | 312 MB       | 1,064 MB      |
+| Without storage, as before | 2         | 0.46 s      | 4.8 s      | 369 MB       | 1,145 MB      |
+| First visit, storing       | 2         | 0.45 s      | 5.0 s      | 353 MB       | 1,130 MB      |
+| Next visit                 | 0         | 0.02 s      | 4.7 s      | 304 MB       | 1,058 MB      |
 
 Proof times moved by up to 0.7 s between equal runs, so only the time of the files and the memory of the next visit show a difference. The slowdown barely reaches the prover, because Chrome applies it to the page's thread and not to the workers. These numbers leave out the network, which is where a phone gains most.
 

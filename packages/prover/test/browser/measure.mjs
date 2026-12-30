@@ -5,10 +5,11 @@
 // Needs `build:wasm`, `build` and the download of packages/circuits. The page goes through every
 // visit by itself. See the README.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { chromium } from 'playwright-core'
 import { groth16 } from 'snarkjs'
 import { cases } from '../../../circuits/test/cases.mjs'
@@ -29,13 +30,16 @@ const round = [
 ]
 const steps = Array.from({ length: ROUNDS }, () => round).flat()
 
-const run = (command, ...args) => execFileSync(command, args, { encoding: 'utf8' })
+// Without blocking, because this process also serves the files.
+const exec = promisify(execFile)
+const run = async (command, ...args) => (await exec(command, args)).stdout
 /** The memory of each process of Chrome, in MB: `page` for the largest one that draws a page. */
-function memoryNow(pids) {
+async function memoryNow(pids) {
   const rows = phone
-    ? run('adb', 'shell', 'ps', '-A', '-o', 'RSS,NAME').split('\n')
-    : run('ps', '-o', 'rss=,args=', '-p', pids().join(',')).split('\n')
+    ? await run('adb', 'shell', 'ps', '-A', '-o', 'RSS,NAME')
+    : await run('ps', '-o', 'rss=,args=', '-p', (await pids()).join(','))
   const mine = rows
+    .split('\n')
     .map((row) => /^\s*(\d+)\s+(.*)$/.exec(row))
     .filter((x) => x && (!phone || x[2].startsWith('com.android.chrome')))
     .map(([, rss, title]) => ({ mb: Number(rss) / 1024, title }))
@@ -44,7 +48,7 @@ function memoryNow(pids) {
   return { page: Math.max(0, ...mine.filter(isPage).map((x) => x.mb)), all }
 }
 
-const web = await serveCircuit(name, keys, '8', PORT, cases[name].input)
+const web = await serveCircuit(name, keys, undefined, PORT, cases[name].input)
 const options = { artifacts: web.artifacts, arkworksUrl: web.arkworksUrl }
 const results = []
 let peak = { page: 0, all: 0 }
@@ -64,16 +68,17 @@ const finished = new Promise((done) => {
 })
 
 let close = async () => {}
-let pids = () => []
+let pids = async () => []
 if (phone) {
-  run('adb', 'reverse', `tcp:${PORT}`, `tcp:${PORT}`)
+  await run('adb', 'reverse', `tcp:${PORT}`, `tcp:${PORT}`)
   console.log(`Open ${web.base}/measure in Chrome on the phone, and keep the screen on.`)
 } else {
   // A profile on disk: a private window keeps its storage in memory.
   const profile = mkdtempSync(join(tmpdir(), 'profile-'))
   const args = ['--remote-debugging-port=0', '--disable-features=IsolateSandboxedIframes']
   const context = await chromium.launchPersistentContext(profile, { channel: 'chrome', args })
-  pids = () => run('pgrep', '-f', '--', `user-data-dir=${profile}`).trim().split('\n')
+  const find = () => run('pgrep', '-f', '--', `user-data-dir=${profile}`)
+  pids = async () => (await find()).trim().split('\n')
   const page = await context.newPage()
   const cdp = await context.newCDPSession(page)
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOWER })
@@ -88,7 +93,7 @@ let watching = true
 const watch = (async () => {
   while (watching) {
     try {
-      const now = memoryNow(pids)
+      const now = await memoryNow(pids)
       peak = { page: Math.max(peak.page, now.page), all: Math.max(peak.all, now.all) }
     } catch {
       // A process can end between the two commands.
