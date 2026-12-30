@@ -21,8 +21,16 @@ export function checkVerifiers(paths, source) {
     const imported = /\b(?:import|export)\s+[^;'"]*verifier[^;'"]*\bfrom\s*['"][^'"]*(?:mock|fake)/i
     const loader =
       /(?:\b(?:do)?mock\s*\(\s*['"][^'"]*verifier|\bverifier\w*\s*\}?\s*=\s*(?:require|import)\s*\(\s*['"][^'"]*(?:mock|fake))/i
+    // Foundry can fake any call, or change the code or storage at an address, without a contract
+    // named like a mock. The quotes catch the same instructions sent as a signature or over RPC.
+    const cheat = /\.sol$/i.test(path)
+      ? /(?:\.\s*|['"])(?:mock(?:Calls?|CallRevert|Function)|etch|cloneAccount|copyStorage|loadAllocs)\b|['"](?:anvil|hardhat)_set|\bvm\s*\.\s*store\b|['"]store\(|\bdeployCodeTo\s*\(/i
+      : null
+    // Replacing a verifier's code over RPC.
+    const swapped = /(?:\bsetCode\s*\(|\b(?:anvil|hardhat)_setCode\b)[^;)\]]*verif(?:ier|yProof)/i
     const code = source(path)
-    if (suspect.test(path) || suspect.test(code) || imported.test(code) || loader.test(code)) {
+    const patterns = [suspect, imported, loader, cheat, swapped].filter(Boolean)
+    if (suspect.test(path) || patterns.some((pattern) => pattern.test(code))) {
       throw new Error('Disallowed verifier reference: ' + path)
     }
   }

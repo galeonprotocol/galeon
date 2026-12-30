@@ -3,5 +3,19 @@
   "version": "0.0.0",
   "private": true,
   "license": "GPL-3.0-or-later",
-  "galeonCleanRoom": true
+  "galeonCleanRoom": true,
+  "scripts": {
+    "abi:export": "node scripts/export-abi.mjs && prettier --write abi/GaleonVault.json abi/GaleonVaultAdmin.json ../vault-abi/GaleonVault.json ../vault-abi/GaleonVaultAdmin.json",
+    "abi:check": "node scripts/export-abi.mjs --check",
+    "test:no-yul": "FOUNDRY_PROFILE=no-yul forge test --no-match-contract 'VaultGasTest|TreeGasTest|DeployedCodeSizeTest'",
+    "local:export": "node scripts/export-bundle.mjs",
+    "local:test": "node --test local/*.test.mjs",
+    "poseidon:generate": "node scripts/poseidon.mjs",
+    "poseidon:check": "node scripts/poseidon.mjs --check",
+    "verifiers:generate": "node scripts/verifiers.mjs && prettier --write generated/verifiers.json",
+    "verifiers:check": "node scripts/verifiers.mjs --check && node scripts/proofs.mjs --check"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "5.6.1"
+  }
 }

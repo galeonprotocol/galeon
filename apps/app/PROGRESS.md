@@ -20,7 +20,7 @@
 
 ## Not done
 
-- No contract yet. `src/chain/abi.ts` is empty until its ABI is exported, so nothing has run against a deployed vault.
+- Not connected to the contract. Its ABI is in `packages/vault-abi`, but `src/chain/abi.ts` is still empty and no vault is deployed, so nothing has run against one.
 - Making a public exit from the app. It only reads those of others.
 - Restore.
 - The app doesn't say so when the approvals list is missing. The money shows as waiting.
