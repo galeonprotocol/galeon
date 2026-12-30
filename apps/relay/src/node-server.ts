@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http'
 import type { Socket } from 'node:net'
-import { Readable } from 'node:stream'
+import { ReadableStream } from 'node:stream/web'
 import type { Handler } from './handler'
+
+/** How long a refused client has to finish sending. */
+const DISCARD_MS = 2_000
 
 function toRequest(incoming: IncomingMessage, names: readonly string[]): Request {
   const headers = new Headers()
@@ -16,7 +19,27 @@ function toRequest(incoming: IncomingMessage, names: readonly string[]): Request
   return new Request(new URL(incoming.url ?? '/', 'http://relay'), {
     method,
     headers,
-    ...(withBody && { body: Readable.toWeb(incoming) as ReadableStream, duplex: 'half' }),
+    // Not destroyed when the handler stops reading, or the socket would close before the answer.
+    ...(withBody && {
+      body: ReadableStream.from(incoming.iterator({ destroyOnReturn: false })) as BodyInit,
+      duplex: 'half',
+    }),
+  })
+}
+
+/**
+ * Reads the rest of a refused request and drops it. A client that is still sending when the
+ * connection closes gets a broken connection instead of the answer.
+ */
+async function discard(incoming: IncomingMessage): Promise<void> {
+  if (incoming.complete || incoming.destroyed) return
+  await new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+    const timer = setTimeout(done, DISCARD_MS)
+    incoming.once('end', done).once('close', done).resume()
   })
 }
 
@@ -39,8 +62,9 @@ async function respond(
   let body = ''
   try {
     const response = await handler(toRequest(incoming, names))
+    await discard(incoming)
     // Or the client would send its next request on a connection that is about to end: when the
-    // server stops, and after a request that was refused before it was read whole.
+    // server stops, and after a request that was too long to read whole.
     if (!listening() || !incoming.complete) outgoing.setHeader('connection', 'close')
     outgoing.writeHead(response.status, Object.fromEntries(response.headers))
     body = await response.text()
