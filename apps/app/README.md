@@ -84,7 +84,7 @@ pnpm --filter @galeon/app organisation approve 0x…
 
 `approve` writes the list of approvals to `apps/app/approvals.json`, and `preview` serves it.
 
-A person's wallet can't pay network fees, so the app posts each call to `senderUrl` as `{to, data}` and expects `{tx}` or `{error}`. That service is separate.
+A person's wallet can't pay network fees, so the app hands each call to the relay of `apps/relay`, whose address is `senderUrl`. The app's origin must be one of the relay's `RELAY_ORIGINS`. A browser hides the answer to any other origin, and the app then says that it doesn't know what happened.
 
 ### Isolation
 
@@ -116,11 +116,13 @@ Vite builds the app into static files, because it has no server and no pages to 
 - Received payments under 1 USDC, and what is left of them, are not used for "Todo" or for an amount, because each payment takes its own proof and transfer. The form shows them apart, and the person can add them. If an amount needs them, the app says so. `src/wallet/settings.ts` sets the limit.
 - Before each send, the app looks in the vault for an earlier one. If the answer is lost, it looks again and sends the same proof, so nothing is paid twice.
 - A withdrawal whose answer was lost stays open until the vault shows it, or shows a block past its deadline of 30 minutes. Until then the only button is "Revisar ahora". It can send again, but only the same payment, which the vault takes once, and with the same deadline.
-- The app says that nothing was sent only when the sender, or what it reads from the vault, shows that. A transaction that failed doesn't count, because the call could still land in another one.
+- While the relay says `pending`, the app keeps asking. After `expired`, or no answer or a passing error to the call itself, it hands over the same call again, which the relay pays once. After 100 seconds, or three requests in a row without an answer, it stops. Then it looks in the vault, for a withdrawal and for a new wallet's registration.
+- When the relay says `reverted` or `would_revert`, the app reads the vault, and makes a new proof of the same note if the old one is stale. It doesn't go by the receipt alone, because the relay's transaction succeeds even when the call inside it fails.
+- The app says that nothing was sent only when the relay answers `bad_request`, `too_large`, `call_not_allowed` or `origin_not_allowed` to the first request, when it stopped before handing the call over, or when what it reads from the vault shows it. A transaction that failed doesn't count, because the call could still land in another one.
 - The change names the destination, so a withdrawal to one address is never taken for one to another.
 - "Todo" sends the amount on the form. If the balance changes meanwhile, the app shows the new amount and asks again.
 - After a withdrawal, and whenever the person goes home, the old balance is hidden until it is read again. A node that is behind doesn't bring back money the app already saw leave. One up to ten minutes behind doesn't hide a payment it already showed.
-- Every wait ends: two minutes for a read and three for a call that was sent. `src/vault/limits.ts` sets both.
+- Every wait ends: two minutes for a read and a little over four for a call that was sent. `src/vault/limits.ts` sets both.
 - A payment sealed to this person that the wallet can't use is mentioned and stays out of the balance. An envelope that opens for nobody is not mentioned, because it could be for anyone.
 - If the vault changed while the proof was being made, the app proves again once, with the same note. After a second time it stops and asks.
 - On a network, a call is tried before it is sent, so a refusal costs nothing. Once sent, a withdrawal without a receipt counts as unknown, because it can still land.
@@ -137,6 +139,12 @@ pnpm --filter @galeon/app test:coverage
 pnpm --filter @galeon/app test:browser
 ```
 
-Every proof in both is real. The first command builds the prover as a program that makes them on one core. Without it, snarkjs makes them, with several times the work. In CI the tests stop without it. snarkjs verifies them either way. There is no contract to test against yet, so `test/double` has a vault that checks proofs and signatures for real, behind JSON-RPC, with an encoding of its own. The network double in `test/unruly-vault.ts` drops, delays and reorders answers from a seed, and checks that what left the vault is what the person was told. `PAID_ONCE=101-200` before the first command tries other seeds. `test:browser` builds the app and goes through its screens in Chrome, against that vault over HTTP, with a dropped connection, an altered key file and a higher limit for small payments. The coverage report leaves out `src/ui`, which only that test runs.
+Every proof in both is real. The first command builds the prover as a program that makes them on one core. Without it, snarkjs makes them, with several times the work. In CI the tests stop without it. snarkjs verifies them either way. The tests don't run the contract. Instead, `test/double` has a vault that checks proofs and signatures for real, behind JSON-RPC, with an encoding of its own. The network double in `test/unruly-vault.ts` drops, delays and reorders answers from a seed, and checks that what left the vault is what the person was told. `PAID_ONCE=101-200` before the first command tries other seeds. `test:browser` builds the app and goes through its screens in Chrome, against that vault over HTTP, with a dropped connection, an altered key file and a higher limit for small payments. The coverage report leaves out `src/ui`, which only that test runs.
+
+`test/relay` runs the app's sender against the relay's own server, bundler and paymaster on a local chain. Install that chain once, or those tests fail:
+
+```bash
+pnpm --dir apps/relay/test/local-chain install --frozen-lockfile --ignore-scripts
+```
 
 The published build checks what ends up in it: the code, the files the code refers to and the ones in `public`. It stops if one comes from `test` or `scripts`, if a name in `src` says it stands in for something, or if `public` holds anything but the prover, the withdrawal's circuit and the title font. `test/published-build.test.ts` tries each.

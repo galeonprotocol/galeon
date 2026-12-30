@@ -114,12 +114,18 @@ export class WalletSession {
   ): Promise<WalletSession> {
     const { identity } = vault
     const keys = await deriveKeys(phrase, identity, { language })
-    await vault.register(keys.owner, (terms) =>
-      signRegistration(phrase, identity, terms, { language })
-    )
-    // A receipt says that some transaction landed. Only the vault can say it was this one.
+    let failed: unknown = new ConnectionError(true)
+    try {
+      await vault.register(keys.owner, (terms) =>
+        signRegistration(phrase, identity, terms, { language })
+      )
+    } catch (err) {
+      failed = err
+    }
+    // A receipt says that some transaction landed, and an error can hide one that did. Only the
+    // vault can say whether these keys are registered.
     const kept = await vault.viewingKey(keys.owner).catch(() => undefined)
-    if (kept !== keys.registration.pub) throw new ConnectionError(true)
+    if (kept !== keys.registration.pub) throw failed
     return new WalletSession(vault, prover, keys, smallPayment)
   }
 

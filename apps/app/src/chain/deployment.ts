@@ -25,7 +25,7 @@ export interface Deployment {
  *     rpcUrl: 'https://…',
  *     logRange: 2000,
  *     approvalsUrl: 'https://…',
- *     senderUrl: 'https://…',
+ *     senderUrl: 'https://…', // the relay of apps/relay
  *   },
  *   binding: { … },
  * }

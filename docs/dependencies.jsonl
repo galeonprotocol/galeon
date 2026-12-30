@@ -445,7 +445,7 @@
 {"id":"picomatch@4.0.7","license":"MIT","flags":["MIT"],"prod":["@galeon/eslint-config"],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/site","@galeon/stealth","@galeon/wallet-core","galeon"]}
 {"id":"pirates@4.0.7","license":"MIT","flags":["MIT"],"prod":[],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/stealth","@galeon/wallet-core"]}
 {"id":"pkg-types@1.3.1","license":"MIT","flags":["MIT"],"prod":[],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/stealth","@galeon/wallet-core"]}
-{"id":"playwright-core@1.66.1","license":"Apache-2.0","flags":[],"prod":[],"dev":["@galeon/app","@galeon/prover"]}
+{"id":"playwright-core@1.66.1","license":"Apache-2.0","flags":[],"prod":[],"dev":["@galeon/app","@galeon/prover","@galeon/site"]}
 {"id":"poseidon-bls12381@1.0.2","license":"MIT","flags":["MIT"],"prod":["@galeon/app","@galeon/prover","@galeon/wallet-core"],"dev":["@galeon/circuits"]}
 {"id":"postcss-load-config@6.0.1","license":"MIT","flags":["MIT"],"prod":[],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/stealth","@galeon/wallet-core"]}
 {"id":"postcss@8.5.23","license":"MIT","flags":["MIT"],"prod":["@galeon/site"],"dev":[]}

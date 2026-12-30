@@ -5,11 +5,12 @@ import {
   type VaultIdentity,
   Trees,
   WalletError,
+  signRegistration,
   vaultStateOf,
 } from '@galeon/wallet-core'
 import { describe, expect, it, vi } from 'vitest'
 import { Rpc, type Transport } from '../src/chain/rpc.js'
-import { NotSent } from '../src/chain/sender.js'
+import { CallReverted, NotSent } from '../src/chain/sender.js'
 import { ApprovalService, Organisation } from '../scripts/lib/organisation.js'
 import { SimulatedVault } from './double/simulated-vault.js'
 import { ConnectionError } from '../src/vault/vault.js'
@@ -86,7 +87,10 @@ describe('a vault over RPC', () => {
     const ana = await WalletSession.create(connected, prover, phrase)
     expect((await connected.ownerRecord(ana.owner)).keys?.pub).toHaveLength(64)
     expect((await connected.ownerRecord(5n)).keys).toBeUndefined()
-    expect(await refusal(WalletSession.create(connected, prover, phrase))).toBe('registered')
+    const again = connected.register(ana.owner, (terms) => signRegistration(phrase, VAULT, terms))
+    expect(await refusal(again)).toBe('registered')
+    // The vault already has these keys, so the wallet opens.
+    expect((await WalletSession.create(connected, prover, phrase)).owner).toBe(ana.owner)
     await wallet()
   })
 
@@ -380,6 +384,53 @@ describe('sending', () => {
     expect(vault.paidTo(SHOP)).toBe(75n * USDC)
   })
 
+  it('proves again when the sender says that the call reverted', async () => {
+    // The relay's transaction succeeds even when the call inside it fails, so only its word tells.
+    for (const inBlock of [true, false]) {
+      let first = true
+      const { vault, run, wallet } = await ready(async (real) => {
+        if (!first) return real()
+        first = false
+        await wallet() // the vault moves on, and the proof is stale
+        throw new CallReverted(inBlock ? (await vault.history()).log[0].tx : undefined)
+      })
+      await run()
+      expect(vault.paidTo(SHOP)).toBe(75n * USDC)
+    }
+  })
+
+  it('waits for the node to reach the revert before it asks why', async () => {
+    const tx = 'ef'.repeat(32)
+    let reverted = false
+    let looks = 0
+    const { vault, run, wallet } = await ready(
+      async (real) => {
+        if (reverted) return real()
+        reverted = true
+        await wallet() // the vault moves on, and the proof is stale
+        throw new CallReverted(tx)
+      },
+      (real) => async (method, params) => {
+        if (method === 'eth_getTransactionReceipt' && params[0] === '0x' + tx)
+          return ++looks > 1 ? { status: '0x1', blockNumber: '0x1' } : null
+        // Until then this node would still take the call.
+        const call = method === 'eth_call' && unpack((params[0] as { data: string }).data)
+        if (reverted && looks < 2 && call && call.name === 'withdraw') return '0x'
+        return real(method, params)
+      }
+    )
+    await run()
+    expect(vault.paidTo(SHOP)).toBe(75n * USDC)
+  })
+
+  it('does not call a withdrawal unsent because the sender says it reverted', async () => {
+    const { vault, run } = await ready(async () => {
+      throw new CallReverted()
+    })
+    expect(await fails(run())).toEqual({ unanswered: true })
+    expect(vault.paidTo(SHOP)).toBe(0n)
+  })
+
   it('gives up when a call is refused for no reason the vault repeats', async () => {
     const { run } = await ready(async () => {
       throw new Error('unused')
@@ -408,4 +459,17 @@ it('binds everything to one vault', async () => {
     Object.defineProperty(vault, 'identity', { value: twin, configurable: true })
     expect(await refusal(chain.connect().withdraw(call))).toBe('public signals')
   }
+})
+
+it('opens a wallet that was registered although the answer was lost', async () => {
+  const { chain, wallet } = await network()
+  const send = async (call: Parameters<typeof chain.send>[0]) => {
+    await chain.send(call)
+    throw new ConnectionError(true)
+  }
+  const ana = await wallet(chain.connect({ sender: { send } }))
+  expect(await chain.connect().viewingKey(ana.owner)).toBeDefined()
+  // Nothing got there, so the first error stands.
+  const refused = { send: () => Promise.reject(new NotSent('too_large')) }
+  await expect(wallet(chain.connect({ sender: refused }))).rejects.toEqual(new NotSent('too_large'))
 })

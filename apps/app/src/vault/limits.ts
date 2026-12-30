@@ -9,8 +9,11 @@ export interface Limits {
   readonly send: number
 }
 
-/** A first read can take many requests, and a sent call is looked for during a minute. */
-export const LIMITS: Limits = { read: 120_000, send: 180_000 }
+/**
+ * A first read can take many requests. A call can take 100 seconds at the relay, a minute until
+ * its receipt shows and another until the reads reach its block.
+ */
+export const LIMITS: Limits = { read: 120_000, send: 260_000 }
 
 async function within<T>(ms: number, work: Promise<T>, late: ConnectionError): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
