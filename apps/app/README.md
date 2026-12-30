@@ -42,7 +42,7 @@ pnpm --filter @galeon/app organisation check
 
 It checks the chain, the vault's summary, its events and an owner record. Without any registration yet, a wrong start block goes unnoticed. It can't check the token, the version, `configId`, the approvals and sender addresses, or how calls and errors are encoded. The first payment and withdrawal do that.
 
-`readTag` is how settled a block must be before the app believes it: `latest`, `safe` or `finalized`. `latest` can still change, so it is for test networks only.
+`readTag` is how settled a block must be before the app believes it: `latest`, `safe` or `finalized`. `latest` can still change, so it is for test networks only. The node also has to answer for `finalized`, and take `eth_call` at a block hash.
 
 ### The font of the titles
 
@@ -82,7 +82,9 @@ pnpm --filter @galeon/app organisation approve 0x…
 
 `last` prints the address that registered most recently. Anyone can register, so compare it with the code on the person's phone before paying it. `pay` prints the transaction that `approve` needs. If a payment may have gone through without an answer, the script says so and names the transaction. Look it up before paying again.
 
-`approve` writes the list of approvals to `apps/app/approvals.json`, and `preview` serves it.
+`approve` writes the list of approvals to `apps/app/approvals.json`, and `preview` serves it. It stops if that list doesn't start with the approvals the vault already has, because publishing it would undo them. Only one `approve` runs at a time.
+
+`pay` seals the payment to the viewing key in the vault's record, once it matches the person's last registration. With `readTag` set to `finalized`, `pay` and `approve` say that they don't know, because the reads take longer to reach the new block than they wait.
 
 A person's wallet can't pay network fees, so the app hands each call to the relay of `apps/relay`, whose address is `senderUrl`. The app's origin must be one of the relay's `RELAY_ORIGINS`. A browser hides the answer to any other origin, and the app then says that it doesn't know what happened.
 
@@ -115,18 +117,19 @@ Vite builds the app into static files, because it has no server and no pages to 
 - An amount uses the smallest payment that covers it. If a withdrawal takes several transfers, the review says how many, and that anyone can see where they go.
 - Received payments under 1 USDC, and what is left of them, are not used for "Todo" or for an amount, because each payment takes its own proof and transfer. The form shows them apart, and the person can add them. If an amount needs them, the app says so. `src/wallet/settings.ts` sets the limit.
 - Before each send, the app looks in the vault for an earlier one. If the answer is lost, it looks again and sends the same proof, so nothing is paid twice.
-- A withdrawal whose answer was lost stays open until the vault shows it, or shows a block past its deadline of 30 minutes. Until then the only button is "Revisar ahora". It can send again, but only the same payment, which the vault takes once, and with the same deadline.
+- A withdrawal whose answer was lost stays open until the vault shows it, or shows a finalized block past its deadline of 30 minutes. On Base that comes some 15 to 20 minutes after the deadline. The device's clock has to be past it too. Until then the only button is "Revisar ahora". It can send again, but only the same payment, which the vault takes once, and with the same deadline.
 - While the relay says `pending`, the app keeps asking. After `expired`, or no answer or a passing error to the call itself, it hands over the same call again, which the relay pays once. After 100 seconds, or three requests in a row without an answer, it stops. Then it looks in the vault, for a withdrawal and for a new wallet's registration.
 - When the relay says `reverted` or `would_revert`, the app reads the vault, and makes a new proof of the same note if the old one is stale. It doesn't go by the receipt alone, because the relay's transaction succeeds even when the call inside it fails.
 - The app says that nothing was sent only when the relay answers `bad_request`, `too_large`, `call_not_allowed` or `origin_not_allowed` to the first request, when it stopped before handing the call over, or when what it reads from the vault shows it. A transaction that failed doesn't count, because the call could still land in another one.
 - The change names the destination, so a withdrawal to one address is never taken for one to another.
 - "Todo" sends the amount on the form. If the balance changes meanwhile, the app shows the new amount and asks again.
 - After a withdrawal, and whenever the person goes home, the old balance is hidden until it is read again. A node that is behind doesn't bring back money the app already saw leave. One up to ten minutes behind doesn't hide a payment it already showed.
+- One read runs at a time, and it stops asking the node when its time is over. The next one carries on from there. Whoever asks meanwhile shares the next one.
 - Every wait ends: two minutes for a read and a little over four for a call that was sent. `src/vault/limits.ts` sets both.
 - A payment sealed to this person that the wallet can't use is mentioned and stays out of the balance. An envelope that opens for nobody is not mentioned, because it could be for anyone.
-- If the vault changed while the proof was being made, the app proves again once, with the same note. After a second time it stops and asks.
-- On a network, a call is tried before it is sent, so a refusal costs nothing. Once sent, a withdrawal without a receipt counts as unknown, because it can still land.
-- What the app reads must match the vault's summary at the same block: notes, envelopes, spent notes and registered owners. The summary comes from the same endpoint, so this finds gaps and mistakes. It doesn't replace an endpoint you trust.
+- If the vault changed while the proof was being made, the app proves again once, with the same note. After a second time it stops. The relay had the call both times, so the withdrawal stays open like one whose answer was lost.
+- A withdrawal goes to the relay and to nobody else first. Whoever holds the call can send it, so the app doesn't try it at the node. Other calls are tried there, so a refusal costs nothing. Once sent, a withdrawal without a receipt counts as unknown, because it can still land.
+- What the app reads must match the vault's summary at the same block, by its hash: notes, envelopes, spent notes and registered owners. The summary comes from the same endpoint, so this finds gaps and mistakes. It doesn't replace an endpoint you trust.
 - A withdrawal is done only when the vault shows it, whatever the sender answered. With `latest`, the chain can still drop its block, and then the money is back in the balance. With `readTag` set to `safe` or `finalized` that takes many minutes, and until then the app says it doesn't know.
 - The circuit files, about 29 MB, start to download once the wallet is created, and the screen doesn't wait for them. If that fails before a withdrawal needs them, the withdrawal downloads them. A withdrawal already waiting for them stops, and trying again downloads them. A slow download carries on while data keeps coming. After 30 seconds without any, it is tried once more, and then the withdrawal stops with the money in place. The files are gone when the page closes.
 - A circuit file with the wrong hash is refused, and the money stays in the balance. The hashes are fixed when the app is built.

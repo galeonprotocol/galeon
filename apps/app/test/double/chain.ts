@@ -14,7 +14,7 @@ import { ChainVault } from '../../src/chain/chain-vault.js'
 import { CallRefused, type Call, Rpc, type Transport } from '../../src/chain/rpc.js'
 import { jsonBinding, pack, unpack } from './binding.js'
 import type { SimulatedVault } from './simulated-vault.js'
-import type { DepositCall } from '../../src/vault/vault.js'
+import { ConnectionError, type DepositCall } from '../../src/vault/vault.js'
 
 export { jsonBinding, pack, unpack }
 
@@ -68,9 +68,14 @@ export function chainOver(
     return on.approve(published().at(-1) as bigint)
   }
 
-  async function read({ data, from }: { data: string; from?: string }, block: string) {
+  async function read(
+    { data, from }: { data: string; from?: string },
+    block: 'latest' | { readonly blockHash: string }
+  ) {
     const { name, args } = unpack(data)
-    const all = await log()
+    const whole = await log()
+    const last = block === 'latest' ? whole.length : await numberOf(block.blockHash)
+    const all = whole.slice(0, last)
     if (name === 'owner') {
       const e = all.find((x) => x.kind === 'key' && x.owner === args)
       return pack({
@@ -86,7 +91,7 @@ export function chainOver(
       )
       return '0x'
     }
-    const at = all.slice(0, Number(block))
+    const at = all
     const { state, keystore, asp, nullifiers, deliveries } = vaultStateOf(Trees.of(at), at)
     return pack({
       state,
@@ -98,13 +103,28 @@ export function chainOver(
     })
   }
 
+  /** One event in each block. Block 0 is empty. */
+  const hashAt = (events: readonly WalletEvent[], n: number) =>
+    '0x' + (events[n - 1]?.blockHash ?? '00'.repeat(32))
+  async function numberOf(hash: string): Promise<number> {
+    const events = await log()
+    const found = [...events.keys(), events.length].find((n) => hashAt(events, n) === hash)
+    if (found === undefined) throw new ConnectionError()
+    return found
+  }
+
   const transport: Transport = async (method, params) => {
     seen.push(method)
     if (method === 'eth_getBlockByNumber') {
       const { log, time } = await vault.history()
-      return { number: number(log.length), timestamp: number(Number(time)) }
+      const [name] = params as [string]
+      const n = name.startsWith('0x') ? Number(name) : log.length
+      if (n > log.length) return null
+      // The latest block is always a new one. The others keep the time of what is in them.
+      const at = name === 'latest' ? time : (log[n - 1]?.time ?? 0n)
+      return { number: number(n), hash: hashAt(log, n), timestamp: number(Number(at)) }
     }
-    if (method === 'eth_call') return read(params[0] as { data: string }, params[1] as string)
+    if (method === 'eth_call') return read(params[0] as { data: string }, params[1] as 'latest')
     if (method === 'eth_getTransactionReceipt') return receipts.get(params[0] as string) ?? null
     if (method !== 'eth_getLogs') throw new Error(method)
     const { address, fromBlock, toBlock } = params[0] as Record<string, string>

@@ -7,6 +7,7 @@ import {
   type VaultState,
   type WalletEvent,
   WalletError,
+  latestKeys,
   verifyHistory,
 } from '@galeon/wallet-core'
 import {
@@ -20,11 +21,12 @@ import {
   type WithdrawCall,
   withdrawTerms,
 } from '../vault/vault.js'
+import { LIMITS } from '../vault/limits.js'
 import { type ReadApprovals, approvalSummary } from './approvals.js'
 import type { OwnerRecord, Summary, TreeSummary, VaultBinding } from './binding.js'
 import { type PlacedLog, approvalEvents, walletEvents } from './events.js'
 import type { Network } from './network.js'
-import { type Call, CallRefused, type Rpc } from './rpc.js'
+import { type Block, type Call, CallRefused, MOST_PAGES, type RawLog, type Rpc } from './rpc.js'
 import { CallReverted, NotSent, type Sender } from './sender.js'
 
 export interface ChainVaultOptions {
@@ -35,17 +37,47 @@ export interface ChainVaultOptions {
   readonly approvals: ReadApprovals
   /** Milliseconds between two looks for a receipt, and looks before giving up. */
   readonly wait?: { readonly every: number; readonly times: number }
+  /** Milliseconds after which a read stops asking the node. */
+  readonly readTime?: number
+}
+
+/**
+ * Logs from earlier reads, up to and including block `read`. A read that ran out of time leaves what
+ * it got, so they may be unchecked: every read checks all of its logs.
+ */
+interface Known {
+  readonly logs: readonly PlacedLog[]
+  readonly read: number
+  /** Hash of block `read`. Missing before the first read. */
+  readonly hash?: string
+}
+
+/** A checked history and the block it ends at. */
+interface Reading {
+  readonly history: VaultHistory
+  readonly at: Block
+}
+
+/** The blocks of one read: the newest, the one to believe and the last that can't change. */
+interface Blocks {
+  readonly latest: Block
+  readonly at: Block
+  readonly settled: Block
 }
 
 /** Seconds the owner's signature stays valid. */
 const SIGNATURE_TIME = 1800n
+/** Requests for logs after which a long read keeps what it has. */
+const PAGES_KEPT = 20
 
 export class ChainVault implements PayingVault {
   readonly identity: VaultIdentity
   readonly #options: ChainVaultOptions
-  /** Logs that passed the check, up to and including block `read`. */
-  #known: { readonly logs: readonly PlacedLog[]; readonly read: number }
-  readonly #nothing: { readonly logs: readonly PlacedLog[]; readonly read: number }
+  #known: Known
+  readonly #nothing: Known
+  /** The read under way, and the one that starts after it. */
+  #running: Promise<Reading> | undefined
+  #next: Promise<Reading> | undefined
 
   constructor(options: ChainVaultOptions) {
     this.identity = options.network.identity
@@ -55,14 +87,7 @@ export class ChainVault implements PayingVault {
   }
 
   async history(): Promise<VaultHistory> {
-    const known = this.#known
-    try {
-      return await this.#load(known)
-    } catch (err) {
-      if (!(err instanceof WalletError) || known === this.#nothing) throw err
-      // The chain may have replaced a block since the last read. Read it all again, once.
-      return this.#load(this.#nothing)
-    }
+    return (await this.#read()).history
   }
 
   async register(owner: bigint, sign: SignKeys): Promise<Receipt> {
@@ -73,9 +98,13 @@ export class ChainVault implements PayingVault {
     return this.#send(binding.encodeRegister({ ...terms, ...signed }))
   }
 
-  withdraw(call: WithdrawCall): Promise<Receipt> {
+  /**
+   * It isn't tried at the node first: whoever holds the call can send it, so from then on nobody
+   * could say that nothing went out. The sender tries it.
+   */
+  async withdraw(call: WithdrawCall): Promise<Receipt> {
     const args = { ...withdrawTerms(call), proof: call.proof }
-    return this.#send(this.#options.binding.encodeWithdraw(args))
+    return this.#send(this.#options.binding.encodeWithdraw(args), false)
   }
 
   deposit(call: DepositCall): Promise<Receipt> {
@@ -87,42 +116,134 @@ export class ChainVault implements PayingVault {
   }
 
   async viewingKey(owner: bigint): Promise<string | undefined> {
-    return (await this.ownerRecord(owner)).keys?.pub
+    return (await this.ownerRecord(owner)).keys?.pub.toLowerCase()
   }
 
-  async ownerRecord(owner: bigint): Promise<OwnerRecord> {
-    const { rpc, binding } = this.#options
+  async payeeKey(owner: bigint): Promise<string | undefined> {
+    const { history, at } = await this.#read()
+    const event = latestKeys(history.log).find((e) => e.owner === owner)
+    const { keys } = await this.ownerRecord(owner, at)
+    const [a, b] = [keys, event].map((k) => k && [k.pub.toLowerCase(), k.nkh, k.auth].join())
+    if (a !== b) throw new WalletError('owner record')
+    return event?.pub
+  }
+
+  /** What the vault has for `owner` at a block, or at the latest one. */
+  async ownerRecord(owner: bigint, at?: Block): Promise<OwnerRecord> {
+    const { rpc, binding, network } = this.#options
     const data = binding.owner.encode(owner)
-    return binding.owner.decode(await rpc.call({ to: this.#options.network.keystore, data }))
+    return binding.owner.decode(await rpc.call({ to: network.keystore, data }, at))
   }
 
-  async #load(known: { readonly logs: readonly PlacedLog[]; readonly read: number }) {
+  /** The vault's own account of its approvals, as of now. */
+  async approved(): Promise<TreeSummary> {
     const { rpc, binding } = this.#options
-    const to = this.identity.vault
-    const [{ number, time: asOf }, { time }] = await Promise.all([
-      rpc.block(this.#options.network.readTag),
+    const call = { to: this.identity.vault, data: binding.summary.encode() }
+    return binding.summary.decode(await rpc.call(call)).approved
+  }
+
+  /**
+   * One read at a time. Whoever asks meanwhile shares the next one, and not this one, because it
+   * may have started before what they want to see.
+   */
+  #read(): Promise<Reading> {
+    if (this.#next) return this.#next
+    if (!this.#running) return this.#start()
+    this.#next = this.#running
+      .catch(() => {})
+      .then(() => {
+        this.#next = undefined
+        return this.#start()
+      })
+    return this.#next
+  }
+
+  #start(): Promise<Reading> {
+    const signal = AbortSignal.timeout(this.#options.readTime ?? LIMITS.read)
+    const run = this.#load(this.#options.rpc.until(signal)).finally(() => {
+      if (this.#running === run) this.#running = undefined
+    })
+    this.#running = run
+    return run
+  }
+
+  async #load(rpc: Rpc): Promise<Reading> {
+    const blocks = await this.#blocks(rpc)
+    const known = await this.#stillKnown(rpc, blocks.at)
+    try {
+      return await this.#check(rpc, blocks, known)
+    } catch (err) {
+      if (!(err instanceof WalletError)) throw err
+      this.#known = this.#nothing
+      if (known === this.#nothing) throw err
+      // This block may be on another branch, before the last one read. Read it all again, once.
+      return this.#check(rpc, blocks, this.#nothing)
+    }
+  }
+
+  async #blocks(rpc: Rpc): Promise<Blocks> {
+    const { readTag } = this.#options.network
+    const [settled, latest, safe] = await Promise.all([
+      rpc.block('finalized'),
       rpc.block('latest'),
+      readTag === 'safe' ? rpc.block('safe') : undefined,
     ])
-    const [summary, fresh] = await Promise.all([
-      rpc.call({ to, data: binding.summary.encode() }, number).then(binding.summary.decode),
-      this.#logs(known.read + 1, number),
+    const at = safe ?? (readTag === 'latest' ? latest : settled)
+    const ordered = (a: Block, b: Block) => a.number <= b.number && a.time <= b.time
+    if (!ordered(settled, at) || !ordered(at, latest)) throw new ConnectionError()
+    return { latest, at, settled }
+  }
+
+  /** The logs from earlier reads, unless the chain dropped the block they end at. */
+  async #stillKnown(rpc: Rpc, at: Block): Promise<Known> {
+    const known = this.#known
+    if (known.hash === undefined || known.read > at.number) return known
+    const { hash } = known.read === at.number ? at : await rpc.block(known.read)
+    return hash === known.hash ? known : this.#nothing
+  }
+
+  async #check(rpc: Rpc, { latest, at, settled }: Blocks, known: Known): Promise<Reading> {
+    const { binding } = this.#options
+    const to = this.identity.vault
+    const [summary, all] = await Promise.all([
+      rpc.call({ to, data: binding.summary.encode() }, at).then(binding.summary.decode),
+      this.#logs(rpc, known, at),
     ])
     // What is known may reach further than this block, and the summary is for this one.
-    const logs = [...known.logs.filter(({ raw }) => raw.blockNumber <= number), ...fresh]
+    const logs = all.filter(({ raw }) => raw.blockNumber <= at.number)
     const events = walletEvents(this.identity, logs)
     const approved = await this.#approved(events, summary)
     const state = stateOf(summary, approved.length > 0)
     const log = [...events, ...approved]
     await verifyHistory(this.identity, log, { finalState: state })
-    this.#known = { logs, read: number }
-    return { log, state, time, asOf }
+    this.#known = { logs, read: at.number, hash: at.hash }
+    const end = { height: settled.number, time: settled.time }
+    return { history: { log, state, time: latest.time, asOf: at.time, settled: end }, at }
   }
 
-  async #logs(from: number, to: number): Promise<PlacedLog[]> {
-    const { rpc, binding } = this.#options
-    const raw = await rpc.logs(this.identity.vault, from, to)
+  /**
+   * The known logs and the new ones up to a block. They are asked for by number, so its hash has to
+   * be the same after.
+   */
+  async #logs(rpc: Rpc, known: Known, at: Block): Promise<readonly PlacedLog[]> {
+    if (known.read >= at.number) return known.logs
+    if ((at.number - known.read) / rpc.logRange > MOST_PAGES) throw new ConnectionError()
+    let { logs, read } = known
+    while (read < at.number) {
+      const end = Math.min(at.number, read + rpc.logRange * PAGES_KEPT)
+      const raw = await rpc.logs(this.identity.vault, read + 1, end)
+      const { hash } = await rpc.block(end)
+      if (end === at.number && hash !== at.hash) throw new ConnectionError()
+      logs = [...logs, ...this.#placed(raw)]
+      read = end
+      if (end < at.number) this.#known = { logs, read, hash }
+    }
+    return logs
+  }
+
+  #placed(raw: readonly RawLog[]): PlacedLog[] {
     return raw.flatMap((one) => {
-      const log = binding.decodeLog(one)
+      const log = this.#options.binding.decodeLog(one)
       return log ? [{ raw: one, log }] : []
     })
   }
@@ -141,13 +262,13 @@ export class ChainVault implements PayingVault {
   }
 
   /**
-   * Tries the call first, because a refusal then costs nothing and says why. It is tried from the
-   * sender's account, because the vault takes some calls from one account only. Once it is sent, no
-   * receipt means nobody knows: it can still land until its deadline.
+   * With `first` it tries the call at the node, because a refusal then costs nothing and says why.
+   * It is tried from the sender's account, because the vault takes some calls from one account only.
+   * Once it is sent, no receipt means nobody knows: it can still land until its deadline.
    */
-  async #send(data: string): Promise<Receipt> {
+  async #send(data: string, first = true): Promise<Receipt> {
     const call = { to: this.identity.vault, data, from: this.#options.sender.address }
-    await this.#try(call)
+    if (first) await this.#try(call)
     const tx = await this.#options.sender.send(call).catch(async (err: unknown) => {
       if (err instanceof NotSent) throw err
       if (err instanceof CallReverted) {
@@ -162,7 +283,9 @@ export class ChainVault implements PayingVault {
     if (!receipt.ok) throw new RevertedError(await this.#refusal(call))
     // Reads may come from a node that is behind, or stop at an older block on purpose.
     const { readTag } = this.#options.network
-    await this.#until(async () => (await this.#options.rpc.block(readTag)).number >= receipt.height)
+    const { rpc } = this.#options
+    const reached = async () => (await rpc.block(readTag)).number >= receipt.height
+    if (!(await this.#until(reached))) throw new ConnectionError(true, tx)
     return { tx, height: receipt.height }
   }
 

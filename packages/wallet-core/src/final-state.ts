@@ -40,11 +40,12 @@ export function spentHash(nullifiers: readonly bigint[]): RunningHash {
 }
 
 /**
- * A vault stores bytes, so text that isn't hex can only come from a bad source. It gets a hash
- * that no longer matches the vault, instead of an error that would name one envelope.
+ * A vault stores bytes, so text that isn't lowercase hex can only come from a bad source, and a scan
+ * wouldn't open it. It gets a hash that no longer matches the vault, instead of an error that would
+ * name one envelope.
  */
 const envelopeHash = (text: string): Uint8Array =>
-  keccak(/^([0-9a-f]{2})*$/i.test(text) ? fromHex(text) : utf8ToBytes(text))
+  keccak(/^([0-9a-f]{2})*$/.test(text) ? fromHex(text) : utf8ToBytes(text))
 
 /** The vault's running hash of outputs. It catches an envelope that is missing or altered. */
 export function deliveredHash(log: readonly WalletEvent[]): RunningHash {

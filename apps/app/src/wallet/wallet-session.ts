@@ -94,7 +94,7 @@ export class WalletSession {
   readonly #prover: Prover
   readonly #keys: WalletKeys
   readonly #smallPayment: bigint
-  /** Notes this wallet saw spent by its own withdrawals, and the last history it believed. */
+  /** Own notes this wallet saw spent, however it happened, and the last history it believed. */
   readonly #confirmed = new Set<bigint>()
   #seen: VaultHistory | undefined
 
@@ -169,6 +169,8 @@ export class WalletSession {
       const gone = spentNullifiers(log).includes(part.nullifier)
       throw gone ? new WalletError('spent') : new ConnectionError()
     }
+    // Too late to send again. Only the vault can say what became of it.
+    if (until !== undefined && time >= until) throw new WalletError('deadline')
     const keys = this.#keys
     const value = input.note.value - part.amount
     // The vault's event names no destination. The change does, so that a withdrawal to one address
@@ -197,11 +199,14 @@ export class WalletSession {
   /**
    * Sends a prepared withdrawal, unless the vault shows an earlier send already went through.
    * Whatever the answer is, or if none comes, what counts is what the vault shows afterwards.
-   * The error is `unanswered` unless it is certain that nothing left.
+   * The error is `unanswered` unless it is certain that nothing left. One that is too late isn't
+   * handed over.
    */
   async send(prepared: PreparedWithdrawal): Promise<Receipt> {
-    const earlier = await this.find(prepared)
+    const history = await this.#history()
+    const earlier = this.#landed(history, prepared)
     if (earlier) return earlier
+    if (history.time >= prepared.call.deadline) throw new WalletError('deadline')
     let failed: unknown = new ConnectionError(true)
     try {
       await this.#vault.withdraw(prepared.call)
@@ -231,13 +236,20 @@ export class WalletSession {
   /**
    * What became of a withdrawal whose answer was lost: its receipt, or `open` while it can still
    * land. It no longer can once its time passed (`expired`) or its note went elsewhere (`spent`).
+   * Both take a block that can't change, because the person may then pay again. The device's clock
+   * has to agree that the time passed, or a node could end a withdrawal by lying about the time.
    */
   async outcome(prepared: PreparedWithdrawal): Promise<Receipt | 'open' | 'expired' | 'spent'> {
     const history = await this.#history()
     const landed = this.#landed(history, prepared)
     if (landed) return landed
-    if (spentNullifiers(history.log).includes(prepared.nullifier)) return 'spent'
-    return history.asOf >= prepared.call.deadline ? 'expired' : 'open'
+    const { height, time } = history.settled
+    const settled = history.log.filter((e) => e.height <= height)
+    if (spentNullifiers(settled).includes(prepared.nullifier)) return 'spent'
+    const gone = spentNullifiers(history.log).includes(prepared.nullifier)
+    const { deadline } = prepared.call
+    const late = time >= deadline && BigInt(Math.floor(Date.now() / 1000)) >= deadline
+    return late && !gone ? 'expired' : 'open'
   }
 
   /** Matches the note it spends and the change it makes, which names the destination too. */
@@ -264,8 +276,10 @@ export class WalletSession {
     const older = missing.length ? behind >= 0n : behind > 0n && behind <= MOST_BEHIND
     if (anew && older && missing.length) throw new ConnectionError(true)
     // An earlier history keeps the times of the read just made.
-    if (seen && older) return { ...seen, time: read.time, asOf: read.asOf }
-    // A later block without it: the chain dropped the withdrawal, and the money is back.
+    if (seen && older) {
+      return { ...seen, time: read.time, asOf: read.asOf, settled: read.settled }
+    }
+    // A later block without it: the chain dropped what spent it, and the money is back.
     for (const nullifier of missing) this.#confirmed.delete(nullifier)
     this.#seen = read
     return read
@@ -286,8 +300,10 @@ export class WalletSession {
     const small = new Set(
       found.filter((f) => f.received && f.startValue < this.#smallPayment).map((f) => f.commitment)
     )
-    const held: Held[] = summarize(this.#keys, log, found)
-      .rows.filter((r) => !r.spent && r.note.value > 0n)
+    const { rows, spent } = summarize(this.#keys, log, found)
+    for (const nullifier of spent) this.#confirmed.add(nullifier)
+    const held: Held[] = rows
+      .filter((r) => !r.spent && r.note.value > 0n)
       .map(({ note, nullifier, commitment }) => ({
         note,
         nullifier,

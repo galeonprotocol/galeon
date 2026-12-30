@@ -79,7 +79,7 @@ export class Organisation {
   /** Pays `value` straight into the vault for `owner`. Returns the transaction. */
   async pay(owner: bigint, value: bigint): Promise<string> {
     const { identity } = this.vault
-    const pub = await this.vault.viewingKey(owner)
+    const pub = await this.vault.payeeKey(owner)
     if (!pub) throw new WalletError('unregistered')
     const { time } = await this.vault.history()
     const plan = this.plan(owner, value)

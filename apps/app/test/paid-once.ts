@@ -4,7 +4,7 @@
 import { expect } from 'vitest'
 import { App, type Screen } from '../src/app/app.js'
 import { formatAddress, formatAmount } from '../src/app/format.js'
-import { SHOP, USDC, prover } from './setup.js'
+import { SHOP, USDC, deviceClock, prover } from './setup.js'
 import { type Fate, type Luck, UnrulyVault } from './unruly-vault.js'
 
 /** Mulberry32: small, and the same numbers for the same seed. */
@@ -34,6 +34,7 @@ function badLuck({ chance, pick }: ReturnType<typeof dice>): Luck {
 
 /** Two or three withdrawals with one seed. */
 export async function paidOnce(seed: number): Promise<void> {
+  deviceClock()
   const roll = dice(seed)
   const { chance, pick } = roll
   const vault = new UnrulyVault({ rootFirst: chance(0.7), oldRoots: pick([0, 1, 4]) })

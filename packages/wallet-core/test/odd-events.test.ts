@@ -21,6 +21,7 @@ import {
   vaultStateOf,
   verifyHistory,
 } from '../src/index.js'
+import { fromHex } from '../src/bytes.js'
 import { type Asp, CONFIG, Chain, PHRASE, UNIT, deposit, makeAsp, spend } from './fixture.js'
 
 let chain: Chain
@@ -129,5 +130,33 @@ describe('what stays refused', () => {
     chain.rawDeposit(5n, 1n, '02')
     const last = log[log.length - 1] as DepositEvent
     expect(broken(last, { outputs: [{ ...last.outputs[0], leaf: 0 }] })).toThrow('leaf order')
+  })
+})
+
+describe('a history that says the same in another form', () => {
+  /** The vault's own state, against a history with the last event changed. */
+  async function changed(change: (e: TransactEvent) => object) {
+    await spend(chain, ana, note, [{ owner: ana.owner, value: 1n }])
+    const finalState = vaultStateOf(Trees.of(chain.log), chain.log)
+    // As a vault's events are: without the proof's signals.
+    const { publicSignals: _, context: __, ...bare } = chain.log.at(-1) as TransactEvent
+    const log = [...chain.log.slice(0, -1), { ...bare, ...change(bare) } as WalletEvent]
+    return verifyHistory(CONFIG, log, { finalState })
+  }
+
+  it('is refused when a number comes as bytes, which a balance would not match', async () => {
+    const bytes = (x: bigint) => fromHex(x.toString(16).padStart(64, '0'))
+    await expect(changed((e) => ({ nullifier: bytes(e.nullifier) }))).rejects.toThrow(
+      'noncanonical field'
+    )
+  })
+
+  it('is refused when an envelope is in uppercase, which a scan would not open', async () => {
+    const loud = changed((e) => ({ envelopes: e.envelopes.map((x) => x.toUpperCase()) }))
+    await expect(loud).rejects.toThrow('final state')
+  })
+
+  it('is taken as it is', async () => {
+    await expect(changed(() => ({}))).resolves.toBeDefined()
   })
 })

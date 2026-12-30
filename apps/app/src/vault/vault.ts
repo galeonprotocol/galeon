@@ -51,6 +51,8 @@ export interface VaultHistory {
    * blocks, or when a node is behind. What isn't in `log` can only have happened after it.
    */
   readonly asOf: bigint
+  /** The last block that can't change any more. `log` has everything up to it. */
+  readonly settled: { readonly height: number; readonly time: bigint }
 }
 
 /**
@@ -90,14 +92,19 @@ export interface Vault {
   register(owner: bigint, sign: SignKeys): Promise<Receipt>
   withdraw(call: WithdrawCall): Promise<Receipt>
   /**
-   * The viewing key the vault keeps for `owner`. Payments are sealed to it, so it never comes
-   * from an event: a wrong key would give the money to someone else.
+   * The viewing key the vault has for `owner` right now. It is only good to look up one's own,
+   * because nothing else checks it. Whoever pays uses `payeeKey`.
    */
   viewingKey(owner: bigint): Promise<string | undefined>
 }
 
 /** What an organisation needs besides. */
 export interface PayingVault extends Vault {
+  /**
+   * The viewing key to seal a payment to. The vault's record and its last event for `owner` have
+   * to agree: with a wrong key the person could never find the money.
+   */
+  payeeKey(owner: bigint): Promise<string | undefined>
   deposit(call: DepositCall): Promise<Receipt>
 }
 

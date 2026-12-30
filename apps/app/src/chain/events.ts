@@ -53,13 +53,18 @@ const position = (vault: VaultIdentity, raw: RawLog, time: bigint): EventPositio
   version: vault.version,
 })
 
+/** Envelopes and keys as the wallet reads them: hex in lowercase, whatever the decoder gives. */
+const lower = (hex: string): string => hex.toLowerCase()
+
 function eventOf(
   vault: VaultIdentity,
   at: EventPosition,
   log: Exclude<VaultLog, NoteLog>,
   notes: readonly NoteLog[]
 ): WalletEvent {
-  if (log.kind === 'keys') return { ...at, kind: 'key', ...log.keys }
+  if (log.kind === 'keys') {
+    return { ...at, kind: 'key', ...log.keys, pub: lower(log.keys.pub) }
+  }
   if (log.kind === 'exit') {
     if (notes.length) throw new WalletError('output count')
     return { ...at, kind: 'exit', nullifier: log.nullifier }
@@ -67,10 +72,10 @@ function eventOf(
   const [note] = notes
   if (notes.length !== 1) throw new WalletError('output count')
   const outputs = [{ cm: note.commitment, time: note.time, leaf: note.leaf }]
-  const envelopes = [note.envelope]
+  const envelopes = [lower(note.envelope)]
   if (log.kind === 'deposit') {
     if (note.commitment !== log.commitment) throw new WalletError('output count')
-    const { funder, value, aspEnvelope } = log
+    const { funder, value } = log
     return {
       ...at,
       kind: 'deposit',
@@ -79,7 +84,7 @@ function eventOf(
       value,
       outputs,
       envelopes,
-      aspEnvelope,
+      aspEnvelope: lower(log.aspEnvelope),
     }
   }
   if (log.nullifiers.length !== 1) throw new WalletError('shape')

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The organisation's side on a test network: pay a person, and approve the payment.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { type Prover, WalletError, latestKeys, viewingKem } from '@galeon/wallet-core'
 import { ERC20, createContract } from 'micro-eth-signer/abi.js'
 import { approvalSummary, parseApprovals } from '../../src/chain/approvals.js'
@@ -37,6 +37,22 @@ export function readApprovals(file: string): readonly bigint[] {
 export const approvalsJson = (leaves: readonly bigint[]): string =>
   JSON.stringify({ leaves: leaves.map(String) }) + '\n'
 
+/** Runs `work` while no other process does the same with `file`. */
+async function alone<T>(file: string, work: () => Promise<T>): Promise<T> {
+  const lock = `${file}.lock`
+  try {
+    writeFileSync(lock, String(process.pid), { flag: 'wx' })
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+    throw new Error(`another approval is running. If none is, delete ${lock}`, { cause: err })
+  }
+  try {
+    return await work()
+  } finally {
+    rmSync(lock, { force: true })
+  }
+}
+
 const token = createContract(ERC20)
 
 export async function commands(s: Settings) {
@@ -49,12 +65,21 @@ export async function commands(s: Settings) {
   const as = (sender: Account) => new ChainVault({ network, rpc, binding, sender, approvals })
   const [paying, publishing] = [as(payer), as(publisher)]
 
-  const approve = async (leaf: bigint) => {
+  const approve = (leaf: bigint) => alone(s.approvalsFile, () => publish(leaf))
+  async function publish(leaf: bigint): Promise<void> {
     const leaves = await approvals()
+    // The vault takes the root of whatever list it gets. One without its own approvals would undo
+    // them. Extra ones at the end are from a call that failed, and go out now.
+    const { root, size } = await publishing.approved()
+    const same = approvalSummary(leaves.slice(0, size))
+    if (same.size !== size || same.root !== root) {
+      throw new Error(`${s.approvalsFile} is missing approvals that the vault has`)
+    }
     const next = leaves.includes(leaf) ? leaves : [...leaves, leaf]
     // Written first: wallets ignore what the vault doesn't have yet, and a failed call can be
     // repeated. The other way round, a lost file would undo every approval.
-    writeFileSync(s.approvalsFile, approvalsJson(next))
+    writeFileSync(`${s.approvalsFile}.new`, approvalsJson(next))
+    renameSync(`${s.approvalsFile}.new`, s.approvalsFile)
     await publishing.publishApprovals(approvalSummary(next))
   }
   const seed = Uint8Array.from(Buffer.from(s.approvalSeed.replace(/^0x/, ''), 'hex'))
@@ -91,12 +116,12 @@ export async function commands(s: Settings) {
      * phone before paying.
      */
     async lastOwner(): Promise<bigint> {
-      const last = latestKeys((await paying.history()).log).at(-1)
+      const last = (await paying.history()).log.findLast((e) => e.kind === 'key')
       if (!last) throw new WalletError('unregistered')
       return last.owner
     },
     async pay(owner: bigint, value: bigint): Promise<string> {
-      if (!(await paying.viewingKey(owner))) throw new WalletError('unregistered')
+      if (!(await paying.payeeKey(owner))) throw new WalletError('unregistered')
       await allow(value)
       return organisation.pay(owner, value)
     },
@@ -123,7 +148,6 @@ export async function checkNetwork(
   const { log } = await vault.history()
   const registered = latestKeys(log)
   // Nobody has address 1, so without registrations its record has to be empty.
-  const { owner, pub } = registered.at(-1) ?? { owner: 1n, pub: undefined }
-  if ((await vault.viewingKey(owner)) !== pub) throw new Error('the owner record does not match')
+  await vault.payeeKey(registered.at(-1)?.owner ?? 1n)
   return `ok: ${log.length} events, ${registered.length} people registered`
 }

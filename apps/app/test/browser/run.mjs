@@ -279,16 +279,15 @@ async function fullAddress(page) {
 
 /**
  * Cuts the connection once a proof is made and before it is sent, after `sent` other parts. It
- * counts questions and not time, because a busy computer could finish first. Each read starts with
- * two questions about blocks. The app reads the vault to plan, to prove and before it sends. For
- * each part sent it also asks for one block and reads the vault again. `meanwhile` runs while the
- * app waits for that last answer.
+ * counts questions and not time, because a busy computer could finish first. Each read asks once
+ * for the finalized block. The app reads the vault to plan, to prove and before it sends, and for
+ * each part sent also after it. `meanwhile` runs while the app waits for that last answer.
  */
 async function cutAfterProof({ page, context }, sent = 0, meanwhile = async () => {}) {
-  let left = 4 + 7 * sent
+  let left = 2 + 3 * sent
   await page.route('**/test/rpc', async (route) => {
-    const counts = route.request().postData()?.includes('eth_getBlockByNumber')
-    if (!counts || left-- !== 0) return route.continue()
+    const read = route.request().postData()?.includes('"finalized"')
+    if (!read || left-- !== 0) return route.continue()
     // This question waits until the connection is down, so the app can't get past it.
     await meanwhile()
     await context.setOffline(true)
@@ -523,8 +522,11 @@ async function partSent() {
   // Part of the money left, so the balance from before isn't shown at all.
   assert.equal(await page.getByRole('button', { name: texts.home.showLabel }).count(), 0)
   assert.equal(await page.getByRole('button', { name: texts.home.withdraw }).count(), 0)
-  await context.setOffline(false)
+  // The app also looks by itself every few seconds. With a connection, that could come before the
+  // tap and take the button away.
   await tap(texts.home.check)
+  await page.getByText(texts.home.outdated.split('. ')[0]).waitFor()
+  await context.setOffline(false)
   await app.balance('75')
   // What was sent went to this address, and the warning has to fit on this phone too.
   await tap(texts.home.withdraw)
