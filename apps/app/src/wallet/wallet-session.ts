@@ -33,7 +33,7 @@ import {
   checkAddress,
   withdrawTerms,
 } from '../vault/vault.js'
-import { type Amount, type Part, choose } from './choose.js'
+import { type Amount, type Part, choose, type Choice } from './choose.js'
 import { SMALL_PAYMENT } from './settings.js'
 
 /** A new Spanish recovery phrase of 12 words. */
@@ -65,6 +65,8 @@ export interface WalletView {
   readonly payments: readonly Payment[]
   /** Payments sealed to this person that the wallet can't use. They aren't in the balance. */
   readonly setAside: number
+  /** What a withdrawal can choose from. */
+  readonly notes: readonly Choice[]
 }
 
 /** A proved withdrawal, ready to send. It can be sent again without paying twice. */
@@ -135,6 +137,9 @@ export class WalletSession {
       small: sum(ready.filter((h) => h.small)),
       payments,
       setAside,
+      notes: held.map(({ nullifier, approved, small, note: { value } }) => ({
+        ...{ nullifier, approved, small, note: { value } },
+      })),
     }
   }
 
@@ -208,6 +213,16 @@ export class WalletSession {
   }
 
   /**
+   * Which of these the vault still shows, all in one read. The chain can drop a recent block. It
+   * fails if the read lacks a withdrawal seen before and is no later: it can't tell a dropped one
+   * from a node that is behind.
+   */
+  async kept(sent: readonly PreparedWithdrawal[]): Promise<ReadonlySet<PreparedWithdrawal>> {
+    const history = await this.#history(true)
+    return new Set(sent.filter((prepared) => this.#landed(history, prepared)))
+  }
+
+  /**
    * What became of a withdrawal whose answer was lost: its receipt, or `open` while it can still
    * land. It no longer can once its time passed (`expired`) or its note went elsewhere (`spent`).
    */
@@ -231,9 +246,9 @@ export class WalletSession {
   /**
    * The vault's history, checked. A node can be behind and answer with one from before what this
    * wallet already saw. Then the one it saw counts, or payments would vanish and money that went
-   * out would seem to come back.
+   * out would seem to come back. With `anew`, that doesn't do for a withdrawal the read lacks.
    */
-  async #history(): Promise<VaultHistory> {
+  async #history(anew = false): Promise<VaultHistory> {
     const read = await this.#vault.history()
     await verifyHistory(this.#vault.identity, read.log, { finalState: read.state })
     const seen = this.#seen
@@ -241,6 +256,7 @@ export class WalletSession {
     const missing = [...this.#confirmed].filter((nullifier) => !spent.has(nullifier))
     const behind = seen ? seen.asOf - read.asOf : 0n
     const older = missing.length ? behind >= 0n : behind > 0n && behind <= MOST_BEHIND
+    if (anew && older && missing.length) throw new ConnectionError(true)
     // An earlier history keeps the times of the read just made.
     if (seen && older) return { ...seen, time: read.time, asOf: read.asOf }
     // A later block without it: the chain dropped the withdrawal, and the money is back.

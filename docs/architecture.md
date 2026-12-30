@@ -10,7 +10,7 @@ deployed or audited.
 galeon/
 ├── apps/
 │   ├── site/                # Public site (exists)
-│   ├── app/                 # Recipient wallet (exists, simulated vault)
+│   ├── app/                 # Recipient wallet (exists, no vault yet)
 │   ├── relay/               # Sends calls with the gas sponsored (exists)
 │   └── dashboard/           # Organization dashboard (planned)
 ├── packages/
@@ -32,8 +32,8 @@ galeon/
   [galeonprotocol.org](https://www.galeonprotocol.org). It holds no wallet code.
 - **`apps/app`** is the wallet that people receive and withdraw with. It is
   a client-only static web app: keys, notes and proofs stay on the device, and
-  no Galeon server sees them. It has to run on low-end devices. For now it runs
-  against a simulated vault inside the page. Its screens, its logic and the vault
+  no Galeon server sees them. It has to run on low-end devices. It needs a
+  deployed vault, and there is none yet. Its screens, its logic and the vault
   sit behind separate interfaces, so a contract or a new design replaces one part.
 - **`apps/dashboard`** will be the tool organizations use to send payouts and
   look after the accounts they manage for recipients.
@@ -50,8 +50,8 @@ galeon/
 
 - **What we publish runs on a deployed contract.** The app put online talks only to
   the vault on Base Sepolia. Simulated vaults exist only inside automated tests, so
-  nobody mistakes one for the product. The app on `main` still has its simulated
-  vault, and it isn't published until that is replaced.
+  nobody mistakes one for the product. The app isn't published until there is a
+  deployed vault.
 - **One vault at a time.** Each vault is its own crowd, so a second one leaves fewer
   people to hide among. A new vault opens when the current one is full, when a new
   version needs it, or when an organization has to keep its funds apart.

@@ -8,7 +8,7 @@ import type { VaultBinding } from '../../src/chain/binding.js'
 import { ChainVault } from '../../src/chain/chain-vault.js'
 import type { Network } from '../../src/chain/network.js'
 import { Rpc, type Transport, hexAddress } from '../../src/chain/rpc.js'
-import { ApprovalService, Organisation } from '../../src/demo/organisation.js'
+import { ApprovalService, Organisation } from './organisation.js'
 import { Account } from './account.js'
 
 export interface Settings {
@@ -102,4 +102,28 @@ export async function commands(s: Settings) {
     },
     approve: (tx: string): Promise<boolean> => service.review(tx.replace(/^0x/, '')),
   }
+}
+
+/**
+ * Reads the vault as the app does: the chain, the summary, every event and an owner record. Sends
+ * nothing, so it can't tell whether the calls, the errors, the token, the version or the
+ * configuration are right.
+ */
+export async function checkNetwork(
+  s: Pick<Settings, 'network' | 'transport' | 'binding'>
+): Promise<string> {
+  const { network, transport, binding } = s
+  const chain = await transport('eth_chainId', [])
+  if (chain !== '0x' + network.identity.chain.toString(16)) {
+    throw new Error(`the endpoint is on chain ${Number(chain)}, not ${network.identity.chain}`)
+  }
+  const sender = { send: () => Promise.reject(new Error('a check sends nothing')) }
+  const rpc = new Rpc(transport, network.logRange)
+  const vault = new ChainVault({ network, rpc, binding, sender, approvals: async () => [] })
+  const { log } = await vault.history()
+  const registered = latestKeys(log)
+  // Nobody has address 1, so without registrations its record has to be empty.
+  const { owner, pub } = registered.at(-1) ?? { owner: 1n, pub: undefined }
+  if ((await vault.viewingKey(owner)) !== pub) throw new Error('the owner record does not match')
+  return `ok: ${log.length} events, ${registered.length} people registered`
 }

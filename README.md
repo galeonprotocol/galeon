@@ -43,7 +43,7 @@ This is the 2027 design. Of its new contracts, only the [first test vault](./pac
 ```
 galeon/
 ├── apps/
-│   ├── app/                 # Recipient app in Spanish, against a simulated vault
+│   ├── app/                 # Recipient app in Spanish, for a test vault
 │   ├── relay/               # Sends people's calls to the test vault, with the gas sponsored
 │   └── site/                # Public site (galeonprotocol.org)
 ├── packages/
@@ -103,7 +103,7 @@ pnpm test         # Run tests
 | [Vault ABI](./packages/vault-abi)                   | ABI of the first test vault, not audited    |
 | [Wallet core](./packages/wallet-core)               | Prototype for the 2027 design, not reviewed |
 | [Stealth](./packages/stealth)                       | ERC-5564 scheme 1, not audited              |
-| [App](./apps/app)                                   | Demo with a simulated vault, not reviewed   |
+| [App](./apps/app)                                   | For a test network only, not reviewed       |
 | [Relay](./apps/relay)                               | Testnet only, not deployed, not audited     |
 | [Site](./apps/site)                                 | Public site                                 |
 | `packages/eslint-config`                            | Shared tooling                              |

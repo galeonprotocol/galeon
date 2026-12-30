@@ -114,14 +114,9 @@ p .sentence {
 .quiet {
   background: var(--soft);
 }
-.main:active:not([aria-disabled='true']),
-.quiet:active:not([aria-disabled='true']) {
+.main:active,
+.quiet:active {
   transform: scale(0.975);
-}
-.main[aria-disabled='true'],
-.quiet[aria-disabled='true'] {
-  opacity: 0.55;
-  cursor: default;
 }
 .link {
   min-height: 48px;

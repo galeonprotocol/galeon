@@ -50,11 +50,10 @@ const Moving = ({ text }: { text: string }) => (
   </>
 )
 
-function News({ state: { wallet, paying } }: { state: AppState }) {
+function News({ state: { wallet } }: { state: AppState }) {
   const t = useUi().texts.home
   const reviewing = wallet.balance > wallet.available
   if (reviewing && wallet.available === 0n) return <Moving text={t.reviewing} />
-  if (paying) return <Moving text={reviewing ? t.partReady : t.coming} />
   if (wallet.balance === 0n) {
     return (
       <>
@@ -81,31 +80,21 @@ interface HomeProps {
 
 function Actions({ app, state, screen }: HomeProps) {
   const t = useUi().texts.home
-  const problem = screen.problem ?? state.paymentProblem
-  const canWithdraw = !screen.problem && !state.outdated && state.wallet.available > 0n
+  const { problem } = screen
+  const canWithdraw = !problem && !state.outdated && state.wallet.available > 0n
   return (
     <>
       {problem && <Button onClick={() => app.home()} text={t.check} />}
-      {canWithdraw && (
-        <Button quiet={!!problem} onClick={() => app.openWithdraw()} text={t.withdraw} />
-      )}
-      {app.simulated && (
-        <Button
-          quiet={canWithdraw || !!problem}
-          disabled={state.paying}
-          onClick={() => app.receive()}
-          text={t.receive}
-        />
-      )}
+      {canWithdraw && <Button onClick={() => app.openWithdraw()} text={t.withdraw} />}
     </>
   )
 }
 
 export function Home({ app, state, screen }: HomeProps) {
   const t = useUi().texts.home
-  const problem = screen.problem ?? state.paymentProblem
+  const { problem } = screen
   // While it is read again nobody knows the balance, so the old one isn't shown.
-  const updating = state.outdated && !screen.problem
+  const updating = state.outdated && !problem
   const known = !state.outdated
   const { balance } = state.wallet
   const [shown, setShown] = useState(false)
@@ -117,7 +106,7 @@ export function Home({ app, state, screen }: HomeProps) {
   }, [shown])
   return (
     <Page
-      {...{ app, look: 'home', topic: 'home', title: t.title, quietTitle: true }}
+      {...{ look: 'home', topic: 'home', title: t.title, quietTitle: true }}
       actions={<Actions {...{ app, state, screen }} />}
     >
       {/* A screen reader says the balance when it shows, before it covers itself again. */}
@@ -131,15 +120,12 @@ export function Home({ app, state, screen }: HomeProps) {
         {!updating && !problem && <News state={state} />}
       </div>
       {known && state.wallet.setAside > 0 && <Text text={t.setAside} />}
-      {screen.problem && <Text text={t.outdated} />}
-      {state.paymentProblem && <Text text={t.paymentLost} />}
+      {problem && <Text text={t.outdated} />}
       <Alert problem={problem} />
-      {!app.simulated && (
-        <div>
-          <Text text={t.address} />
-          <p class="code">{app.address}</p>
-        </div>
-      )}
+      <div>
+        <Text text={t.address} />
+        <p class="code">{app.address}</p>
+      </div>
     </Page>
   )
 }

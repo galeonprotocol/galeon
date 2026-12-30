@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import type { CircuitFiles } from '@galeon/prover'
 import { render } from 'preact'
 import { App, type AppState } from './app/app.js'
 import { connect } from './chain/connect.js'
-import { type Manifest, startDemo } from './demo/demo.js'
+import { deployment } from './chain/deployment.js'
 import { cannotStart, Root } from './ui/screens.js'
 import { pickLanguage } from './ui/texts/index.js'
 import '@fontsource/atkinson-hyperlegible-next/latin-400.css'
@@ -12,10 +13,8 @@ import './ui/styles/withdraw.css'
 import './ui/styles/screens.css'
 import './ui/styles/wide.css'
 
-/** Hashes and verification keys of the circuits, fixed when the app is built. */
-declare const __CIRCUITS__: Manifest
-/** The content of network.json, or `null` for the simulated vault. */
-declare const __NETWORK__: unknown
+/** Addresses and hashes of the files a withdrawal needs, fixed when the app is built. */
+declare const __WITHDRAWAL_FILES__: CircuitFiles
 
 const ARKWORKS = '/arkworks/prover.js'
 const CHECK_EVERY_MS = 5000
@@ -33,9 +32,9 @@ const leave = () => {
 }
 
 async function start(): Promise<void> {
-  const services = __NETWORK__
-    ? connect(__NETWORK__, __CIRCUITS__, ARKWORKS)
-    : await startDemo(__CIRCUITS__, ARKWORKS)
+  // Some browsers have no cryptography, or only on secure pages. Better said now than after a tap.
+  if (!globalThis.crypto?.subtle) throw new Error('no Web Crypto')
+  const services = connect(deployment, __WITHDRAWAL_FILES__, ARKWORKS)
   const draw = (state: AppState) => {
     root.dataset.engine = services.prover.engine // for the browser test and for checking a phone
     if (app) render(<Root {...{ app, state, language, leave }} />, root)
@@ -44,7 +43,7 @@ async function start(): Promise<void> {
   app = opened
   root.replaceChildren() // the loading message
   draw(opened.state)
-  if (!opened.simulated) setInterval(() => void opened.check(), CHECK_EVERY_MS)
+  setInterval(() => void opened.check(), CHECK_EVERY_MS)
   // Nothing is stored, so leaving ends the wallet. The browser asks first.
   addEventListener('beforeunload', askFirst)
 }

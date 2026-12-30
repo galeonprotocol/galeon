@@ -8,7 +8,8 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import type { CircuitName, Proof, Prover } from '@galeon/wallet-core'
 import { wtns } from 'snarkjs'
-import { circuitFile, nodeProver } from '../scripts/lib/prover.js'
+import { keyFile } from '../scripts/lib/keys.js'
+import { nodeProver } from '../scripts/lib/prover.js'
 
 const program = fileURLToPath(
   new URL('../../../packages/prover/rust/target/release/prove', import.meta.url)
@@ -32,7 +33,7 @@ class Program {
   readonly #waiting: Waiting[] = []
 
   constructor(circuit: CircuitName) {
-    this.#child = spawn(program, [circuitFile(`${circuit}.zkey`)])
+    this.#child = spawn(program, [keyFile(`${circuit}.zkey`)])
     const { stdin, stdout, stderr } = this.#child
     createInterface({ input: stdout }).on('line', (line) => {
       const { error, ...proof } = JSON.parse(line)
@@ -66,7 +67,7 @@ const programs = new Map<CircuitName, Program>()
 const rustProver: Prover = {
   async prove(circuit, input) {
     const witness: { type: 'mem'; data?: Uint8Array } = { type: 'mem' }
-    await wtns.calculate(input, circuitFile(`${circuit}.wasm`), witness)
+    await wtns.calculate(input, keyFile(`${circuit}.wasm`), witness)
     if (!witness.data) throw new Error('no witness')
     const running = programs.get(circuit) ?? new Program(circuit)
     programs.set(circuit, running)

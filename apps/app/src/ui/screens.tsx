@@ -21,7 +21,7 @@ function Start({ app, screen }: Props<'start'>) {
   const t = useUi().texts.start
   return (
     <Page
-      {...{ app, look: 'start', topic: 'start', title: t.title, canExit: false }}
+      {...{ look: 'start', topic: 'start', title: t.title, canExit: false }}
       actions={<Button onClick={() => app.create()} text={t.create} />}
     >
       <Text text={t.body} />
@@ -39,7 +39,7 @@ const SLOW_AFTER = 13
  */
 const inkAfter = (seconds: number) => 0.95 * (1 - Math.exp(-seconds / 5))
 
-function Wait({ app, screen: { task } }: Props<'wait'>) {
+function Wait({ screen: { task } }: Props<'wait'>) {
   const { texts } = useUi()
   const t = texts.wait
   const [seconds, setSeconds] = useState(0)
@@ -52,7 +52,7 @@ function Wait({ app, screen: { task } }: Props<'wait'>) {
   const usual = step === 'create' || step === 'check' ? t.seconds : t.usual
   return (
     <Page
-      {...{ app, look: 'wait', topic: task === 'create' ? 'start' : 'wait', title: t[step] }}
+      {...{ look: 'wait', topic: task === 'create' ? 'start' : 'wait', title: t[step] }}
       canExit={false}
       filled={inkAfter(seconds)}
     >
@@ -68,10 +68,12 @@ function Wait({ app, screen: { task } }: Props<'wait'>) {
   )
 }
 
-function Stopped({ app, screen: { problem, sent, amount } }: Props<'stopped'>) {
+function Stopped({ app, screen: { problem, sent, amount, unchecked } }: Props<'stopped'>) {
   const { texts, money } = useUi()
   const t = texts.stopped
   const unknown = problem === 'unknown'
+  // All of it was seen in the vault, and the last look failed.
+  const unsure = unknown && sent === amount
   const actions = (
     <>
       <Button onClick={() => app.retry()} text={unknown ? t.check : t.retry} />
@@ -80,13 +82,17 @@ function Stopped({ app, screen: { problem, sent, amount } }: Props<'stopped'>) {
   )
   return (
     <Page
-      {...{ app, look: 'result', topic: 'wait', actions, canExit: !unknown }}
-      title={unknown ? t.unknownTitle : t.title}
+      {...{ look: 'result', topic: 'wait', actions, canExit: !unknown }}
+      title={unsure ? t.unsureTitle : unknown ? t.unknownTitle : t.title}
       filled={unknown || sent > 0n ? 0.85 : 0.3}
     >
-      <Alert problem={problem} />
+      <Alert problem={unsure ? undefined : problem} />
       {sent > 0n && <Text strong text={t.partSent(money(sent), money(amount))} />}
-      {sent > 0n && problem !== 'spent' && <Text text={unknown ? t.restUnknown : t.restKept} />}
+      {unsure && <Text text={t.unsure} />}
+      {unchecked && !unsure && <Text text={t.unchecked} />}
+      {sent > 0n && !unsure && problem !== 'spent' && (
+        <Text text={unknown ? t.restUnknown : t.restKept} />
+      )}
       {sent === 0n && !unknown && problem !== 'spent' && <Text text={t.nothingSent} />}
     </Page>
   )
@@ -97,7 +103,7 @@ function Done({ app, state, screen }: Props<'done'>) {
   const t = texts.done
   return (
     <Page
-      {...{ app, look: 'result', topic: 'withdraw', title: t.title, filled: 1 }}
+      {...{ look: 'result', topic: 'withdraw', title: t.title, filled: 1 }}
       actions={<Button onClick={() => app.home()} text={t.close} />}
     >
       <Amount value={screen.amount} />

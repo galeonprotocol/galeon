@@ -60,6 +60,35 @@ export interface WithdrawArgs extends WithdrawTerms {
   readonly proof: Proof
 }
 
+/** Every function in `T`, by name. The type checker asks for the ones that are missing here. */
+type Functions<T> = {
+  readonly [K in keyof T]: T[K] extends (...args: never[]) => unknown ? 'function' : Functions<T[K]>
+}
+const FUNCTIONS: Functions<VaultBinding> = {
+  summary: { encode: 'function', decode: 'function' },
+  owner: { encode: 'function', decode: 'function' },
+  encodeRegister: 'function',
+  encodeWithdraw: 'function',
+  encodeDeposit: 'function',
+  encodeApprovals: 'function',
+  decodeLog: 'function',
+  reason: 'function',
+}
+
+/** The first function that `binding` lacks, such as `summary.encode`. */
+export function missingIn(binding: unknown, wanted: object = FUNCTIONS): string | undefined {
+  const has = (binding ?? {}) as Record<string, unknown>
+  for (const [name, kind] of Object.entries(wanted)) {
+    if (typeof kind === 'string') {
+      if (typeof has[name] !== kind) return name
+      continue
+    }
+    const inner = missingIn(has[name], kind)
+    if (inner) return `${name}.${inner}`
+  }
+  return undefined
+}
+
 /** Encodes calls and decodes answers. Pure: it sends nothing. Data is hex with `0x`. */
 export interface VaultBinding {
   summary: { encode(): string; decode(data: string): Summary }

@@ -7,6 +7,7 @@ import type { Vault } from '../vault/vault.js'
 import { WalletSession, type WalletView, newPhrase } from '../wallet/wallet-session.js'
 import { SMALL_PAYMENT } from '../wallet/settings.js'
 import { type Progress, Withdrawal } from '../wallet/withdrawal.js'
+import { choose } from '../wallet/choose.js'
 import { formatAddress, parseAddress, parseAmount } from './format.js'
 import { type Problem, problemOf } from './problem.js'
 
@@ -32,6 +33,8 @@ export type Screen =
       readonly problem: Problem
       readonly sent: bigint
       readonly amount: bigint
+      /** The app couldn't look again whether the chain still has what was sent. */
+      readonly unchecked?: boolean
     }
   | { readonly name: 'done'; readonly amount: bigint; readonly destination: bigint }
 
@@ -40,10 +43,6 @@ export interface AppState {
   readonly wallet: WalletView
   /** The balance is from before something the person did, and hasn't been read again yet. */
   readonly outdated: boolean
-  /** A test payment was asked for and isn't approved yet. */
-  readonly paying: boolean
-  /** Why the last test payment couldn't be followed to the end. */
-  readonly paymentProblem?: Problem
 }
 
 export interface WithdrawForm {
@@ -59,15 +58,16 @@ export interface Services {
   readonly prover: Prover
   /** Downloads what a withdrawal needs, so that it doesn't have to wait for it. */
   prepare?(): Promise<void>
-  /**
-   * Asks the simulated organisation for a payment. Resolves once it is in the vault, waiting for
-   * approval. On a network nobody can: payments come from outside.
-   */
-  pay?(owner: bigint, value: bigint): Promise<{ readonly approved: Promise<void> }>
 }
 
-export const TEST_PAYMENT = 75_000_000n
-const EMPTY: WalletView = { balance: 0n, available: 0n, small: 0n, payments: [], setAside: 0 }
+const EMPTY: WalletView = {
+  balance: 0n,
+  available: 0n,
+  small: 0n,
+  payments: [],
+  setAside: 0,
+  notes: [],
+}
 
 const offerOf = ({ available, small }: WalletView): Offer => ({ all: available - small, small })
 
@@ -76,7 +76,7 @@ export class App {
   readonly smallPayment: bigint
   readonly #services: Services
   readonly #changed: (state: AppState) => void
-  #state: AppState = { screen: { name: 'start' }, wallet: EMPTY, outdated: false, paying: false }
+  #state: AppState = { screen: { name: 'start' }, wallet: EMPTY, outdated: false }
   #session: WalletSession | undefined
   #checking = false
   #asked = 0
@@ -94,11 +94,6 @@ export class App {
     this.smallPayment = smallPayment
     this.#services = { ...services, vault: withLimits(services.vault, limits) }
     this.#changed = changed
-  }
-
-  /** Whether the vault is simulated or on a test network. Every screen says which. */
-  get simulated(): boolean {
-    return this.#services.pay !== undefined
   }
 
   /** What someone needs to pay this person. */
@@ -134,23 +129,6 @@ export class App {
     }
   }
 
-  /** Asks the simulated organisation for a payment and follows it until it is approved. */
-  async receive(): Promise<void> {
-    const session = this.#session
-    const { pay } = this.#services
-    if (!session || !pay || this.#state.paying) return
-    this.#set({ paying: true, paymentProblem: undefined })
-    try {
-      const { approved } = await pay(session.owner, TEST_PAYMENT)
-      await this.#refresh(session)
-      await approved
-      await this.#refresh(session)
-      this.#set({ paying: false })
-    } catch (err) {
-      this.#set({ paying: false, paymentProblem: problemOf(err) })
-    }
-  }
-
   /** Goes home, except while something is running or an answer is missing. */
   async home(): Promise<void> {
     const { screen } = this.#state
@@ -158,7 +136,7 @@ export class App {
     if (screen.name === 'stopped' && screen.problem === 'unknown') return
     this.#withdrawal = undefined
     this.#outdate()
-    this.#set({ screen: { name: 'home' }, paymentProblem: undefined })
+    this.#show({ name: 'home' })
     await this.#refresh(this.#session).catch((err: unknown) => {
       if (this.#state.screen.name === 'home' && this.#state.outdated) {
         this.#show({ name: 'home', problem: problemOf(err) })
@@ -215,6 +193,16 @@ export class App {
     await this.#run()
   }
 
+  /** How many transfers a withdrawal takes, by the balance on the screen. */
+  transfers({ amount, small }: Pick<WithdrawForm, 'amount' | 'small'>): number {
+    const value = amount === 'all' ? 'all' : parseAmount(amount)
+    try {
+      return value ? choose(this.#state.wallet.notes, value, small).length : 0
+    } catch {
+      return 0 // sending says what is wrong
+    }
+  }
+
   /** Carries on with a withdrawal that stopped, from where it was. */
   async retry(): Promise<void> {
     const { screen } = this.#state
@@ -234,7 +222,9 @@ export class App {
     try {
       await run.run((task) => this.#show({ name: 'wait', task }))
     } catch (err) {
-      return this.#show({ name: 'stopped', problem: problemOf(err), sent: run.sent, amount })
+      const { sent, unchecked } = run
+      const problem = problemOf(err)
+      return this.#show({ name: 'stopped', problem, sent, amount, ...(unchecked && { unchecked }) })
     }
     this.#withdrawal = undefined
     // A read from before this moment may still count the money that just left.

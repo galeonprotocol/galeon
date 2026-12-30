@@ -1,7 +1,7 @@
 # Dependency inventory
 
 Run `pnpm install --frozen-lockfile` and `pnpm inventory` at the repository root.
-[Machine-readable inventory](dependencies.jsonl) covers 518 external package versions.
+[Machine-readable inventory](dependencies.jsonl) covers 519 external package versions.
 Each record lists the declared license and flags. The `prod` array lists workspaces that use the
 version directly or transitively in production. The `dev` array lists those using it only in
 development. Linked workspaces have their own rows.

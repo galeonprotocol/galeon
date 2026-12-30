@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A vault in memory, for tests and as a backup for the demo. No chain and no money. It checks
-// every proof and signature for real, against the same formats a deployed vault uses.
+// A vault in memory, for tests only. No chain and no money. It checks every proof and
+// signature for real, against the same formats a deployed vault uses.
 import {
   type AdmitEvent,
   type DepositEvent,
@@ -33,7 +33,7 @@ import {
   type VaultHistory,
   type WithdrawCall,
   withdrawTerms,
-} from './vault.js'
+} from '../../src/vault/vault.js'
 import type { Verify } from './verifier.js'
 
 export interface SimulatedVaultOptions {

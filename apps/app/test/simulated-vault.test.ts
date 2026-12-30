@@ -14,15 +14,15 @@ import {
   withdrawContext,
 } from '@galeon/wallet-core'
 import { describe, expect, it, vi } from 'vitest'
-import { ApprovalService, Organisation } from '../src/demo/organisation.js'
-import { SimulatedVault } from '../src/vault/simulated-vault.js'
+import { ApprovalService, Organisation } from '../scripts/lib/organisation.js'
+import { SimulatedVault } from './double/simulated-vault.js'
 import {
   type DepositCall,
   type SignKeys,
   type WithdrawCall,
   withdrawTerms,
 } from '../src/vault/vault.js'
-import { groth16Verifier } from '../src/vault/verifier.js'
+import { groth16Verifier } from './double/verifier.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
 import { VAULT, PAYER, SHOP, USDC, altered, prover, refusal, verify, world } from './setup.js'
 

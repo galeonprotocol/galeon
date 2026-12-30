@@ -2,7 +2,6 @@
 // The frame every screen shares: the notice, the engraving, the actions and the tools.
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import type { App } from '../app/app.js'
 import { useUi } from './context.js'
 import { Engraving } from './engraving.js'
 import { Icon } from './icons.js'
@@ -131,7 +130,6 @@ function Dock({ topic, back, canExit }: DockProps) {
 export type Step = 'amount' | 'destination' | 'review'
 
 export interface PageProps {
-  readonly app: App
   /** `wait` puts everything in the middle, and `task` leaves the engraving in the background. */
   readonly look: 'start' | 'home' | 'task' | 'wait' | 'result'
   readonly title: string
@@ -149,7 +147,7 @@ export interface PageProps {
   readonly children?: ComponentChildren
 }
 
-export function Page({ app, look, title, topic, step, filled, ...rest }: PageProps) {
+export function Page({ look, title, topic, step, filled, ...rest }: PageProps) {
   const { texts, language } = useUi()
   const heading = useRef<HTMLHeadingElement>(null)
   const spoken = useRef(language)
@@ -161,7 +159,7 @@ export function Page({ app, look, title, topic, step, filled, ...rest }: PagePro
   return (
     <div class={`page ${look}`} data-step={step}>
       <p class="notice" id="notice">
-        <Phrases text={app.simulated ? texts.simulated : texts.testNetwork} />
+        <Phrases text={texts.testNetwork} />
       </p>
       <div class="body">
         <main>

@@ -6,14 +6,14 @@ import { inspect } from 'node:util'
 import { Transaction, addr } from 'micro-eth-signer'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Account } from '../scripts/lib/account.js'
-import { commands, readApprovals } from '../scripts/lib/commands.js'
+import { checkNetwork, commands, readApprovals } from '../scripts/lib/commands.js'
+import { nodeProver } from '../scripts/lib/prover.js'
 import { App } from '../src/app/app.js'
 import { formatAddress } from '../src/app/format.js'
-import { connect } from '../src/chain/connect.js'
 import { type Call, type Transport, hexAddress } from '../src/chain/rpc.js'
-import { SimulatedVault } from '../src/vault/simulated-vault.js'
+import { SimulatedVault } from './double/simulated-vault.js'
 import type { ConnectionError } from '../src/vault/vault.js'
-import { chainOver, jsonBinding } from './chain-double.js'
+import { chainOver, jsonBinding, pack, unpack } from './double/chain.js'
 import { SHOP, USDC, VAULT, prover, refusal, verify } from './setup.js'
 
 const [payer, publisher] = [1, 2].map(() => addr.random().privateKey)
@@ -84,7 +84,9 @@ async function organisation(bend: (real: Transport) => Transport = (real) => rea
     ...{ ...net.chain.network, rpcUrl: '', logRange: 100, approvalsUrl: '', senderUrl: '' },
   }
   const run = await commands({
-    ...{ network, transport: bend(net.transport), binding: jsonBinding, prover, approvalsFile },
+    ...{ network, transport: bend(net.transport), binding: jsonBinding, approvalsFile },
+    // The script's own prover.
+    ...{ prover: nodeProver },
     ...{ payerKey: payer, publisherKey: publisher, approvalSeed: '0x' + '07'.repeat(32) },
   })
   return { ...net, run }
@@ -94,7 +96,6 @@ describe('paying from the command line', () => {
   it('pays the last person registered, approves it, and the person withdraws', async () => {
     const { vault, chain, run, from, allowed } = await organisation()
     const app = new App({ vault: chain.connect(), prover }, () => {})
-    expect(app.simulated).toBe(false)
     expect(await refusal(run.lastOwner())).toBe('unregistered')
     expect(await refusal(run.pay(5n, USDC))).toBe('unregistered')
     await app.create()
@@ -158,6 +159,53 @@ describe('paying from the command line', () => {
   })
 })
 
+describe('checking a deployment', () => {
+  const network = async () => {
+    const { chain, transport, vault } = node()
+    const settings = {
+      ...chain.network,
+      ...{ rpcUrl: '', logRange: 100, approvalsUrl: '', senderUrl: '' },
+    }
+    const check = (change: object = {}, through: Transport = transport) =>
+      checkNetwork({
+        network: { ...settings, ...change },
+        transport: through,
+        binding: jsonBinding,
+      })
+    return { chain, transport, vault, check }
+  }
+
+  it('reads the vault as the app does, and sends nothing', async () => {
+    const { chain, check, vault } = await network()
+    expect(await check()).toBe('ok: 0 events, 0 people registered')
+    await new App({ vault: chain.connect(), prover }, () => {}).create()
+    expect(await check()).toBe('ok: 1 events, 1 people registered')
+    expect((await vault.history()).log).toHaveLength(1)
+  })
+
+  it('notices another chain, a late start block and a wrong owner record', async () => {
+    const { chain, check, transport } = await network()
+    await new App({ vault: chain.connect(), prover }, () => {}).create()
+    await expect(check({ identity: { ...VAULT, chain: 1n } })).rejects.toThrow('not 1')
+    expect(await refusal(check({ startBlock: 2 }))).toBe('final state')
+    const wrong: Transport = async (method, params) => {
+      const answer = await transport(method, params)
+      const { data } = (params[0] ?? {}) as { data?: string }
+      const owner = method === 'eth_call' && unpack(data!).name === 'owner'
+      return owner ? pack({ nonce: 0n }) : answer
+    }
+    await expect(check({}, wrong)).rejects.toThrow('owner record')
+    // Also before anyone registered.
+    const { check: early, transport: empty } = await network()
+    const somebody: Transport = async (method, params) => {
+      const { data } = (params[0] ?? {}) as { data?: string }
+      const owner = method === 'eth_call' && unpack(data!).name === 'owner'
+      return owner ? pack({ keys: { pub: 'ab' }, nonce: 0n }) : empty(method, params)
+    }
+    await expect(early({}, somebody)).rejects.toThrow('owner record')
+  })
+})
+
 describe('an account', () => {
   it('gives each transaction its own number', async () => {
     const { transport, nonces } = node()
@@ -178,8 +226,4 @@ describe('an account', () => {
     expect(chain.seen).toEqual([])
     expect(inspect(account)).not.toContain(payer.slice(2))
   })
-})
-
-it('cannot connect to a network without the contract ABI', () => {
-  expect(() => connect({}, { transact_1x1: {} as never }, '')).toThrow('no contract ABI')
 })

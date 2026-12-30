@@ -10,16 +10,13 @@ interface ButtonProps {
   readonly text: string
   readonly onClick: () => void
   readonly quiet?: boolean
-  readonly disabled?: boolean
 }
 
-/** While it is off it keeps the focus, so that a screen reader doesn't lose its place. */
-export const Button = ({ text, onClick, quiet = false, disabled = false }: ButtonProps) => (
+export const Button = ({ text, onClick, quiet = false }: ButtonProps) => (
   <button
     type="button"
     class={quiet ? 'quiet' : 'main'}
-    aria-disabled={disabled}
-    onClick={disabled ? undefined : onClick}
+    onClick={onClick}
     // Holding Enter would press it again and again, also after it turns into another button.
     onKeyDown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()}
   >

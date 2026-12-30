@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What the app needs from a vault, whether it is a contract or the simulated one.
+// What the app needs from a vault, whether it is a deployed contract or the double of the tests.
 import {
   type DepositTerms,
   type Proof,

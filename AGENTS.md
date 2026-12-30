@@ -17,7 +17,7 @@ design.
 ## Repository map
 
 - `apps/site`: public site (galeonprotocol.org). No wallet code.
-- `apps/app`: recipient app. It has a simulated vault until the contract is connected, and isn't published before that.
+- `apps/app`: recipient app in Spanish, for a vault on a test network.
 - `apps/relay`: service that sends people's calls to the test vault while a paymaster pays the gas.
 - `packages/wallet-core`: wallet logic for the 2027 vault (keys, notes, scan,
   restore on BLS12-381).
@@ -205,7 +205,7 @@ pnpm --filter @galeon/wallet-core typecheck       # also @galeon/stealth, @galeo
 pnpm --filter @galeon/site build
 pnpm --filter @galeon/relay test:coverage         # needs a local chain; its README lists the rest
 pnpm --filter @galeon/prover build:wasm           # needs Rust; its README lists the rest
-pnpm --filter @galeon/app test:coverage           # needs circuits; its README lists the rest
+pnpm --filter @galeon/app test:coverage           # needs the circuit files; its README lists the rest
 pnpm --filter @galeon/circuits test:coverage      # needs wallet-core built; its README lists the rest
 pnpm exec prettier --check <changed files>
 node --test scripts/*.test.mjs

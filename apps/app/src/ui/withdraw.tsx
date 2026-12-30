@@ -100,7 +100,7 @@ function AmountStep(props: StepProps) {
   const action = <Button onClick={next} text={amount ? t.nextWith(money(amount)) : t.next} />
   return (
     <Page
-      {...{ app, look: 'task', topic: 'withdraw', step: 'amount', title: t.title }}
+      {...{ look: 'task', topic: 'withdraw', step: 'amount', title: t.title }}
       back={() => app.home()}
       actions={action}
     >
@@ -185,7 +185,7 @@ function DestinationStep({ app, screen, draft, used, problem, tries, change, go 
   )
   return (
     <Page
-      {...{ app, look: 'task', topic: 'withdraw', step: 'destination', title }}
+      {...{ look: 'task', topic: 'withdraw', step: 'destination', title }}
       back={() => go('amount')}
       actions={actions}
     >
@@ -221,14 +221,14 @@ function ReviewStep({ app, state, screen, draft, problem, tries, go }: StepProps
   const { texts, money } = useUi()
   const t = texts.withdraw
   const amount = sends(screen, draft) ?? 0n
-  const send = () => {
-    const { all, typed, small, destination } = draft
-    void app.withdraw({ amount: all ? 'all' : typed, small, destination })
-  }
+  const { all, typed, small, destination } = draft
+  const form = { amount: all ? 'all' : typed, small, destination }
+  const send = () => void app.withdraw(form)
+  const transfers = app.transfers(form)
   const action = <Button onClick={send} text={t.submit(money(amount))} />
   return (
     <Page
-      {...{ app, look: 'task', topic: 'withdraw', step: 'review', title: t.review }}
+      {...{ look: 'task', topic: 'withdraw', step: 'review', title: t.review }}
       back={() => go('destination')}
       actions={action}
     >
@@ -237,6 +237,7 @@ function ReviewStep({ app, state, screen, draft, problem, tries, go }: StepProps
         <WholeAddressRow name={t.to} address={parseAddress(draft.destination) ?? 0n} />
         <Row name={t.left} value={texts.usdc(money(state.wallet.balance - amount))} />
       </div>
+      {transfers > 1 && <Text text={t.transfers(transfers)} />}
       <Text text={t.final} />
       <Alert {...{ problem, tries }} />
     </Page>

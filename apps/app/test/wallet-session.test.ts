@@ -18,7 +18,7 @@ describe('receiving', () => {
     const { organisation, approvals, wallet } = await world()
     const ana = await wallet()
     expect(await ana.view()).toEqual({
-      ...{ balance: 0n, available: 0n, small: 0n, payments: [], setAside: 0 },
+      ...{ balance: 0n, available: 0n, small: 0n, payments: [], setAside: 0, notes: [] },
     })
 
     const tx = await organisation.pay(ana.owner, 75n * USDC)
@@ -28,7 +28,12 @@ describe('receiving', () => {
     expect(await refusal(ana.plan(USDC))).toBe('waiting for approval')
 
     expect(await approvals.review(tx)).toBe(true)
-    expect(await ana.view()).toMatchObject({ available: 75n * USDC })
+    const ready = await ana.view()
+    const note = { nullifier: expect.any(BigInt), approved: true, small: false }
+    // Only what choosing needs. The note's secret stays in the wallet.
+    const notes = [{ ...note, note: { value: 75n * USDC } }]
+    expect(ready).toMatchObject({ available: 75n * USDC })
+    expect(ready.notes).toEqual(notes)
   })
 
   it('counts small payments and what is left of them apart, but not the rest of others', async () => {

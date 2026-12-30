@@ -165,6 +165,9 @@ jobs:
     # It uses the provers that job builds, for the browser and for the tests.
     needs: test-prover
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # for the circuit files of another run
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -176,33 +179,16 @@ jobs:
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
-      # Throwaway keys take minutes to make, so they are made once and cached. They are only
-      # for the simulated vault. Published keys will replace them:
-      # https://github.com/galeonprotocol/galeon/issues/92
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # The published test keys of packages/circuits. Their hashes are checked when they are used.
+      - name: Find the circuit files
         id: circuits
+        run: echo "run=$(jq -er .run packages/circuits/keys/manifest.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: apps/app/public/circuits
-          key: circuits-${{ hashFiles('research/2027/bls12-381/build.mjs', 'research/2027/bls12-381/common.mjs', 'research/2027/bls12-381/package-lock.json', 'apps/app/scripts/circuits.mjs') }}
-      - name: Install circom
-        if: steps.circuits.outputs.cache-hit != 'true'
-        working-directory: ${{ runner.temp }}
-        run: |
-          curl -fsSL --retry 3 https://github.com/iden3/circom/releases/download/v2.2.3/circom-linux-amd64 -o circom
-          echo '85342c7ff332d948df7c0c50ecf201e6129349aef550ce873f3c811b79fe53a3  circom' | sha256sum -c -
-          chmod +x circom
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - name: Build circuits and throwaway keys
-        if: steps.circuits.outputs.cache-hit != 'true'
-        run: |
-          npm ci --ignore-scripts --prefix research/2027/bls12-381
-          node research/2027/bls12-381/build.mjs deposit transact_1x1
-          pnpm --filter @galeon/app circuits
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.circuits.outputs.cache-hit != 'true'
-        with:
-          path: apps/app/public/circuits
-          key: ${{ steps.circuits.outputs.cache-primary-key }}
+          name: test-vault-setup
+          path: packages/circuits/.work/keys
+          run-id: ${{ steps.circuits.outputs.run }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: prover-wasm

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The one place that says which network and which vault the app talks to. It is checked when the
-// app is built, and trusted from then on: a vault can't vouch for itself.
+// Which network and which vault the app talks to. `deployment.ts` has the values. They are checked
+// when the app is built, and trusted from then on: a vault can't vouch for itself.
 import { type VaultIdentity, WalletError, vaultConfig } from '@galeon/wallet-core'
 import type { BlockTag } from './rpc.js'
 
@@ -21,31 +21,74 @@ export interface Network {
   readonly senderUrl: string
 }
 
+/**
+ * The chains the app may be built for. Their money isn't real, as every screen says, so a chain
+ * goes here only if that is true of it.
+ */
+export const TEST_CHAINS: ReadonlyMap<number, string> = new Map([
+  [84532, 'Base Sepolia'],
+  [31337, 'a chain on this computer'],
+])
+
 const refuse = (name: string): never => {
   throw new WalletError(`network ${name}`)
 }
 
-/** Every field of the file. Nothing else gets into the app. */
 export const NETWORK_FIELDS = [
-  ...['chain', 'vault', 'token', 'keystore', 'version', 'configId', 'startBlock'],
-  ...['readTag', 'rpcUrl', 'logRange', 'approvalsUrl', 'senderUrl'],
-]
+  'chain',
+  'vault',
+  'token',
+  'keystore',
+  'version',
+  'configId',
+  'startBlock',
+  'readTag',
+  'rpcUrl',
+  'logRange',
+  'approvalsUrl',
+  'senderUrl',
+] as const
+export type NetworkField = (typeof NETWORK_FIELDS)[number]
 
-/** Reads the configuration file. Addresses and `configId` are hex with `0x`. */
+const HOST = /^([a-z0-9-]+\.)+[a-z0-9-]+$/
+const PAGE = 'https://page.invalid'
+
+/** An `https` address, one on this computer, or a path on the app's own site. */
+function isEndpoint(value: string): boolean {
+  let url: URL
+  try {
+    url = value.startsWith('/') ? new URL(value, PAGE) : new URL(value)
+  } catch {
+    return false
+  }
+  if (url.username || url.password) return false
+  // `//host` starts like a path and goes to another site.
+  if (value.startsWith('/')) return url.origin === PAGE
+  if (url.hostname === 'localhost') return /^https?:$/.test(url.protocol)
+  return url.protocol === 'https:' && HOST.test(url.hostname)
+}
+
+/** Reads the fields of a deployment. Addresses and `configId` are hex with `0x`. */
 export function parseNetwork(json: unknown): Network {
   const file = (json ?? {}) as Record<string, unknown>
   const text = (name: string, form: RegExp): string => {
     const value = file[name]
     return typeof value === 'string' && form.test(value) ? value : refuse(name)
   }
-  const address = (name: string) => BigInt(text(name, /^0x[0-9a-f]{40}$/i))
+  const address = (name: string) => BigInt(text(name, /^0x[0-9a-f]{40}$/i)) || refuse(name)
   const count = (name: string, least: number): number => {
     const value = file[name]
     return Number.isSafeInteger(value) && Number(value) >= least ? Number(value) : refuse(name)
   }
-  const url = (name: string) => text(name, /^(https:\/\/|http:\/\/localhost[:/]|\/)/)
+  const url = (name: string) => {
+    // Without the slashes, a browser would take `https:host` for a path of the app's own site.
+    const value = text(name, /^(https?:\/\/|\/)[!-~]*$/)
+    return isEndpoint(value) ? value : refuse(name)
+  }
+  const chain = count('chain', 1)
+  if (!TEST_CHAINS.has(chain)) refuse('chain')
   const config = vaultConfig({
-    chain: BigInt(count('chain', 1)),
+    chain: BigInt(chain),
     vault: address('vault'),
     token: address('token'),
     version: BigInt(count('version', 1)),
