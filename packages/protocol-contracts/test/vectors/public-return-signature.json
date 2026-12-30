@@ -1,0 +1,43 @@
+{
+  "about": "One example of what an owner signs for a public return. The phrase is public. Never use it for funds.",
+  "signer": {
+    "phrase": "ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco abierto",
+    "language": "spanish",
+    "path": "m/44'/60'/843800056'/870100479'/934574806'/1113041909'/0/0",
+    "address": "0xf52E7BF0a435063eCaDa34081d6e302AE892b9A4"
+  },
+  "type": "PublicReturn(bytes32 configId,uint256 nullifier,uint256 fee,address feeRecipient,uint256 deadline)",
+  "typedData": {
+    "types": {
+      "EIP712Domain": [
+        { "name": "name", "type": "string" },
+        { "name": "version", "type": "string" },
+        { "name": "chainId", "type": "uint256" },
+        { "name": "verifyingContract", "type": "address" }
+      ],
+      "PublicReturn": [
+        { "name": "configId", "type": "bytes32" },
+        { "name": "nullifier", "type": "uint256" },
+        { "name": "fee", "type": "uint256" },
+        { "name": "feeRecipient", "type": "address" },
+        { "name": "deadline", "type": "uint256" }
+      ]
+    },
+    "primaryType": "PublicReturn",
+    "domain": {
+      "name": "Galeon",
+      "version": "1",
+      "chainId": 84532,
+      "verifyingContract": "0x1111111111111111111111111111111111111111"
+    },
+    "message": {
+      "configId": "0x8112b8f73692a6fe8f54035496fe4db688ec1762f907a667e5c2417e06822ae5",
+      "nullifier": "7",
+      "fee": "10000",
+      "feeRecipient": "0x4444444444444444444444444444444444444444",
+      "deadline": "1800003600"
+    }
+  },
+  "digest": "0x7fbe3428e461e4ef96370c89437f6116cc86349b4f85dee215c5dae5b846ffaa",
+  "signature": "0x0db7ba7b5ccf048b9e14f533364f887c369995a327beadca0a147f5f6388482b05630088ed4bfcfda7c9022ffbd15bbf7e0cb92946d0c51777c92d8824e923fc1b"
+}

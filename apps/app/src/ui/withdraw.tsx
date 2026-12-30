@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The withdrawal form, one question per screen. Each screen repeats what is already decided, so
 // there is no step indicator. It checks what it can on the way, and the app decides.
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import type { App, AppState, Offer, Screen } from '../app/app.js'
 import { formatAddress, parseAddress, parseAmount, testAddress } from '../app/format.js'
 import type { Problem } from '../app/problem.js'
 import { useUi } from './context.js'
 import { Page, type Step } from './page.js'
-import { Alert, Amount, Button, Message, Option, Row, Text, WholeAddressRow } from './parts.js'
+import {
+  about,
+  Alert,
+  Amount,
+  Button,
+  Message,
+  Option,
+  Row,
+  Text,
+  WholeAddressRow,
+} from './parts.js'
 
 export interface Draft {
   readonly all: boolean
@@ -52,6 +62,9 @@ const onEnter = (next: () => void) => ({
     next()
   },
 })
+
+/** As --settle in screens.css. */
+const SETTLE_MS = 500
 
 const mostOf = ({ all, small }: Offer, draft: Draft) => (draft.small ? all + small : all)
 /** What the draft sends, or `undefined` while the amount can't be read. */
@@ -98,7 +111,7 @@ function AmountStep(props: StepProps) {
           choose={() => change({ all: true })}
         />
         <Option
-          {...{ group: 'amount', title: t.part, label: t.part, hint: t.partHint, checked: !all }}
+          {...{ group: 'amount', title: t.part, hint: t.partHint, checked: !all }}
           choose={() => change({ all: false })}
         />
       </div>
@@ -109,6 +122,7 @@ function AmountStep(props: StepProps) {
             inputMode="decimal"
             autocomplete="off"
             aria-label={t.amount}
+            {...about(problem)}
             placeholder="0"
             value={draft.typed}
             {...onEnter(next)}
@@ -140,26 +154,34 @@ function DestinationStep({ app, screen, draft, used, problem, tries, change, go 
   const t = texts.withdraw
   const title = t.destination(money(sends(screen, draft) ?? 0n))
   const [repeats, setRepeats] = useState(false)
-  const type = (destination: string) => {
+  const [made, setMade] = useState(false)
+  const warnedAt = useRef(0)
+  const type = (destination: string, invented = false) => {
     setRepeats(false)
+    setMade(invented)
     change({ destination })
   }
   const next = () => {
     const destination = parseAddress(draft.destination)
     if (!destination) return go('destination', 'address')
     if (destination === parseAddress(app.address ?? '')) return go('destination', 'own address')
-    return used.has(destination) ? setRepeats(true) : go('review')
+    if (!used.has(destination)) return go('review')
+    warnedAt.current = performance.now()
+    setRepeats(true)
+  }
+  // A second tap meant for the button before it must not erase the address.
+  const another = () => {
+    if (performance.now() - warnedAt.current > SETTLE_MS) type('')
   }
   // The safe choice takes the place of the button before it, so that a second tap does no harm.
   const repeat = <Button quiet onClick={() => go('review')} text={t.repeat} />
-  const actions = repeats ? (
+  // It is the same button with another text, so that it keeps the focus.
+  const actions = (
     <>
-      {!isWide() && repeat}
-      <Button onClick={() => type('')} text={t.change} />
-      {isWide() && repeat}
+      {repeats && !isWide() && repeat}
+      <Button onClick={repeats ? another : next} text={repeats ? t.change : t.next} />
+      {repeats && isWide() && repeat}
     </>
-  ) : (
-    <Button onClick={next} text={t.next} />
   )
   return (
     <Page
@@ -176,15 +198,19 @@ function DestinationStep({ app, screen, draft, used, problem, tries, change, go 
           autocapitalize="none"
           spellcheck={false}
           aria-label={t.destinationName}
+          {...about(problem)}
           placeholder={t.placeholder}
           value={draft.destination}
           {...onEnter(next)}
           onInput={(e) => type(e.currentTarget.value.replace(/\s/g, ''))}
         />
-        <button type="button" class="link" onClick={() => type(formatAddress(testAddress()))}>
+        <button type="button" class="link" onClick={() => type(formatAddress(testAddress()), true)}>
           {t.made}
         </button>
       </div>
+      <p class="unseen" role="status">
+        {made && t.filled}
+      </p>
       <Alert {...{ problem, tries }} />
       <Message role="status" text={repeats ? t.used : undefined} />
     </Page>
@@ -237,7 +263,11 @@ export function Withdraw(props: Props) {
   const [at, setAt] = useState({ step: stepOf(screen.problem), problem: screen.problem, tries: 0 })
   const go = (step: Step, problem?: Problem) =>
     setAt(({ tries }) => ({ step, problem, tries: tries + 1 }))
+  // The first one is already in the state. Setting it again would make a screen reader repeat it.
+  const last = useRef(screen)
   useEffect(() => {
+    if (last.current === screen) return
+    last.current = screen
     if (screen.problem) go(stepOf(screen.problem), screen.problem)
   }, [screen])
   const change = (part: Partial<Draft>) => {

@@ -19,6 +19,7 @@ galeon/
 │   ├── circuits/            # Proof circuits and test keys (exists)
 │   ├── prover/              # Rust/WebAssembly prover (exists)
 │   ├── protocol-contracts/  # Contracts, separate authorship (exists)
+│   ├── vault-abi/           # Generated ABI of the test vault (exists)
 │   ├── eslint-config/       # Shared lint rules (exists)
 │   └── 0xbow/               # Upstream reference, uninitialized
 ├── research/2027/           # Feasibility runs
@@ -49,8 +50,8 @@ galeon/
 
 - **What we publish runs on a deployed contract.** The app put online talks only to
   the vault on Base Sepolia. Simulated vaults exist only inside automated tests, so
-  nobody mistakes one for the product. The app on `main` still has its simulated
-  vault, and it isn't published until that is replaced.
+  nobody mistakes one for the product. The app isn't published until there is a
+  deployed vault.
 - **One vault at a time.** Each vault is its own crowd, so a second one leaves fewer
   people to hide among. A new vault opens when the current one is full, when a new
   version needs it, or when an organization has to keep its funds apart.
@@ -91,6 +92,8 @@ reworking it:
 - **`packages/protocol-contracts`** is the contract workspace. Only the
   designated contract author writes code there, in an isolated checkout, as
   [CONTRIBUTING.md](../CONTRIBUTING.md) describes. Other work doesn't open it.
+- **`packages/vault-abi`** is the ABI of the first test vault, for the app and
+  the relay. The contract workspace generates it, so nobody edits it by hand.
 - **`packages/0xbow`** is the upstream submodule, kept for reference and left
   uninitialized. Nothing builds from it, and the new contracts are not derived
   from it.

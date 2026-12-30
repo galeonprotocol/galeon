@@ -223,6 +223,61 @@ jobs:
       - run: pnpm --filter @galeon/circuits --fail-if-no-match test:coverage
       - run: node scripts/coverage.mjs packages/circuits >> "$GITHUB_STEP_SUMMARY"
 
+  test-contracts:
+    name: Test Contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Forge can only use the compiler installed below, and fails if it isn't there.
+      FOUNDRY_OFFLINE: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: 'pnpm'
+
+      - name: Install Foundry
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/foundry-rs/foundry/releases/download/v1.11.0/foundry_v1.11.0_linux_amd64.tar.gz -o foundry.tar.gz
+          echo 'efd0d8fedb6d8d07c33a66ce3743fe146b63d5f7f673f3e5b77538a0e9088b99  foundry.tar.gz' | sha256sum -c -
+          tar -xzf foundry.tar.gz forge cast anvil
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Install Solidity
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/ethereum/solidity/releases/download/v0.8.39/solc-static-linux -o solc
+          echo 'b8b0642d46838575d3177628b685564b52f51f2aee546cb4dce781951d23c666  solc' | sha256sum -c -
+          install -D -m 755 solc "$HOME/.svm/0.8.39/solc-0.8.39"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @galeon/protocol-contracts --fail-if-no-match exec forge fmt --check
+      # Forge adds to the saved gas numbers and never removes one. So they are deleted first, and Forge
+      # writes only what the tests measure. With nothing saved, this step passes whatever the gas is. The
+      # next one fails if a number or file was changed, added or removed.
+      - run: rm -rf packages/protocol-contracts/snapshots
+      - run: pnpm --filter @galeon/protocol-contracts --fail-if-no-match exec forge test --gas-snapshot-emit=true
+      # Without --ignore-removal, git add would stage a missing file and git diff wouldn't show it.
+      - name: Compare the gas snapshots
+        run: |
+          pnpm exec prettier --write packages/protocol-contracts/snapshots
+          git add --intent-to-add --ignore-removal packages/protocol-contracts/snapshots
+          git diff --exit-code -- packages/protocol-contracts/snapshots
+      # It reads the build of the run above, and leaves out the gas snapshots.
+      - run: pnpm --filter @galeon/protocol-contracts --fail-if-no-match test:no-yul
+      - run: pnpm --filter @galeon/protocol-contracts --fail-if-no-match abi:check
+      # It downloads its generator from npm and checks its SHA-256.
+      - run: pnpm --filter @galeon/protocol-contracts --fail-if-no-match poseidon:check
+      - run: pnpm --filter @galeon/protocol-contracts --fail-if-no-match verifiers:check
+      - run: pnpm --filter @galeon/protocol-contracts --fail-if-no-match exec node scripts/abi-vectors.mjs --check ../../node_modules/.pnpm/ethers@6.13.5/node_modules/ethers
+      # Local chains only. The copy of Base Sepolia needs a public network, so it isn't tested here.
+      - run: pnpm --filter @galeon/protocol-contracts --fail-if-no-match local:test
+
   test-relay:
     name: Test Relay
     runs-on: ubuntu-latest
@@ -269,6 +324,7 @@ jobs:
       - test-prover
       - test-app
       - test-circuits
+      - test-contracts
       - test-relay
       - test-site
     if: ${{ always() }}

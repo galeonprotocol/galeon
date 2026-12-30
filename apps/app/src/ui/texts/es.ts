@@ -44,6 +44,7 @@ export const es = {
       },
     ],
     site: 'Conocer Galeon',
+    newTab: 'se abre en otra pestaña',
   },
   address: {
     all: 'Ver la dirección completa',
@@ -90,6 +91,7 @@ export const es = {
     destination: (amount: string) => `¿A dónde | envía ${amount} USDC?`,
     destinationHint: 'Pegue la dirección | donde quiere recibirlo.',
     made: 'Usar una inventada para la prueba',
+    filled: 'Ya hay una dirección en el campo.',
     used: 'Ya envió dinero | a esta dirección. Si la repite, | es más fácil saber | que los retiros son suyos.',
     change: 'Usar otra',
     repeat: 'Repetirla',
