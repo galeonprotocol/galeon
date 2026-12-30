@@ -166,8 +166,8 @@ terminal, without `cast wallet new`:
 mv "$HOME/galeon-rehearsal/deployments/copy-of-base-sepolia-v1.json" "$HOME/galeon-rehearsal/earlier-copy.json"
 ```
 
-**Never move, change or delete `base-sepolia-v1.json` in `galeon-bundle`.** It is the record of the real deployment, and
-the script needs it to continue.
+**Never move, change or delete `base-sepolia-v1.json` in `galeon-bundle`,** except where the table in "If it stops" says to
+keep it under another name. It is the record of the real deployment, and the script needs it to continue.
 
 **Without typing:** in another copy of the bundle, `node rehearse.mjs` does the whole route by itself, with an account of its
 own, and also hands both roles over. It ends with "The rehearsal passed". With `--only-deploy` it stops after the
@@ -188,7 +188,10 @@ The third command must print `84532`. The last one shows who gets which power, t
 planned address of the vault. Compare each line with the settings, and the commit with the one of step 2.
 
 For a node whose address has a key in it, use `read -rs BASE_SEPOLIA_RPC_URL && export BASE_SEPOLIA_RPC_URL` instead of the
-second line, and paste the address. It isn't shown, and doesn't end up in the history. The script hides it in its messages.
+second line, and paste the address. It isn't shown, and doesn't end up in the history. The scripts hide the key in
+their messages, but `cast` gets the address as an argument, so other programs on the computer can see the key, and an error
+may show it. **Use the public address for every `cast` command.** Here, skip the third line: the script checks the chain
+itself.
 
 ## 7. Deploy
 
@@ -284,7 +287,7 @@ some nodes drop old blocks. If a node says that it doesn't have that state, use 
 | does not have enough ETH                                   | Send test ETH to the deployer and run it again                                                                                                                                                                                               |
 | the deployer has code                                      | The account lets a contract act in its name (EIP-7702). Take that back in its wallet first                                                                                                                                                   |
 | started with another commit, bundle or setting             | Use the same folder, with the bundle and settings it was started with                                                                                                                                                                        |
-| can't continue, or the transaction failed                  | Stop. If `attempts` in the record has no `vault`, no vault exists: keep the record under another name, and start again. If it has one, see below                                                                                             |
+| can't continue, or the transaction failed                  | Stop. If `attempts` in the record has no `vault`, no vault exists: keep the record under another name, and start again. If it has one, keep the record, don't deploy again and ask the contract author                                       |
 | the vault exists, but a check failed                       | Don't use the vault. Run it again to repeat the checks. If they fail again, keep the record and ask the contract author                                                                                                                      |
 | already deployed, already made a vault of this version     | There is a vault. Find its record. Never deploy the same `version` twice, also not after a failure or with another deployer, which this can't notice                                                                                         |
 

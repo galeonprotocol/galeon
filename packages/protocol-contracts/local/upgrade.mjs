@@ -30,7 +30,7 @@ const codeAt = (build, settings, at, address) =>
 export const upgradeCall = (build, address) =>
   '0x' + build.selectors['upgradeToAndCall(address,bytes)'] + [address, 64, 0].map(word).join('')
 
-/** The upgrade by the admin, after \`creation\` if the code doesn't exist yet, and what the vault says then. */
+/** The upgrade by the admin, after `creation` if the code doesn't exist yet, and what the vault says then. */
 async function simulateUpgrade(node, { settings, record, build, address, release, creation }) {
   const { vault } = record.addresses
   const read = (name) => ({ to: vault, data: '0x' + build.selectors[name + '()'] })
