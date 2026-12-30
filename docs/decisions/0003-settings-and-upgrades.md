@@ -1,6 +1,6 @@
 # 0003 — Settings and upgrades of the vaults
 
-- Status: **Proposed**
+- Status: **Accepted** on 30 Dec 2026 in [#111](https://github.com/galeonprotocol/galeon/pull/111)
 - Date: 29 Dec 2026
 - Issue: [#27](https://github.com/galeonprotocol/galeon/issues/27)
 - Supersedes: in [0001](0001-2027-architecture.md), decision 2, the rules that no vault can be upgraded and that no role can add a verifier or move funds, and in decision 6 that a vault's operations are fixed when it is deployed. The rest of 0001 stays
@@ -39,6 +39,6 @@ An upgrade has a price: whoever can change the code can take the money. That is 
 - The settings role can't take money. It can stop private withdrawals through the approvals publisher, and public returns still work.
 - The address of the current code, its release number, the settings and the holders of each role can be read. Every change leaves an event while the running code is honest.
 - Checking the code at the vault's address is no longer enough, because that is only the proxy. Apps have to check the current code too.
-- Before the first release with real money, a new decision sets the length of the wait, who can cancel an upgrade, when the upgrade power ends and the size of the cap. An audit covers the upgrade path.
+- Before the first release with real money, a new decision sets the length of the wait, who can cancel an upgrade, when the upgrade power ends and the size of the cap. The off switch for proofs and the exit without proofs of 0001 also have to be built and tested by then. The first test vault has neither. An audit covers both and the upgrade path.
 
 We reopen this if an upgrade changes something it shouldn't, or if the wait proves too short for people to leave.

@@ -1,6 +1,6 @@
 # 0002 — Toolchain and hash source for the first test vault
 
-- Status: **Proposed**
+- Status: **Accepted** on 30 Dec 2026 in [#111](https://github.com/galeonprotocol/galeon/pull/111)
 - Date: 26 Dec 2026
 - Issue: [#27](https://github.com/galeonprotocol/galeon/issues/27)
 - Supersedes: nothing. It adds to [0001](0001-2027-architecture.md), which left the contract toolchain open
