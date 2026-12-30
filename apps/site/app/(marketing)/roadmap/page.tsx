@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { DisplayTitle } from '@/components/marketing/display-title'
 import { DrawerItem } from '@/components/marketing/drawer-item'
-import { keepWhole, Phrased } from '@/components/marketing/phrased'
+import { keepWhole } from '@/components/marketing/keep-whole'
 import { SectionLabel } from '@/components/marketing/section-label'
 import { SiteLinkAnchor } from '@/components/marketing/site-link'
 import { ROADMAP } from '@/content/roadmap'
@@ -24,9 +24,7 @@ export default function RoadmapPage() {
         <div className="wrap cols">
           <SectionLabel label={ROADMAP.label} />
           <DisplayTitle as="h1" id="roadmap-h" title={ROADMAP.title} />
-          <p className="body page-lede">
-            <Phrased text={ROADMAP.lede} />
-          </p>
+          <p className="body page-lede">{keepWhole(ROADMAP.lede)}</p>
         </div>
       </section>
 
@@ -37,7 +35,7 @@ export default function RoadmapPage() {
           <dl className="pairs">
             {shipped.items.map(([term, text]) => (
               <div key={term}>
-                <dt>{term}</dt>
+                <dt>{keepWhole(term)}</dt>
                 <dd>{keepWhole(text)}</dd>
               </div>
             ))}
@@ -55,13 +53,11 @@ export default function RoadmapPage() {
             ))}
           </ul>
           <div className="devs after">
-            <p>
-              <Phrased text={next.after} clauses />
-            </p>
+            <p>{keepWhole(next.after)}</p>
             <p className="actions">
               <SiteLinkAnchor
                 className="link"
-                link={{ label: 'The repository', href: LINKS.github, external: true }}
+                link={{ label: 'The board', href: LINKS.board, external: true }}
               />
             </p>
           </div>

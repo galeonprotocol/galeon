@@ -138,18 +138,15 @@ html[data-theme='dark']:has(.site) {
 .site a {
   color: inherit;
 }
-/* running text never ends on a lone word; short lines and heads split evenly */
+/* every line of a text is about as long as the others (DESIGN.md, "Line breaks") */
 .site p,
+.site dt,
 .site dd,
 .site li {
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .site h3 {
   text-wrap: balance;
-}
-/* a sentence or clause set as one unit (Phrased): lines break between them first */
-.site .phr {
-  display: inline-block;
 }
 .site ::selection {
   background: var(--sea);

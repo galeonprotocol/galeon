@@ -1,6 +1,6 @@
 import { WHY } from '@/content/landing'
 import { DisplayTitle } from './display-title'
-import { Phrased } from './phrased'
+import { keepWhole } from './keep-whole'
 import { SectionLabel } from './section-label'
 
 /** The problem, on a dark band: a public address reads as a public history. */
@@ -10,9 +10,7 @@ export function WhyBand() {
       <div className="wrap cols">
         <SectionLabel label={WHY.label} />
         <DisplayTitle id="why-h" title={WHY.title} />
-        <p className="body why-a">
-          <Phrased text={WHY.body} />
-        </p>
+        <p className="body why-a">{keepWhole(WHY.body)}</p>
       </div>
     </section>
   )
