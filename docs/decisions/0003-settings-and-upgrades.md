@@ -35,7 +35,7 @@ An upgrade has a price: whoever can change the code can take the money. That is 
 
 ## Consequences
 
-- **The upgrade role could take all the money in a vault that can be upgraded.** The comparison stops mistakes, not a dishonest group. The role belongs to a group of signers, and the app says so before the first deposit of real money.
+- **The upgrade role could take all the money in a vault that can be upgraded.** The comparison stops mistakes, not a dishonest group. The role belongs to a group of signers, and the app says so before the first deposit of real money. On the test network, where the money is only for testing, one account can hold both roles.
 - The settings role can't take money. It can stop private withdrawals through the approvals publisher, and public returns still work.
 - The address of the current code, its release number, the settings and the holders of each role can be read. Every change leaves an event while the running code is honest.
 - Checking the code at the vault's address is no longer enough, because that is only the proxy. Apps have to check the current code too.
