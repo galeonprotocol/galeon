@@ -187,7 +187,10 @@ export async function settledReceipt(node, hash) {
   return block && same(block.hash, receipt.blockHash) ? receipt : null
 }
 
-/** Whether the network can still undo the block of the deployment. */
+/**
+ * Whether the network can still undo the block of the deployment, and the latest block, for the checks. A node
+ * whose latest block is older than its final one could miss a change, so it is refused.
+ */
 export async function finality(node, { deploymentBlock, deploymentBlockHash }) {
   const block = await rpc(node, 'eth_getBlockByNumber', hex(deploymentBlock), false)
   if (!same(block?.hash, deploymentBlockHash)) {
@@ -195,5 +198,11 @@ export async function finality(node, { deploymentBlock, deploymentBlockHash }) {
   }
   const last = await rpc(node, 'eth_getBlockByNumber', 'finalized', false)
   const final = Number(last?.number ?? 0)
-  return { isFinal: final >= deploymentBlock, missing: deploymentBlock - final }
+  const latest = Number(await rpc(node, 'eth_blockNumber'))
+  if (latest < final) {
+    throw new Error(
+      `The node is behind: its latest block is ${latest}, and block ${final} is final already. Try again in a minute, or use another node`
+    )
+  }
+  return { isFinal: final >= deploymentBlock, missing: deploymentBlock - final, latest }
 }
