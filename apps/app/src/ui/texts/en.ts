@@ -45,6 +45,7 @@ export const en: Texts = {
       },
     ],
     site: 'About Galeon',
+    newTab: 'opens in another tab',
   },
   address: {
     all: 'Show the full address',
@@ -91,6 +92,7 @@ export const en: Texts = {
     destination: (amount) => `Where do you send | ${amount} USDC?`,
     destinationHint: 'Paste the address | where you want to receive it.',
     made: 'Use a made-up one for the test',
+    filled: 'The field now has an address.',
     used: 'You already sent money | to this address. If you repeat it, | it is easier to tell | that the withdrawals are yours.',
     change: 'Use another',
     repeat: 'Repeat it',
@@ -147,6 +149,7 @@ export const en: Texts = {
     unsureTitle: 'The withdrawal | is not confirmed yet',
     unsure:
       'All the money went out, | but we could not check | that the network still has it on record. Don’t make another withdrawal yet.',
+    unchecked: 'We could not check | that the network still has them on record.',
     restUnknown: 'We still have to find out | what happened to the rest.',
     retry: 'Try again',
     check: 'Check now',

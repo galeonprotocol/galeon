@@ -75,6 +75,47 @@ export interface WithdrawArgs extends WithdrawTerms {
   readonly proof: Proof
 }
 
+/** Every part of `T`, by name. The type checker asks for the ones that are missing here. */
+type Parts<T> = {
+  readonly [K in keyof T]: T[K] extends (...args: never[]) => unknown
+    ? 'function'
+    : T[K] extends readonly unknown[]
+      ? 'list'
+      : Parts<T[K]>
+}
+const READ = { encode: 'function', decode: 'function' } as const
+const PARTS: Parts<VaultBinding> = {
+  settings: {
+    ...{ token: READ, keystore: READ, version: READ, configId: READ },
+    ...{ deploymentBlock: READ, approvalsKey: READ },
+  },
+  release: { known: 'list', ...READ },
+  summary: READ,
+  owner: READ,
+  encodeRegister: 'function',
+  encodeWithdraw: 'function',
+  encodeDeposit: 'function',
+  encodePublicReturn: 'function',
+  encodeApprovals: 'function',
+  decodeLog: 'function',
+  reason: 'function',
+}
+
+/** The first part that `binding` lacks, such as `summary.encode`. A list can't be empty. */
+export function missingIn(binding: unknown, wanted: object = PARTS): string | undefined {
+  const has = (binding ?? {}) as Record<string, unknown>
+  for (const [name, kind] of Object.entries(wanted)) {
+    if (typeof kind === 'string') {
+      const part = has[name]
+      if (kind === 'list' ? !Array.isArray(part) || !part.length : typeof part !== kind) return name
+      continue
+    }
+    const inner = missingIn(has[name], kind)
+    if (inner) return `${name}.${inner}`
+  }
+  return undefined
+}
+
 /** Encodes calls and decodes answers. Pure: it sends nothing. Data is hex with `0x`. */
 export interface VaultBinding {
   settings: {

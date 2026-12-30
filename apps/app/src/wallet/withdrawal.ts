@@ -51,6 +51,7 @@ export class Withdrawal {
    * stopped is the last one.
    */
   #repeatable = false
+  #unchecked = false
 
   private constructor(wallet: WalletSession, parts: readonly Part[], prove: Prove) {
     this.#wallet = wallet
@@ -82,6 +83,11 @@ export class Withdrawal {
   /** What the vault has confirmed so far. */
   get sent(): bigint {
     return sum(this.#payments.filter((p) => p.done))
+  }
+
+  /** Whether the last look at what is in `sent` failed, so the chain may have dropped some of it. */
+  get unchecked(): boolean {
+    return this.#unchecked && this.sent > 0n
   }
 
   /** Runs what is left. Throws if it has to stop; calling it again carries on from there. */
@@ -128,9 +134,11 @@ export class Withdrawal {
    */
   async #recheck(): Promise<boolean> {
     const done = this.#payments.flatMap(({ done }) => (done ? [done] : []))
+    this.#unchecked = true
     const kept = await this.#wallet.kept(done).catch(() => {
       throw new ConnectionError(true)
     })
+    this.#unchecked = false
     for (const payment of this.#payments) {
       if (!payment.done || kept.has(payment.done)) continue
       payment.prepared = payment.lost = payment.done

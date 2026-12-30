@@ -1,4 +1,16 @@
-# Historical API test fixtures only. New commits and lines are still scanned.
+# Exact exceptions only: one rule on one line of one file. Everything else is still scanned.
+
+# The vault's configuration file: the SHA-256 of three test proving keys (zkeySha256) and of their three
+# verification keys (verificationKeySha256). Public hashes, not secrets. These entries have no commit, so
+# they count in every commit.
+packages/protocol-contracts/test/vectors/config.json:generic-api-key:30
+packages/protocol-contracts/test/vectors/config.json:generic-api-key:31
+packages/protocol-contracts/test/vectors/config.json:generic-api-key:46
+packages/protocol-contracts/test/vectors/config.json:generic-api-key:47
+packages/protocol-contracts/test/vectors/config.json:generic-api-key:61
+packages/protocol-contracts/test/vectors/config.json:generic-api-key:62
+
+# Old API test fixtures, each in one old commit.
 33d99e6b9db5a6935c9a6c350a36d2894bb6e791:apps/api/tests/functional/controllers/auth_controller.spec.ts:generic-api-key:9
 50f9b353de003faa0bf24ce91466b86d0b36d81e:apps/api/tests/functional/controllers/auth_controller.spec.ts:generic-api-key:9
 a51eab024bea7efbfffdf75ca629747c9457acbf:apps/api/tests/functional/controllers/auth_controller.spec.ts:generic-api-key:9

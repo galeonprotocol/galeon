@@ -224,11 +224,23 @@ describe('the Node server', () => {
       const response = await fetch(url, { method: 'POST', headers, body })
       expect(response.status).toBe(413)
       expect(await response.json()).toEqual({ error: 'too_large' })
-      // The rest of a long body was never read, so the client can't use this connection again.
-      if (bytes > 1_000_000) expect(response.headers.get('connection')).toBe('close')
     }
     const next = await fetch(url, { method: 'POST', headers, body: JSON.stringify(call) })
     expect(await next.json()).toMatchObject({ status: 'done' })
+  })
+
+  it('answers and closes when the client never finishes a long body', async () => {
+    const url = await listen(handlerFor().handler)
+    const socket = connect(Number(new URL(url).port), '127.0.0.1')
+    socket.write(
+      `POST / HTTP/1.1\r\nhost: relay\r\norigin: ${ORIGIN}\r\n` +
+        `content-type: application/json\r\ncontent-length: 3000000\r\n\r\n${'0'.repeat(200_000)}`
+    )
+    let answer = ''
+    for await (const chunk of socket) answer += chunk
+    expect(answer).toMatch(/^HTTP\/1\.1 413 /)
+    expect(answer).toMatch(/\r\nconnection: close\r\n/i)
+    expect(answer).toContain('{"error":"too_large"}')
   })
 
   it('passes on the one header that is named for the client', async () => {

@@ -4,7 +4,7 @@
 
 Galeon protects both sides of a payment: who receives and where the money goes next, with compliance built in.
 
-> **Status (December 2026).** Research stage. The 2027 design is decided but not built, with Base as its primary network: see the [decision record](docs/decisions/0001-2027-architecture.md). The 2025 prototype is kept at the tag [`mantle-legacy-v1`](https://github.com/galeonprotocol/galeon/releases/tag/mantle-legacy-v1) and is no longer on `main`. Its contracts remain deployed on Mantle mainnet, unmaintained and unaudited, and nothing will be migrated from them. The hosted backend is paused. **Galeon's code has not been audited.** Website: [galeonprotocol.org](https://www.galeonprotocol.org).
+> **Status (December 2026).** Research stage. The 2027 design is decided and only partly built, with Base as its primary network: see the [decision record](docs/decisions/0001-2027-architecture.md). The 2025 prototype is kept at the tag [`mantle-legacy-v1`](https://github.com/galeonprotocol/galeon/releases/tag/mantle-legacy-v1) and is no longer on `main`. Its contracts remain deployed on Mantle mainnet, unmaintained and unaudited, and nothing will be migrated from them. The hosted backend is paused. **Galeon's code has not been audited.** Website: [galeonprotocol.org](https://www.galeonprotocol.org).
 
 ## Overview
 
@@ -31,11 +31,11 @@ Galeon gives users financial privacy without sacrificing compliance — whether 
 
 ![Galeon 2027 architecture: the wallet on the phone holds every key and builds proofs; open-source relayer, ASP service and indexer run off-chain; the vault, keystore, payout adapter and governance run on Base.](docs/architecture-2027.svg)
 
-This is the 2027 design. Its new contracts are not written yet, and nothing in it is deployed or audited. The 2025 prototype, kept at the tag [`mantle-legacy-v1`](https://github.com/galeonprotocol/galeon/releases/tag/mantle-legacy-v1), differs from it.
+This is the 2027 design. Of its new contracts, only the [first test vault](./packages/protocol-contracts) is written. It is for test money only. Nothing in the design is deployed or audited. The 2025 prototype, kept at the tag [`mantle-legacy-v1`](https://github.com/galeonprotocol/galeon/releases/tag/mantle-legacy-v1), differs from it.
 
 - **On the phone:** one recovery phrase derives every key. Notes, history and proofs never leave the device.
 - **Off-chain services:** the relayer, the association set provider (ASP) service and the indexer are open source and self-hostable, and rebuild their state from public chain data. None of them holds user keys or note data.
-- **On-chain:** a vault holds pooled USDC and verifies proofs for the [Privacy Pools v2](https://github.com/0xbow-io) circuit logic, moved to the BLS12-381 curve. Vaults can't be upgraded: a new proof system means a new vault, and users move when they choose.
+- **On-chain:** a vault holds pooled USDC and verifies proofs for the [Privacy Pools v2](https://github.com/0xbow-io) circuit logic, moved to the BLS12-381 curve. The first test vault can be upgraded, and whoever holds that power could take all the money in it. The first release, with a small volume, is meant to have upgrades too, after a public wait. Vaults after that are meant to have none: a new proof system means a new vault, and users move when they choose.
 - **Exits:** a public exit returns funds to the owner without the relayer or the ASP service. It needs a valid proof, and a temporary pause can delay it. If proofs are switched off for good, owners can exit without one.
 
 ### Repository layout
@@ -52,6 +52,7 @@ galeon/
 │   ├── vault-abi/           # The test vault's exported ABI
 │   ├── stealth/             # Stealth address cryptography (EIP-5564/6538), from the prototype
 │   ├── protocol-contracts/  # Independent workspace for the new contracts
+│   ├── vault-abi/           # Generated ABI of the first test vault
 │   ├── eslint-config/       # Shared ESLint configuration
 │   └── 0xbow/               # Upstream submodule, kept uninitialized
 ├── research/2027/           # Feasibility runs behind the decision record
@@ -100,6 +101,7 @@ pnpm test         # Run tests
 | Workspace                                           | Status                                      |
 | --------------------------------------------------- | ------------------------------------------- |
 | [Protocol contracts](./packages/protocol-contracts) | Independent implementation workspace        |
+| [Vault ABI](./packages/vault-abi)                   | ABI of the first test vault, not audited    |
 | [Wallet core](./packages/wallet-core)               | Prototype for the 2027 design, not reviewed |
 | [Stealth](./packages/stealth)                       | ERC-5564 scheme 1, not audited              |
 | [App](./apps/app)                                   | For a test network only, not reviewed       |

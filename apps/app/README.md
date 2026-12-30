@@ -32,6 +32,8 @@ These scripts are `build:demo` and `dev:demo`, and there is no `test`, because t
 - `network`: the chain, the addresses, the deployment block, and the RPC, approvals and sender addresses. The file has an example.
 - `binding`: `galeonVault` of `src/chain/galeon-vault.ts`, which encodes the calls and reads the events, answers and errors with the ABI in [`packages/vault-abi`](../../packages/vault-abi/README.md).
 
+The build stops if a field is missing or malformed. It takes only the chains named in `src/chain/network.ts`, Base Sepolia and one on your own computer, because every screen says that the money isn't real. It refuses a zero address and a `binding` that lacks a part. The address of a service has to be `https`, on `localhost`, or a path on the app's own site. The build doesn't ask the node which chain it is on. The command below does.
+
 This reads the vault as the app does and sends nothing:
 
 ```bash
@@ -115,7 +117,7 @@ Vite builds the app into static files, because it has no server and no pages to 
 ## How a withdrawal behaves
 
 - "Todo" is the default. The circuit spends one payment at a time, so several payments take several proofs, sent one after the other to the same address.
-- Before saying "done" to a withdrawal of several payments, or stopping, the app looks in the vault for each one again, because the chain can drop a recent block. One that is gone is sent again, with the same note.
+- Before saying "done" to a withdrawal of several payments, or stopping, the app looks in the vault for each one again, because the chain can drop a recent block. One that is gone is sent again, with the same note. If that look fails, or its answer is no later than the last one and lacks a payment, the app doesn't say "done". It says that it couldn't check, also next to what it had already sent when it stops for another reason.
 - An amount uses the smallest payment that covers it. If a withdrawal takes several transfers, the review says how many, and that anyone can see where they go.
 - Received payments under 1 USDC, and what is left of them, are not used for "Todo" or for an amount, because each payment takes its own proof and transfer. The form shows them apart, and the person can add them. If an amount needs them, the app says so. `src/wallet/settings.ts` sets the limit.
 - Before each send, the app looks in the vault for an earlier one. If the answer is lost, it looks again and sends the same proof, so nothing is paid twice.

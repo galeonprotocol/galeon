@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { DisplayTitle } from '@/components/marketing/display-title'
-import { keepWhole, Phrased } from '@/components/marketing/phrased'
+import { keepWhole } from '@/components/marketing/keep-whole'
 import { SectionLabel } from '@/components/marketing/section-label'
 import { SiteLinkAnchor } from '@/components/marketing/site-link'
 import { ABOUT } from '@/content/about'
@@ -24,9 +24,7 @@ export default function AboutPage() {
           <DisplayTitle as="h1" id="about-h" title={ABOUT.title} />
           <div className="story">
             {ABOUT.intro.map((p) => (
-              <p key={p}>
-                <Phrased text={p} clauses />
-              </p>
+              <p key={p}>{keepWhole(p)}</p>
             ))}
           </div>
         </div>
@@ -36,22 +34,18 @@ export default function AboutPage() {
         <div className="wrap cols">
           <SectionLabel label={what.label} />
           <DisplayTitle id="what-h" title={what.title} />
-          <p className="body page-lede">
-            <Phrased text={what.lede} clauses />
-          </p>
+          <p className="body page-lede">{keepWhole(what.lede)}</p>
           <ol className="aud">
             {what.layers.map((l) => (
               <li key={l.n}>
                 <span className="n">{l.n}</span>
-                <h3>{l.name}</h3>
+                <h3>{keepWhole(l.name)}</h3>
                 <p>{keepWhole(l.text)}</p>
               </li>
             ))}
           </ol>
           <div className="devs after">
-            <p>
-              <Phrased text={what.after} clauses />
-            </p>
+            <p>{keepWhole(what.after)}</p>
             <p className="actions">
               {what.links.map((l) => (
                 <SiteLinkAnchor key={l.href} className="link" link={l} icon="arrow" />
@@ -66,9 +60,7 @@ export default function AboutPage() {
           <SectionLabel label={open.label} />
           <DisplayTitle id="open-h" title={open.title} />
           <div className="open-copy">
-            <p className="body">
-              <Phrased text={open.body} />
-            </p>
+            <p className="body">{keepWhole(open.body)}</p>
             <p className="actions">
               {open.links.map((l) => (
                 <SiteLinkAnchor key={l.href} className="link" link={l} />

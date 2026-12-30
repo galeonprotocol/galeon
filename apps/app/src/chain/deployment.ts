@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The vault this app talks to. Everything that is still missing goes in this file, and nothing
 // else changes when a vault is deployed. Until then the app can't be built: see `deployed`.
-import type { VaultBinding } from './binding.js'
+import { type VaultBinding, missingIn } from './binding.js'
 import { NETWORK_FIELDS, type Network, type NetworkField, parseNetwork } from './network.js'
 
 export interface Deployment {
@@ -43,6 +43,8 @@ export function deployed(d: Deployment | undefined): {
   if (!d) throw new Error(`There is no vault to talk to. Fill in ${file}.`)
   const extra = Object.keys(d.network).find((x) => !NETWORK_FIELDS.some((name) => name === x))
   if (extra) throw new Error(`The field "${extra}" in ${file} has no use, and would be published.`)
+  const missing = missingIn(d.binding)
+  if (missing) throw new Error(`The binding in ${file} has no "${missing}".`)
   try {
     return { network: parseNetwork(d.network), binding: d.binding }
   } catch (err) {

@@ -44,6 +44,8 @@ export type Screen =
       readonly inPublic: boolean
       /** A public return that went out before may still land. */
       readonly mayLand?: boolean
+      /** The app couldn't look again whether the chain still has what was sent. */
+      readonly unchecked?: boolean
     }
   | {
       readonly name: 'done'
@@ -318,8 +320,9 @@ export class App {
       // No service sends a public return.
       const problem = inPublic && why === 'sender' ? 'failed' : why
       const mayLand = inPublic && session.returning(note)
-      const stopped = { problem, sent: run.sent, amount, inPublic }
-      return this.#show({ name: 'stopped', ...stopped, ...(mayLand && { mayLand }) })
+      const { sent, unchecked } = run
+      const more = { ...(mayLand && { mayLand }), ...(unchecked && { unchecked }) }
+      return this.#show({ name: 'stopped', problem, sent, amount, inPublic, ...more })
     }
     this.#withdrawal = undefined
     // A read from before this moment may still count the money that just left.
