@@ -82,7 +82,7 @@ pnpm --filter @galeon/app organisation approve 0x…
 
 `approve` writes the list of approvals to `apps/app/approvals.json`, and `preview` serves it.
 
-A person's wallet can't pay network fees, so the app hands each call to the relay of `apps/relay`, whose address is `senderUrl`. The app's origin must be one of the relay's `RELAY_ORIGINS`. A browser hides the answer to any other origin, and the app then says that it doesn't know what happened.
+A person's wallet can't pay network fees, so the app hands each call to the relay of `apps/relay`, whose address is `senderUrl`. The relay answers only at `/` and `/status`. If its address has a path, such as `/relay`, the host has to remove the path before it passes the request on. The app's origin must be one of the relay's `RELAY_ORIGINS`. A browser hides the answer to any other origin, and the app then says that it doesn't know what happened.
 
 ### Put it online
 
