@@ -320,7 +320,7 @@ describe('nobody pays or signs twice', () => {
     expect(app.state.screen).toMatchObject({ name: 'done', amount: PAID, inPublic: true })
   })
 
-  it('says it also when a later try failed in a block, or another return was asked for', async () => {
+  it('says it also when a later try failed in a block, or a private withdrawal stopped', async () => {
     const { app, vault, owner, first, pay, accounts, relay, connected } = await opened()
     accounts.hold()
     await app.openReturn()

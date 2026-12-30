@@ -126,7 +126,7 @@ export class WalletSession {
   #seen: VaultHistory | undefined
   /** Notes with a public return on its way, as far as anyone knows. */
   readonly #returning = new Set<bigint>()
-  /** Every public return that may have gone out, with its amount, also after one failed. */
+  /** Every public return it tried to send, with its amount, also after one failed. */
   readonly #tried = new Map<bigint, bigint>()
 
   private constructor(
