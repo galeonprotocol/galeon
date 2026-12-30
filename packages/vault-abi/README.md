@@ -17,7 +17,8 @@ public returns, and wait with new deposits until it is updated.
 
 An admin can be a Safe. Load `GaleonVaultAdmin.json` in it as a custom ABI, **at the vault's own address, never
 the address of its code**, which is what `implementation()` answers. The code by itself is no vault: there, every
-one of these calls is refused with `UUPSUnauthorizedCallContext`, and the settings read as zero.
+one of these calls is refused with `UUPSUnauthorizedCallContext`, and the settings and admins read as zero.
+`settingsMax` and `release` answer as usual there, so they don't show the mistake.
 
 | To change                  | Who                 | Call                                                        | Then read                                         |
 | -------------------------- | ------------------- | ----------------------------------------------------------- | ------------------------------------------------- |
