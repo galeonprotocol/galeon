@@ -7,7 +7,7 @@ import { formatAddress } from '../src/app/format.js'
 import { problemOf } from '../src/app/problem.js'
 import { NotSent } from '../src/chain/sender.js'
 import { ConnectionError, type Vault } from '../src/vault/vault.js'
-import { SHOP, line, watched, world } from './setup.js'
+import { SHOP, VAULT, line, watched, world } from './setup.js'
 
 const TEST_PAYMENT = 75_000_000n
 const ALL = { amount: 'all', destination: formatAddress(SHOP) } as const
@@ -338,12 +338,16 @@ describe('problems', () => {
     expect(vault.paidTo(SHOP)).toBe(TEST_PAYMENT)
   })
 
-  it('does not withdraw to the address people pay', async () => {
+  it('does not withdraw to the address people pay, to the vault or to nobody', async () => {
     const { app, watch, received } = await opened()
     await received()
     app.openWithdraw()
     await app.withdraw({ amount: 'all', destination: app.address! })
     expect(app.state.screen).toMatchObject({ name: 'withdraw', problem: 'own address' })
+    await app.withdraw({ amount: 'all', destination: formatAddress(VAULT.vault) })
+    expect(app.state.screen).toMatchObject({ name: 'withdraw', problem: 'vault address' })
+    await app.withdraw({ amount: 'all', destination: formatAddress(0n) })
+    expect(app.state.screen).toMatchObject({ name: 'withdraw', problem: 'address' })
     expect(watch.seen.proofs).toBe(0)
   })
 

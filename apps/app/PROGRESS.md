@@ -6,12 +6,12 @@
 - Nothing is simulated in the published build. It stops without a vault, if the chain in the file isn't a named test chain, and if code of the tests gets in.
 - Withdrawals survive a lost answer, no connection, a payment that waits for approval and a stale proof.
 - Generated withdrawals over a vault that drops, delays and reorders answers. In those runs, what left the vault matches what the app said.
-- Public exits by anyone are read, through the `exit` log in `src/chain/binding.ts`.
+- Public returns by anyone are read, through the vault's `PublicReturn` event.
 - Received payments under 1 USDC stay out of withdrawals until the person adds them.
 - The circuit files download in the background once the wallet is created.
 - The approved design in `src/ui`, for phones and computers, in Spanish and English. It follows the language of the device, and every screen has the switch.
 - One sky behind every screen: the balance is at night, where nobody sees it, and a withdrawal comes out into the day, where the amount and the address show. Help says so in words, and links to the site in its own tab. The engraving keeps one size on a phone and glides from screen to screen.
-- The balance starts covered. A withdrawal goes through amount, address and review. Each screen repeats what is already decided, so there is no step indicator. It refuses the wallet's own address, and asks again before it repeats one that got money since the page opened. Mixed-case addresses must match their ERC-55 checksum.
+- The balance starts covered. A withdrawal goes through amount, address and review. Each screen repeats what is already decided, so there is no step indicator. It refuses the wallet's own address and the vault's, and asks again before it repeats one that got money since the page opened. Mixed-case addresses must match their ERC-55 checksum.
 - Tried on a Galaxy A07 with Chrome 159: three withdrawals took 9.4 to 9.9 seconds with the simulated vault, the sky moves at 90 frames a second, and the field and the main button stay above the keyboard, also with large text.
 - A first pass for screen readers, from what Chrome and Safari on an iPhone simulator pass on to them: whole sentences, balances and problems that are said when they appear, and a focus that doesn't get lost. The browser test checks part of it, in Chrome.
 - Every wait shows progress. The ink that fills the engraving follows the usual time, not the proof.
@@ -19,13 +19,16 @@
 - A deployed vault over RPC: events, summary, key registration, withdrawal and a sender interface. Tested against a double with real proofs and signatures.
 - Calls go through the relay of `apps/relay`. Tested against the relay's own server on a local chain, with repeated calls, lost answers, reverts and expired calls.
 - Reads are tied to one block by its hash, and only a finalized block ends a withdrawal whose answer was lost. Tested against a node that changes branch, mixes blocks, answers without end and swaps keys.
+- The encoding of the test vault, in `src/chain/galeon-vault.ts`, from the ABI in `packages/vault-abi`. Tested against viem and the shared vectors, valid and altered, and in the whole flow against a double with the same ABI.
+- New payments and new wallets stop when the vault runs a release that the app doesn't know. Reading and withdrawing go on.
 - A script for the organisation's side of a test network.
 - A CI job with the published test keys of `packages/circuits`, the ones the vault verifies with.
 
 ## Not done
 
-- No vault is deployed, and `src/chain/deployment.ts` is empty until there is one, so the app can't be built for publishing. The contract's ABI is in `packages/vault-abi`, but no binding uses it yet, so nothing has run against the contract.
-- Making a public exit from the app. It only reads those of others.
+- The whole flow passed in Chrome against the contract, on a local copy of Base Sepolia. It has to be repeated on the public network, and no automated test runs the contract's own code. `src/chain/deployment.ts` is empty until the test vault has an address, so the app can't be built for publishing.
+- The vault's `paused` and `switchedOff` flags aren't read. The first vault never sets them.
+- Making a public return from the app. It only reads those of others.
 - Restore.
 - The app doesn't say so when the approvals list is missing. The money shows as waiting.
 - A withdrawal of several payments goes to one address, so those transfers can be linked.
@@ -45,5 +48,5 @@
 
 - Try the design with recipients, and with TalkBack on the reference phone.
 - Keys with a public setup record, [#92](https://github.com/galeonprotocol/galeon/issues/92). The test keys are a download that expires after 90 days.
-- The binding to the contract's ABI and the addresses of the test vault, then the whole flow on a test network, [#27](https://github.com/galeonprotocol/galeon/issues/27).
+- The address of the test vault, then the whole flow on a test network, [#27](https://github.com/galeonprotocol/galeon/issues/27).
 - Restore, receive links and the testnet.

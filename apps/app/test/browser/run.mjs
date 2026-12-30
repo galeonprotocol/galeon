@@ -10,6 +10,7 @@ import { build, preview } from 'vite'
 import { keyFile } from '../../scripts/lib/keys.ts'
 import { en } from '../../src/ui/texts/en.ts'
 import { es } from '../../src/ui/texts/es.ts'
+import { testDeployment } from './deployment.ts'
 import { pay, testNetwork } from './network.ts'
 import { screenReader } from './screen-reader.mjs'
 
@@ -301,6 +302,10 @@ async function withdrawRest(app, destination) {
   await tap(texts.home.withdraw)
   await tap(texts.withdraw.nextWith('44,50'))
   await screen(texts.withdraw.destination('44,50'))
+  // The vault refuses its own address, so the app says so before it proves anything.
+  await page.getByRole('textbox').fill(testDeployment.network.vault)
+  await tap(texts.withdraw.next)
+  await app.alert(texts.problems['vault address'])
   // The same address again takes a second decision.
   await page.getByRole('textbox').fill(destination)
   await tap(texts.withdraw.next)
@@ -545,8 +550,11 @@ async function lostAnswer() {
   const app = await open(undefined, portOf(smallServer))
   const { page, screen, tap, context } = app
   await receive(app)
-  // The call reaches the vault, and then neither its answer nor anything else comes back.
+  // First the relay has no more for today. Then the call reaches the vault, and neither its answer
+  // nor anything else comes back.
+  let full = true
   await page.route('**/test/relay/', async (route) => {
+    if (full) return route.fulfill({ json: { error: 'daily_limit' } })
     await route.fetch(direct(route))
     await context.setOffline(true)
     await route.abort()
@@ -556,7 +564,12 @@ async function lostAnswer() {
   await app.review('75')
   await tap(texts.withdraw.submit('75'))
   await screen(texts.stopped.unknownTitle)
+  for (const part of texts.stopped.limited.split('. ')) await app.alert(part)
+  assert.equal(await page.getByText(texts.problems.unknown.split('. ')[0]).count(), 0)
+  full = false
+  await tap(texts.stopped.check)
   await app.alert(texts.problems.unknown.split('. ')[0])
+  await screen(texts.stopped.unknownTitle)
   for (const name of [texts.back, texts.dock.exit, texts.dock.back]) {
     assert.equal(await page.getByRole('button', { name, exact: true }).count(), 0, name)
   }

@@ -12,6 +12,7 @@ import {
 } from '@galeon/wallet-core'
 import {
   ConnectionError,
+  DailyLimitError,
   type DepositCall,
   type PayingVault,
   type Receipt,
@@ -92,6 +93,7 @@ export class ChainVault implements PayingVault {
 
   async register(owner: bigint, sign: SignKeys): Promise<Receipt> {
     const { rpc, binding, network } = this.#options
+    await this.checkRelease()
     const [{ time }, { nonce }] = await Promise.all([rpc.block('latest'), this.ownerRecord(owner)])
     const terms = { keystore: network.keystore, nonce, deadline: time + SIGNATURE_TIME }
     const signed = await sign(terms)
@@ -107,7 +109,8 @@ export class ChainVault implements PayingVault {
     return this.#send(this.#options.binding.encodeWithdraw(args), false)
   }
 
-  deposit(call: DepositCall): Promise<Receipt> {
+  async deposit(call: DepositCall): Promise<Receipt> {
+    await this.checkRelease()
     return this.#send(this.#options.binding.encodeDeposit(call))
   }
 
@@ -130,16 +133,37 @@ export class ChainVault implements PayingVault {
 
   /** What the vault has for `owner` at a block, or at the latest one. */
   async ownerRecord(owner: bigint, at?: Block): Promise<OwnerRecord> {
-    const { rpc, binding, network } = this.#options
-    const data = binding.owner.encode(owner)
-    return binding.owner.decode(await rpc.call({ to: network.keystore, data }, at))
+    const { rpc, binding } = this.#options
+    const call = { to: this.identity.vault, data: binding.owner.encode(owner) }
+    return binding.owner.decode(await rpc.read(call, at))
+  }
+
+  /**
+   * Stops unless this app knows the code that runs at the vault now. The code can be replaced, so
+   * new people and new money wait until the app is updated. Everything else goes on.
+   */
+  async checkRelease(): Promise<void> {
+    const { rpc, binding } = this.#options
+    const { known, encode, decode } = binding.release
+    const unknown = () => new WalletError('unknown release')
+    // Newer code may not even have this function, or answer it in another way.
+    const answer = await rpc.call({ to: this.identity.vault, data: encode() }).catch((err) => {
+      throw err instanceof CallRefused ? unknown() : err
+    })
+    let release: bigint | undefined
+    try {
+      release = decode(answer)
+    } catch {
+      throw unknown()
+    }
+    if (!known.includes(release)) throw unknown()
   }
 
   /** The vault's own account of its approvals, as of now. */
   async approved(): Promise<TreeSummary> {
     const { rpc, binding } = this.#options
     const call = { to: this.identity.vault, data: binding.summary.encode() }
-    return binding.summary.decode(await rpc.call(call)).approved
+    return binding.summary.decode(await rpc.read(call)).approved
   }
 
   /**
@@ -159,8 +183,11 @@ export class ChainVault implements PayingVault {
   }
 
   #start(): Promise<Reading> {
-    const signal = AbortSignal.timeout(this.#options.readTime ?? LIMITS.read)
-    const run = this.#load(this.#options.rpc.until(signal)).finally(() => {
+    const limit = AbortSignal.timeout(this.#options.readTime ?? LIMITS.read)
+    const over = new AbortController()
+    const rpc = this.#options.rpc.until(AbortSignal.any([limit, over.signal]))
+    const run = this.#load(rpc).finally(() => {
+      over.abort() // when one part fails, the others have nothing left to ask
       if (this.#running === run) this.#running = undefined
     })
     this.#running = run
@@ -206,7 +233,7 @@ export class ChainVault implements PayingVault {
     const { binding } = this.#options
     const to = this.identity.vault
     const [summary, all] = await Promise.all([
-      rpc.call({ to, data: binding.summary.encode() }, at).then(binding.summary.decode),
+      rpc.read({ to, data: binding.summary.encode() }, at).then(binding.summary.decode),
       this.#logs(rpc, known, at),
     ])
     // What is known may reach further than this block, and the summary is for this one.
@@ -270,7 +297,7 @@ export class ChainVault implements PayingVault {
     const call = { to: this.identity.vault, data, from: this.#options.sender.address }
     if (first) await this.#try(call)
     const tx = await this.#options.sender.send(call).catch(async (err: unknown) => {
-      if (err instanceof NotSent) throw err
+      if (err instanceof NotSent || err instanceof DailyLimitError) throw err
       if (err instanceof CallReverted) {
         // The node has to reach that block before it can say why.
         if (err.tx !== undefined) await this.#receipt(err.tx)

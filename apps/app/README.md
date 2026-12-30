@@ -30,9 +30,9 @@ These scripts are `build:demo` and `dev:demo`, and there is no `test`, because t
 `src/chain/deployment.ts` is the only file to fill in. It needs two things:
 
 - `network`: the chain, the addresses, the deployment block, and the RPC, approvals and sender addresses. The file has an example.
-- `binding`: how the contract encodes its calls, events and errors, from its exported ABI, `GaleonVault.json` in [`packages/vault-abi`](../../packages/vault-abi). Copy the ABI into `src/chain`, because the published build only takes the app's own files. `src/chain/binding.ts` lists every function.
+- `binding`: `galeonVault` of `src/chain/galeon-vault.ts`, which encodes the calls and reads the events, answers and errors with the ABI in [`packages/vault-abi`](../../packages/vault-abi/README.md).
 
-The build stops if a field is missing or malformed. It takes only the chains named in `src/chain/network.ts`, Base Sepolia and one on your own computer, because every screen says that the money isn't real. It refuses a zero address and a `binding` that lacks a function. The address of a service has to be `https`, on `localhost`, or a path on the app's own site. The build doesn't ask the node which chain it is on. The command below does.
+The build stops if a field is missing or malformed. It takes only the chains named in `src/chain/network.ts`, Base Sepolia and one on your own computer, because every screen says that the money isn't real. It refuses a zero address and a `binding` that lacks a part. The address of a service has to be `https`, on `localhost`, or a path on the app's own site. The build doesn't ask the node which chain it is on. The command below does.
 
 This reads the vault as the app does and sends nothing:
 
@@ -40,7 +40,9 @@ This reads the vault as the app does and sends nothing:
 pnpm --filter @galeon/app organisation check
 ```
 
-It checks the chain, the vault's summary, its events and an owner record. Without any registration yet, a wrong start block goes unnoticed. It can't check the token, the version, `configId`, the approvals and sender addresses, or how calls and errors are encoded. The first payment and withdrawal do that.
+It checks the chain, the vault's summary, its events and an owner record, and compares the token, the keystore, the version, `configId` and the start block with what the vault says. It can't check the approvals and sender addresses, or whether the vault takes the app's calls. The first payment and withdrawal do that. `pay` also stops if the approval seed isn't the one the vault uses now.
+
+The code behind a vault can be replaced. The vault says which release runs, and `src/chain/galeon-vault.ts` lists the ones this app was made for. With any other, nobody can create a wallet, and `check` and `pay` stop with `unknown release`. Reading and withdrawing go on. The release is asked just before a payment or a registration goes out, so an upgrade that lands in between isn't noticed.
 
 `readTag` is how settled a block must be before the app believes it: `latest`, `safe` or `finalized`. `latest` can still change, so it is for test networks only. The node also has to answer for `finalized`, and take `eth_call` at a block hash.
 
@@ -73,6 +75,8 @@ The organisation's side is a script. Its keys are test accounts and come from th
 | `GALEON_PAYER_KEY`     | Holds the test USDC and pays people                |
 | `GALEON_PUBLISHER_KEY` | Publishes approvals                                |
 | `GALEON_APPROVAL_SEED` | 32 bytes for the key that opens approval envelopes |
+
+The vault is deployed with the public half of that seed. `organisation key` prints it, before there is a vault.
 
 ```bash
 pnpm --filter @galeon/app organisation last
@@ -117,7 +121,7 @@ Vite builds the app into static files, because it has no server and no pages to 
 - An amount uses the smallest payment that covers it. If a withdrawal takes several transfers, the review says how many, and that anyone can see where they go.
 - Received payments under 1 USDC, and what is left of them, are not used for "Todo" or for an amount, because each payment takes its own proof and transfer. The form shows them apart, and the person can add them. If an amount needs them, the app says so. `src/wallet/settings.ts` sets the limit.
 - Before each send, the app looks in the vault for an earlier one. If the answer is lost, it looks again and sends the same proof, so nothing is paid twice.
-- A withdrawal whose answer was lost stays open until the vault shows it, or shows a finalized block past its deadline of 30 minutes. On Base that comes some 15 to 20 minutes after the deadline. The device's clock has to be past it too. Until then the only button is "Revisar ahora". It can send again, but only the same payment, which the vault takes once, and with the same deadline.
+- A withdrawal whose answer was lost stays open until the vault shows it, or shows a finalized block past its deadline of 30 minutes. On Base that comes some 15 to 20 minutes after the deadline. The device's clock has to be past it too. Until then the only button is "Revisar ahora". If the relay answers `daily_limit`, the screen says that the service reached its limit for the day. It can send again, but only the same payment, which the vault takes once, and with the same deadline.
 - While the relay says `pending`, the app keeps asking. After `expired`, or no answer or a passing error to the call itself, it hands over the same call again, which the relay pays once. After 100 seconds, or three requests in a row without an answer, it stops. Then it looks in the vault, for a withdrawal and for a new wallet's registration.
 - When the relay says `reverted` or `would_revert`, the app reads the vault, and makes a new proof of the same note if the old one is stale. It doesn't go by the receipt alone, because the relay's transaction succeeds even when the call inside it fails.
 - The app says that nothing was sent only when the relay answers `bad_request`, `too_large`, `call_not_allowed` or `origin_not_allowed` to the first request, when it stopped before handing the call over, or when what it reads from the vault shows it. A transaction that failed doesn't count, because the call could still land in another one.
@@ -142,7 +146,7 @@ pnpm --filter @galeon/app test:coverage
 pnpm --filter @galeon/app test:browser
 ```
 
-Every proof in both is real. The first command builds the prover as a program that makes them on one core. Without it, snarkjs makes them, with several times the work. In CI the tests stop without it. snarkjs verifies them either way. The tests don't run the contract. Instead, `test/double` has a vault that checks proofs and signatures for real, behind JSON-RPC, with an encoding of its own. The network double in `test/unruly-vault.ts` drops, delays and reorders answers from a seed, and checks that what left the vault is what the person was told. `PAID_ONCE=101-200` before the first command tries other seeds. `test:browser` builds the app and goes through its screens in Chrome, against that vault over HTTP, with a dropped connection, an altered key file and a higher limit for small payments. The coverage report leaves out `src/ui`, which only that test runs.
+Every proof in both is real. The first command builds the prover as a program that makes them on one core. Without it, snarkjs makes them, with several times the work. In CI the tests stop without it. snarkjs verifies them either way. The contract itself doesn't run here, so `test/double` has a vault that checks proofs and signatures for real, behind JSON-RPC. It speaks the contract's ABI through viem, the relay's library, and shares no encoding with the app. What it accepts and refuses is written by hand, so it doesn't show what the contract does. The network double in `test/unruly-vault.ts` drops, delays and reorders answers from a seed, and checks that what left the vault is what the person was told. `PAID_ONCE=101-200` before the first command tries other seeds. `test:browser` builds the app and goes through its screens in Chrome, against that vault over HTTP, with a dropped connection, an altered key file and a higher limit for small payments. The coverage report leaves out `src/ui`, which only that test runs.
 
 `test/relay` runs the app's sender against the relay's own server, bundler and paymaster on a local chain. Install that chain once, or those tests fail:
 

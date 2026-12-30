@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// How the vault contract's calls, events and errors look to the app. The contract's exported ABI
-// will implement `VaultBinding`; nothing else in the app knows how they are encoded.
+// How the vault contract's calls, events and errors look to the app. `galeon-vault.ts` implements
+// `VaultBinding` from the exported ABI; nothing else in the app knows how they are encoded.
 import type { Proof, Registration, RegistrationTerms, WithdrawTerms } from '@galeon/wallet-core'
 import type { DepositCall } from '../vault/vault.js'
 import type { RawLog } from './rpc.js'
@@ -18,6 +18,21 @@ export interface Summary {
   readonly spentCount: number
   readonly spentHash: string
   readonly deliveredHash: string
+}
+
+/**
+ * What the vault says about itself. A script compares it with the network file. All of it is fixed
+ * when the vault is deployed, except the approvals key, which can change.
+ */
+export interface VaultSettings {
+  readonly token: bigint
+  readonly keystore: bigint
+  readonly version: bigint
+  /** Hex without `0x`, like the key. */
+  readonly configId: string
+  readonly deploymentBlock: number
+  /** Key that deposits seal their approval envelope to. */
+  readonly approvalsKey: string
 }
 
 /** What the vault keeps about an owner. `undefined` keys mean the owner isn't registered. */
@@ -60,13 +75,23 @@ export interface WithdrawArgs extends WithdrawTerms {
   readonly proof: Proof
 }
 
-/** Every function in `T`, by name. The type checker asks for the ones that are missing here. */
-type Functions<T> = {
-  readonly [K in keyof T]: T[K] extends (...args: never[]) => unknown ? 'function' : Functions<T[K]>
+/** Every part of `T`, by name. The type checker asks for the ones that are missing here. */
+type Parts<T> = {
+  readonly [K in keyof T]: T[K] extends (...args: never[]) => unknown
+    ? 'function'
+    : T[K] extends readonly unknown[]
+      ? 'list'
+      : Parts<T[K]>
 }
-const FUNCTIONS: Functions<VaultBinding> = {
-  summary: { encode: 'function', decode: 'function' },
-  owner: { encode: 'function', decode: 'function' },
+const READ = { encode: 'function', decode: 'function' } as const
+const PARTS: Parts<VaultBinding> = {
+  settings: {
+    ...{ token: READ, keystore: READ, version: READ, configId: READ },
+    ...{ deploymentBlock: READ, approvalsKey: READ },
+  },
+  release: { known: 'list', ...READ },
+  summary: READ,
+  owner: READ,
   encodeRegister: 'function',
   encodeWithdraw: 'function',
   encodeDeposit: 'function',
@@ -75,12 +100,13 @@ const FUNCTIONS: Functions<VaultBinding> = {
   reason: 'function',
 }
 
-/** The first function that `binding` lacks, such as `summary.encode`. */
-export function missingIn(binding: unknown, wanted: object = FUNCTIONS): string | undefined {
+/** The first part that `binding` lacks, such as `summary.encode`. A list can't be empty. */
+export function missingIn(binding: unknown, wanted: object = PARTS): string | undefined {
   const has = (binding ?? {}) as Record<string, unknown>
   for (const [name, kind] of Object.entries(wanted)) {
     if (typeof kind === 'string') {
-      if (typeof has[name] !== kind) return name
+      const part = has[name]
+      if (kind === 'list' ? !Array.isArray(part) || !part.length : typeof part !== kind) return name
       continue
     }
     const inner = missingIn(has[name], kind)
@@ -91,6 +117,14 @@ export function missingIn(binding: unknown, wanted: object = FUNCTIONS): string 
 
 /** Encodes calls and decodes answers. Pure: it sends nothing. Data is hex with `0x`. */
 export interface VaultBinding {
+  settings: {
+    readonly [K in keyof VaultSettings]: {
+      encode(): string
+      decode(data: string): VaultSettings[K]
+    }
+  }
+  /** The number of the code that runs at the vault now, and the ones this app was made for. */
+  release: { readonly known: readonly bigint[]; encode(): string; decode(data: string): bigint }
   summary: { encode(): string; decode(data: string): Summary }
   owner: { encode(owner: bigint): string; decode(data: string): OwnerRecord }
   encodeRegister(args: RegisterArgs): string

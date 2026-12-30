@@ -7,8 +7,8 @@ import { type Plugin, type PluginOption, build, loadConfigFromFile } from 'vite'
 import { afterAll, describe, expect, it } from 'vitest'
 import { needsVault, onlyAppCode, strangersIn } from '../scripts/lib/published-build.js'
 import { type Deployment, deployment } from '../src/chain/deployment.js'
+import { galeonVault } from '../src/chain/galeon-vault.js'
 import { testDeployment } from './browser/deployment.js'
-import { jsonBinding } from './double/binding.js'
 
 const app = join(import.meta.dirname, '..')
 const outDir = mkdtempSync(join(tmpdir(), 'published-'))
@@ -45,7 +45,7 @@ describe('the published build', () => {
 
   it('stops when a field of the vault is not valid', () => {
     const start = (network: object) => {
-      const deployment = { network, binding: jsonBinding } as Deployment
+      const deployment = { network, binding: galeonVault } as Deployment
       const { buildStart } = needsVault(deployment)
       return () => (buildStart as () => void)()
     }
@@ -56,6 +56,9 @@ describe('the published build', () => {
 
   it('accepts the app as it is', async () => {
     await expect(attempt()).resolves.toBeDefined()
+    // With the encoding of the vault, which only a filled deployment.ts uses.
+    const line = `import { galeonVault } from './chain/galeon-vault.js'; globalThis.x = galeonVault`
+    await expect(attempt(withLine(line))).resolves.toBeDefined()
   })
 
   it('stops when a stand-in gets in, wherever it comes from', async () => {
@@ -71,8 +74,8 @@ describe('the published build', () => {
     await expect(attempt(withLine(`globalThis.x = ${address}`))).rejects.toThrow(
       'test/double/simulated-vault.ts'
     )
-    const late = `globalThis.x = import('../test/double/binding.ts')`
-    await expect(attempt(withLine(late))).rejects.toThrow('test/double/binding.ts')
+    const late = `globalThis.x = import('../test/double/connection.ts')`
+    await expect(attempt(withLine(late))).rejects.toThrow('test/double/connection.ts')
   })
 
   it('stops when a stand-in was put in src', async () => {

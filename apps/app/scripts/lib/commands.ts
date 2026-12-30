@@ -4,7 +4,7 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import { type Prover, WalletError, latestKeys, viewingKem } from '@galeon/wallet-core'
 import { ERC20, createContract } from 'micro-eth-signer/abi.js'
 import { approvalSummary, parseApprovals } from '../../src/chain/approvals.js'
-import type { VaultBinding } from '../../src/chain/binding.js'
+import type { VaultBinding, VaultSettings } from '../../src/chain/binding.js'
 import { ChainVault } from '../../src/chain/chain-vault.js'
 import type { Network } from '../../src/chain/network.js'
 import { Rpc, type Transport, hexAddress } from '../../src/chain/rpc.js'
@@ -55,6 +55,25 @@ async function alone<T>(file: string, work: () => Promise<T>): Promise<T> {
 
 const token = createContract(ERC20)
 
+type Setting = keyof VaultSettings
+async function readSetting<K extends Setting>(
+  rpc: Rpc,
+  { network, binding }: Pick<Settings, 'network' | 'binding'>,
+  name: K
+): Promise<VaultSettings[K]> {
+  const { encode, decode } = binding.settings[name]
+  return decode(await rpc.read({ to: network.identity.vault, data: encode() }))
+}
+
+/** The keys that a seed gives. The vault is deployed with `pub`, in hex. */
+export async function approvalKeys(hex: string) {
+  const seed = Uint8Array.from(Buffer.from(hex.replace(/^0x/, ''), 'hex'))
+  if (seed.length !== 32) throw new Error('the approval seed needs 32 bytes')
+  const keys = await viewingKem.deriveKeyPair(seed)
+  const bytes = new Uint8Array(await viewingKem.serializePublicKey(keys.publicKey))
+  return { keys, pub: Buffer.from(bytes).toString('hex') }
+}
+
 export async function commands(s: Settings) {
   const { network, transport, binding } = s
   const { identity } = network
@@ -82,9 +101,7 @@ export async function commands(s: Settings) {
     renameSync(`${s.approvalsFile}.new`, s.approvalsFile)
     await publishing.publishApprovals(approvalSummary(next))
   }
-  const seed = Uint8Array.from(Buffer.from(s.approvalSeed.replace(/^0x/, ''), 'hex'))
-  if (seed.length !== 32) throw new Error('the approval seed needs 32 bytes')
-  const keys = await viewingKem.deriveKeyPair(seed)
+  const { keys } = await approvalKeys(s.approvalSeed)
   const service = await ApprovalService.start(publishing, approve, [payer.address], keys)
   const organisation = new Organisation(paying, s.prover, service, payer.address)
 
@@ -93,7 +110,7 @@ export async function commands(s: Settings) {
     const [owner, spender] = [hexAddress(payer.address), hexAddress(identity.vault)]
     const hex = (bytes: Uint8Array) => '0x' + Buffer.from(bytes).toString('hex')
     const data = hex(token.allowance.encodeInput({ owner, spender }))
-    const allowed = BigInt(await rpc.call({ to: identity.token, data }))
+    const allowed = BigInt(await rpc.read({ to: identity.token, data }))
     if (allowed >= value) return
     const tx = await payer.send({
       to: identity.token,
@@ -121,6 +138,12 @@ export async function commands(s: Settings) {
       return last.owner
     },
     async pay(owner: bigint, value: bigint): Promise<string> {
+      // The deposit asks again. This is before the allowance and the proof.
+      await paying.checkRelease()
+      // Sealed to another key, nobody could open the payment's record, and so approve it.
+      if ((await readSetting(rpc, s, 'approvalsKey')) !== service.pub) {
+        throw new Error('the approval seed is not the one of this vault')
+      }
       if (!(await paying.payeeKey(owner))) throw new WalletError('unregistered')
       await allow(value)
       return organisation.pay(owner, value)
@@ -130,9 +153,9 @@ export async function commands(s: Settings) {
 }
 
 /**
- * Reads the vault as the app does: the chain, the summary, every event and an owner record. Sends
- * nothing, so it can't tell whether the calls, the errors, the token, the version or the
- * configuration are right.
+ * Reads the vault as the app does: the chain, the summary, every event and an owner record. It also
+ * compares the network file with the vault's own settings. It sends nothing, so it can't tell
+ * whether the vault takes the app's calls.
  */
 export async function checkNetwork(
   s: Pick<Settings, 'network' | 'transport' | 'binding'>
@@ -145,9 +168,20 @@ export async function checkNetwork(
   const sender = { send: () => Promise.reject(new Error('a check sends nothing')) }
   const rpc = new Rpc(transport, network.logRange)
   const vault = new ChainVault({ network, rpc, binding, sender, approvals: async () => [] })
+  const { identity, keystore, startBlock } = network
+  const { token, version, configId } = identity
+  const wanted = { token, version, configId, keystore }
+  for (const name of Object.keys(wanted) as (keyof typeof wanted)[]) {
+    const found = await readSetting(rpc, { network, binding }, name)
+    if (found !== wanted[name]) throw new Error(`the vault has another ${name}: ${found}`)
+  }
+  if (startBlock > (await readSetting(rpc, { network, binding }, 'deploymentBlock'))) {
+    throw new Error('startBlock is after the deployment, so events would be missing')
+  }
   const { log } = await vault.history()
   const registered = latestKeys(log)
   // Nobody has address 1, so without registrations its record has to be empty.
   await vault.payeeKey(registered.at(-1)?.owner ?? 1n)
+  await vault.checkRelease()
   return `ok: ${log.length} events, ${registered.length} people registered`
 }

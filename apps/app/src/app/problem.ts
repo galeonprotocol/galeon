@@ -10,6 +10,8 @@ export type Problem =
   | 'address'
   /** The address of this same wallet. */
   | 'own address'
+  /** The vault's address. Money sent there couldn't come out again, so the vault refuses it. */
+  | 'vault address'
   /** "All" is no longer the amount the form showed. */
   | 'amount changed'
   /** "All" leaves small payments out, and nothing else is approved. */
@@ -38,6 +40,8 @@ export type Problem =
   | 'sender'
   /** The wallet couldn't be registered, or nobody knows whether it was. */
   | 'create'
+  /** The vault runs code that this app wasn't made for, so nobody new can join. */
+  | 'update'
   | 'failed'
 
 const REASONS: Readonly<Record<string, Problem>> = {
@@ -51,6 +55,7 @@ const REASONS: Readonly<Record<string, Problem>> = {
   expired: 'expired',
   'old root': 'changed',
   deadline: 'changed',
+  'unknown release': 'update',
   'artifact download': 'download',
   'artifact hash': 'file',
 }

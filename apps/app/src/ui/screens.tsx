@@ -7,7 +7,7 @@ import { type Ui, UiContext, useUi } from './context.js'
 import { Home } from './home.js'
 import { followKeyboard } from './keyboard.js'
 import { Page } from './page.js'
-import { AddressRow, Alert, Amount, Button, Row, Text } from './parts.js'
+import { AddressRow, Alert, Amount, Button, Message, Row, Text } from './parts.js'
 import { type Language, LANGUAGES, plain } from './texts/index.js'
 import { type Draft, newDraft, Withdraw } from './withdraw.js'
 
@@ -68,7 +68,7 @@ function Wait({ screen: { task } }: Props<'wait'>) {
   )
 }
 
-function Stopped({ app, screen: { problem, sent, amount, unchecked } }: Props<'stopped'>) {
+function Stopped({ app, screen: { problem, sent, amount, unchecked, limited } }: Props<'stopped'>) {
   const { texts, money } = useUi()
   const t = texts.stopped
   const unknown = problem === 'unknown'
@@ -86,7 +86,11 @@ function Stopped({ app, screen: { problem, sent, amount, unchecked } }: Props<'s
       title={unsure ? t.unsureTitle : unknown ? t.unknownTitle : t.title}
       filled={unknown || sent > 0n ? 0.85 : 0.3}
     >
-      <Alert problem={unsure ? undefined : problem} />
+      {limited ? (
+        <Message role="alert" text={t.limited} />
+      ) : (
+        <Alert problem={unsure ? undefined : problem} />
+      )}
       {sent > 0n && <Text strong text={t.partSent(money(sent), money(amount))} />}
       {unsure && <Text text={t.unsure} />}
       {unchecked && !unsure && <Text text={t.unchecked} />}

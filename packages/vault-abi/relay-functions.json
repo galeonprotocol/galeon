@@ -1,0 +1,26 @@
+[
+  {
+    "name": "register",
+    "once": { "key": ["owner"] },
+    "callsPerMinute": 10,
+    "quotesPerDay": 16,
+    "callsPerDay": 6,
+    "ethPerDay": "0.002"
+  },
+  {
+    "name": "withdraw",
+    "once": { "nullifier": ["nullifier"] },
+    "callsPerMinute": 10,
+    "quotesPerDay": 16,
+    "callsPerDay": 6,
+    "ethPerDay": "0.004"
+  },
+  {
+    "name": "publicReturn",
+    "once": { "nullifier": ["nullifier"] },
+    "callsPerMinute": 10,
+    "quotesPerDay": 8,
+    "callsPerDay": 3,
+    "ethPerDay": "0.004"
+  }
+]

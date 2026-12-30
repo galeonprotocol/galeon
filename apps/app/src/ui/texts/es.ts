@@ -130,6 +130,8 @@ export const es = {
     unsureTitle: 'Falta confirmar | el retiro',
     unsure:
       'Todo el dinero salió, | pero no pudimos revisar | que siga registrado en la red. No haga otro retiro todavía.',
+    limited:
+      'El servicio que envía los retiros | llegó a su límite de hoy. No haga otro retiro | ni cierre esta página.',
     unchecked: 'No pudimos revisar | que sigan registrados en la red.',
     restUnknown: 'Falta averiguar | qué pasó con el resto.',
     retry: 'Intentar otra vez',
@@ -143,6 +145,7 @@ export const es = {
       'Para ese monto | hacen falta sus pagos pequeños. Agréguelos | o escriba un monto menor.',
     address: 'Esa dirección | no está completa | o tiene un error. Cópiela otra vez.',
     'own address': 'Esa dirección | es de esta misma billetera. Use otra.',
+    'vault address': 'Esa dirección | es del sistema, no de una persona. Use otra.',
     balance: 'No tiene tanto dinero. Escriba un monto menor.',
     waiting: 'Una parte de su dinero | todavía está en revisión. Espere | o retire menos.',
     offline: 'Se quedó sin internet.',
@@ -154,6 +157,8 @@ export const es = {
     spent: 'Ese dinero ya salió | de esta billetera. Revise su saldo.',
     sender: 'El servicio | que envía los retiros | no está disponible. Intente más tarde.',
     create: 'No se pudo crear | la billetera. Intente otra vez.',
+    update:
+      'El sistema cambió | y esta aplicación todavía no | está al día. Por ahora | no se pueden crear billeteras. Intente más tarde.',
     failed: 'Algo falló | en este teléfono. Intente otra vez.',
   } satisfies Record<Problem, string>,
 }

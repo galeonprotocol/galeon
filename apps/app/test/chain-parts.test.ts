@@ -6,12 +6,12 @@ import { approvalSummary, httpApprovals, parseApprovals } from '../src/chain/app
 import type { VaultLog } from '../src/chain/binding.js'
 import { connect } from '../src/chain/connect.js'
 import { walletEvents } from '../src/chain/events.js'
+import { galeonVault } from '../src/chain/galeon-vault.js'
 import { type Deployment, deployed } from '../src/chain/deployment.js'
 import { parseNetwork } from '../src/chain/network.js'
 import { CallRefused, type RawLog, Rpc, httpTransport } from '../src/chain/rpc.js'
 import { CallReverted, NotSent, relaySender } from '../src/chain/sender.js'
-import { ConnectionError } from '../src/vault/vault.js'
-import { jsonBinding } from './double/chain.js'
+import { ConnectionError, DailyLimitError } from '../src/vault/vault.js'
 import { VAULT, refusal } from './setup.js'
 
 const reply = (body: unknown, ok = true) =>
@@ -80,7 +80,7 @@ describe('the network file', () => {
     vi.stubGlobal('fetch', get)
     const pinned = (url: string) => ({ url, sha256: '' })
     const files = { wasm: pinned('https://app.example/a'), zkey: pinned('https://app.example/b') }
-    const services = connect({ network: file, binding: jsonBinding }, files, '/prover.js')
+    const services = connect({ network: file, binding: galeonVault }, files, '/prover.js')
     expect(services.vault.identity.chain).toBe(84532n)
     expect(get).not.toHaveBeenCalled()
     await expect(services.prepare?.()).rejects.toThrow('artifact download')
@@ -95,24 +95,27 @@ describe('a deployment', () => {
 
   it('has no field that would be published for nothing', () => {
     const extra = { ...network, adminKey: 'x' } as Deployment['network']
-    expect(() => deployed({ network: extra, binding: jsonBinding })).toThrow('"adminKey"')
+    expect(() => deployed({ network: extra, binding: galeonVault })).toThrow('"adminKey"')
   })
 
-  it('has a binding with all its functions', () => {
+  it('has a binding with all its parts', () => {
     const start = (binding: unknown) => () => deployed({ network, binding } as Deployment)
-    expect(start(undefined)).toThrow('no function "summary.encode"')
-    expect(start({})).toThrow('no function "summary.encode"')
-    const { decode } = jsonBinding.owner
-    expect(start({ ...jsonBinding, owner: { decode } })).toThrow('no function "owner.encode"')
-    for (const name of Object.keys(jsonBinding)) {
-      expect(start({ ...jsonBinding, [name]: undefined })).toThrow(`no function "${name}`)
+    expect(start(undefined)).toThrow('no "settings.token.encode"')
+    expect(start({})).toThrow('no "settings.token.encode"')
+    const { decode } = galeonVault.owner
+    expect(start({ ...galeonVault, owner: { decode } })).toThrow('no "owner.encode"')
+    const { release } = galeonVault
+    const unknown = { ...galeonVault, release: { ...release, known: [] } }
+    expect(start(unknown)).toThrow('no "release.known"')
+    for (const name of Object.keys(galeonVault)) {
+      expect(start({ ...galeonVault, [name]: undefined })).toThrow(`no "${name}`)
     }
-    expect(start({ ...jsonBinding, reason: 'old root' })).toThrow('no function "reason"')
+    expect(start({ ...galeonVault, reason: 'old root' })).toThrow('no "reason"')
   })
 
   it('says what is missing', () => {
     expect(() => deployed(undefined)).toThrow('Fill in apps/app/src/chain/deployment.ts')
-    const half = { network, binding: jsonBinding }
+    const half = { network, binding: galeonVault }
     expect(() => deployed(half)).toThrow('The field "vault" in apps/app/src/chain/deployment.ts')
     expect(() => connect(undefined, {} as never, '')).toThrow('no vault to talk to')
   })
@@ -244,11 +247,19 @@ describe('the relay, as the app hears it', () => {
   })
 
   it('admits it does not know after any other answer', async () => {
-    const final = ['already_sent', 'too_many_reverts', 'daily_limit', 'too_much_gas', 'odd']
+    const final = ['already_sent', 'too_many_reverts', 'too_much_gas', 'odd']
     for (const code of [...final, 'not_found', 'method_not_allowed']) {
       const { asked, send } = relay(error(code))
       await expect(send()).rejects.toMatchObject({ unanswered: true })
       expect(asked).toHaveLength(1)
+    }
+  })
+
+  it('says when the relay has paid for all it can today, also later on', async () => {
+    for (const before of [[], [null], [pending]]) {
+      const sent = relay(...before, error('daily_limit')).send()
+      await expect(sent).rejects.toBeInstanceOf(DailyLimitError)
+      await expect(sent).rejects.toMatchObject({ unanswered: true })
     }
   })
 

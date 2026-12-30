@@ -29,6 +29,7 @@ function isAppCode(app: string, id: string): boolean {
   const path = slashes(relative(app, resolve(app, id.replace(/[?#].*$/, ''))))
   if (path === 'index.html') return true
   if (/^\.\.\/\.\.\/packages\/(wallet-core|prover)\/dist\//.test(path)) return true
+  if (path === '../../packages/vault-abi/GaleonVault.json') return true
   return path.startsWith('src/') && !STAND_IN.test(path)
 }
 

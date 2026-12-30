@@ -7,18 +7,29 @@ import { Trees, vaultStateOf } from '@galeon/wallet-core'
 import { Transaction, addr } from 'micro-eth-signer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Account } from '../scripts/lib/account.js'
-import { approvalsJson, checkNetwork, commands, readApprovals } from '../scripts/lib/commands.js'
+import {
+  approvalKeys,
+  approvalsJson,
+  checkNetwork,
+  commands,
+  readApprovals,
+} from '../scripts/lib/commands.js'
 import { nodeProver } from '../scripts/lib/prover.js'
 import { App } from '../src/app/app.js'
 import { formatAddress } from '../src/app/format.js'
-import { type Call, type Transport, hexAddress } from '../src/chain/rpc.js'
+import { type Call, CallRefused, type Transport, hexAddress } from '../src/chain/rpc.js'
 import { SimulatedVault } from './double/simulated-vault.js'
 import type { ConnectionError } from '../src/vault/vault.js'
-import { chainOver, jsonBinding, pack, unpack } from './double/chain.js'
+import { galeonVault } from '../src/chain/galeon-vault.js'
+import { answer, callOf, readAnswer } from './double/abi.js'
+import { chainOver } from './double/chain.js'
 import { SHOP, USDC, VAULT, prover, refusal, verify } from './setup.js'
 
 const [payer, publisher] = [1, 2].map(() => addr.random().privateKey)
 const folder = mkdtempSync(join(tmpdir(), 'organisation-'))
+const SEED = new Uint8Array(32).fill(7)
+/** The vault is deployed with it. */
+const { pub: approvalsKey } = await approvalKeys(Buffer.from(SEED).toString('hex'))
 const approvalsFile = join(folder, 'approvals.json')
 afterEach(() => rmSync(approvalsFile, { force: true }))
 
@@ -29,7 +40,8 @@ function node() {
   const chain = chainOver(
     vault,
     () => readApprovals(approvalsFile),
-    BigInt(addr.fromPrivateKey(publisher))
+    BigInt(addr.fromPrivateKey(publisher)),
+    approvalsKey
   )
   let allowance = 0n
   const from: string[] = []
@@ -85,10 +97,14 @@ async function organisation(bend: (real: Transport) => Transport = (real) => rea
     ...{ ...net.chain.network, rpcUrl: '', logRange: 100, approvalsUrl: '', senderUrl: '' },
   }
   const run = await commands({
-    ...{ network, transport: bend(net.transport), binding: jsonBinding, approvalsFile },
+    ...{ network, transport: bend(net.transport), binding: galeonVault, approvalsFile },
     // The script's own prover.
     ...{ prover: nodeProver },
-    ...{ payerKey: payer, publisherKey: publisher, approvalSeed: '0x' + '07'.repeat(32) },
+    ...{
+      payerKey: payer,
+      publisherKey: publisher,
+      approvalSeed: Buffer.from(SEED).toString('hex'),
+    },
   })
   return { ...net, run }
 }
@@ -193,16 +209,64 @@ describe('paying from the command line', () => {
     expect(existsSync(`${approvalsFile}.lock`)).toBe(false)
   })
 
+  it('does not pay when the approval seed belongs to another vault', async () => {
+    const { chain, run, from } = await organisation((real) => async (method, params) => {
+      const { data } = (params[0] ?? {}) as { data?: string }
+      const asked =
+        method === 'eth_call' &&
+        data !== undefined &&
+        BigInt((params[0] as { to: string }).to) !== VAULT.token
+      const key = asked && callOf(data).name === 'approvalsEncryptionKey'
+      return key ? '0x' + '12'.repeat(32) : real(method, params)
+    })
+    const app = new App({ vault: chain.connect(), prover }, () => {})
+    await app.create()
+    await expect(run.pay(await run.lastOwner(), USDC)).rejects.toThrow('the approval seed')
+    expect(from).toEqual([])
+  })
+
+  it('takes no payment and no new person to code it does not know, and the rest goes on', async () => {
+    const { vault, chain, run, from } = await organisation()
+    const app = new App({ vault: chain.connect(), prover }, () => {})
+    await app.create()
+    const owner = await run.lastOwner()
+    const tx = await run.pay(owner, 75n * USDC)
+    chain.upgrade(2n)
+    const before = (await vault.history()).log.length
+    const sent = from.length
+    // More than the token already allows, so an allowance would go out first.
+    expect(await refusal(run.pay(owner, 500n * USDC))).toBe('unknown release')
+    expect(from).toHaveLength(sent)
+    // The vault's own call stops too, whoever makes it.
+    expect(await refusal(chain.connect().deposit({} as never))).toBe('unknown release')
+    const late = new App({ vault: chain.connect(), prover }, () => {})
+    await late.create()
+    expect(late.state.screen).toEqual({ name: 'start', problem: 'update' })
+    expect((await vault.history()).log).toHaveLength(before)
+
+    expect(await run.approve(tx)).toBe(true)
+    await app.check()
+    expect(app.state.wallet.available).toBe(75n * USDC)
+    app.openWithdraw()
+    await app.withdraw({ amount: 'all', destination: formatAddress(SHOP) })
+    expect(vault.paidTo(SHOP)).toBe(75n * USDC)
+  })
+
   it('keeps the approval key, and stops on a damaged list', async () => {
     const [one, two] = [await organisation(), await organisation()]
     expect(one.run.approvalKey).toBe(two.run.approvalKey)
     expect(one.run.approvalKey).toMatch(/^[0-9a-f]{64}$/)
+    await expect(approvalKeys('0x12')).rejects.toThrow('32 bytes')
     writeFileSync(approvalsFile, '{"leaves":["x"]}')
     expect(() => readApprovals(approvalsFile)).toThrow('damaged')
     writeFileSync(approvalsFile, '{"leaves":[]}')
     expect(readApprovals(approvalsFile)).toEqual([])
   })
 })
+
+/** An owner record with something in it changed. */
+const record = (data: unknown, change: object) =>
+  answer('ownerRecord', { ...readAnswer('ownerRecord', data as string), ...change })
 
 describe('checking a deployment', () => {
   const network = async () => {
@@ -215,7 +279,7 @@ describe('checking a deployment', () => {
       checkNetwork({
         network: { ...settings, ...change },
         transport: through,
-        binding: jsonBinding,
+        binding: galeonVault,
       })
     return { chain, transport, vault, check }
   }
@@ -228,24 +292,49 @@ describe('checking a deployment', () => {
     expect((await vault.history()).log).toHaveLength(1)
   })
 
+  it('notices a network file that is not the one of this vault', async () => {
+    const { check } = await network()
+    const cases: [object, string][] = [
+      [{ identity: { ...VAULT, token: 5n } }, 'another token'],
+      [{ identity: { ...VAULT, version: 2n } }, 'another version'],
+      [{ identity: { ...VAULT, configId: 'c1'.repeat(32) } }, 'another configId'],
+      [{ keystore: 5n }, 'another keystore'],
+    ]
+    for (const [change, message] of cases) await expect(check(change)).rejects.toThrow(message)
+  })
+
+  it('notices code that this app does not know', async () => {
+    const { chain, check } = await network()
+    const refuses = () => {
+      throw new CallRefused('0x')
+    }
+    for (const release of [2n, () => '0x', () => '0x' + 'ff'.repeat(33), refuses]) {
+      chain.upgrade(release)
+      expect(await refusal(check())).toBe('unknown release')
+    }
+    chain.upgrade(1n)
+    expect(await check()).toMatch(/^ok/)
+  })
+
   it('notices another chain, a late start block and a wrong owner record', async () => {
     const { chain, check, transport } = await network()
     await new App({ vault: chain.connect(), prover }, () => {}).create()
     await expect(check({ identity: { ...VAULT, chain: 1n } })).rejects.toThrow('not 1')
-    expect(await refusal(check({ startBlock: 2 }))).toBe('final state')
+    await expect(check({ startBlock: 2 })).rejects.toThrow('startBlock is after the deployment')
     const wrong: Transport = async (method, params) => {
-      const answer = await transport(method, params)
+      const result = await transport(method, params)
       const { data } = (params[0] ?? {}) as { data?: string }
-      const owner = method === 'eth_call' && unpack(data!).name === 'owner'
-      return owner ? pack({ nonce: 0n }) : answer
+      const owner = method === 'eth_call' && callOf(data!).name === 'ownerRecord'
+      return owner ? record(result, { registered: false }) : result
     }
     await expect(check({}, wrong)).rejects.toThrow('owner record')
     // Also before anyone registered.
     const { check: early, transport: empty } = await network()
     const somebody: Transport = async (method, params) => {
       const { data } = (params[0] ?? {}) as { data?: string }
-      const owner = method === 'eth_call' && unpack(data!).name === 'owner'
-      return owner ? pack({ keys: { pub: 'ab' }, nonce: 0n }) : empty(method, params)
+      const owner = method === 'eth_call' && callOf(data!).name === 'ownerRecord'
+      const result = await empty(method, params)
+      return owner ? record(result, { registered: true }) : result
     }
     await expect(early({}, somebody)).rejects.toThrow('owner record')
   })
