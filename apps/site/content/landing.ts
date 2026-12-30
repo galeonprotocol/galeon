@@ -167,7 +167,7 @@ export const PRINCIPLE = {
     phone: ['Privacy', 'is a right.', 'Compliance', 'is a responsibility.'],
     size: { desktop: 108, phone: 44 },
   } satisfies DisplayTitle,
-  body: 'In the pool, a withdrawal is private only if its deposit was approved. Without approval, you can still take your money out, in public.',
+  body: 'In the pool, a withdrawal is private only if its deposit was approved. Without approval, you can still take your money out, in public. That shows which deposit it came from.',
 } as const
 
 export const WHO = {
@@ -201,13 +201,18 @@ export const WHO = {
       who: 'Whoever approves deposits',
       sees: 'Each deposit, who paid it and the record sealed for them.',
       hidden:
-        'Your keys. The record does not say which withdrawal used a deposit, though amounts and timing can hint.',
+        'Your keys. The record does not say which withdrawal used a deposit, though amounts, timing or a small approved set can point to it. They choose that set.',
     },
     {
       who: 'Whoever sends your withdrawal',
       sees: 'The withdrawal, when you asked for it and the internet address you asked from.',
       hidden:
         'Your keys. They cannot change the amount or the destination. Withdrawing everything shows them the total.',
+    },
+    {
+      who: 'The server your app reads the chain from',
+      sees: 'Your internet address, what the app asks for and when, and your own withdrawal just before it is sent.',
+      hidden: 'Your keys.',
     },
     {
       who: 'An auditor you choose',
