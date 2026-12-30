@@ -370,7 +370,10 @@ async function runningCode(url, record, tag) {
   return { release: found.release, address: found.address }
 }
 
-/** The deployer in the record sent each transaction, it created its contract, and the vault's is in the recorded block. */
+/**
+ * The deployer in the record sent each transaction, and each one created its contract. The vault's is in the
+ * recorded block.
+ */
 async function compareTransactions(url, record) {
   for (const name of Object.keys(record.addresses)) {
     if (name === 'token' && !record.tokenIsTest) continue

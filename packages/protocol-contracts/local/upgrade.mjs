@@ -75,7 +75,7 @@ export async function prepareUpgrade(options) {
   if (release <= running.release) {
     throw new Error(`Refused: the vault already runs release ${running.release}`)
   }
-  if (build.isRehearsal) say(`Release ${release} is only for a rehearsal. It changes nothing else`)
+  if (build.isRehearsal) say(`Release ${release} is only for a rehearsal, not a real release`)
   const { deployer } = settings
   const admins = { ...settings, ...now }
   const planAt = (nonce) => {
