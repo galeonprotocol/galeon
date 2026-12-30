@@ -195,7 +195,7 @@ test('it refuses an unready chain or deployer before anything is sent', async ()
   }
 })
 
-test('a chain without the BLS12-381 operations is refused on both routes', async () => {
+test('a chain without the BLS12-381 operations is refused', async () => {
   const old = await startAnvil('--network', 'base', '--hardfork', 'holocene')
   try {
     const { contracts } = copy.bundle
@@ -203,26 +203,48 @@ test('a chain without the BLS12-381 operations is refused on both routes', async
     const expected =
       /Wrong answer: depositVerifier with its real proof, withdrawalVerifier with its real proof, publicReturnVerifier with its real proof$/
     await assert.rejects(deploy(old.url, JSON.parse(text), contracts), expected)
-
-    const deployment = await copy.newDeployment()
-    // The same chain as before, except that no verifier accepts anything.
-    const none = async ({ method }, forward) => {
-      const answer = await forward()
-      if (method !== 'eth_simulateV1') return answer
-      const no = '0x' + '0'.repeat(64)
-      const calls = answer[0].calls.map((call, i, all) =>
-        i < all.length - 6 ? call : { ...call, returnData: no }
-      )
-      return [{ ...answer[0], calls }]
-    }
-    const proxy = await startProxy(copy.url, none)
-    try {
-      await refusesFirst(deployment, { node: await proxy.open() }, expected)
-    } finally {
-      proxy.stop()
-    }
   } finally {
     old.stop()
+  }
+})
+
+test('verifiers that refuse a real proof, or accept a changed one, are refused', async () => {
+  const deployment = await copy.newDeployment()
+  const { options, run } = deployment
+  const names = ['depositVerifier', 'withdrawalVerifier', 'publicReturnVerifier']
+  let verifiers = []
+  // Every verifier gives the same answer to both questions, in the simulation and to a call.
+  const always = (word) => async (call, forward) => {
+    const answer = await forward()
+    if (call.method === 'eth_call') {
+      return verifiers.includes(call.params[0].to?.toLowerCase()) ? word : answer
+    }
+    if (call.method !== 'eth_simulateV1') return answer
+    const calls = answer[0].calls.map((one, i, all) =>
+      i < all.length - 6 ? one : { ...one, returnData: word }
+    )
+    return [{ ...answer[0], calls }]
+  }
+  const cases = [
+    ['0', 'with its real proof'],
+    ['1', 'with a changed signal'],
+  ].map(([digit, question]) => {
+    const wrong = names.map((name) => `${name} ${question}`).join(', ')
+    return [always('0x' + digit.padStart(64, '0')), new RegExp(`Wrong answer: ${wrong}$`)]
+  })
+  const withNode = async (change, use) => {
+    const proxy = await startProxy(copy.url, change)
+    await use(await proxy.open()).finally(proxy.stop)
+  }
+  for (const [change, expected] of cases) {
+    await withNode(change, (node) => refusesFirst(deployment, { node }, expected))
+  }
+  const record = await run()
+  verifiers = names.map((name) => record.addresses[name].toLowerCase())
+  for (const [change, expected] of cases) {
+    await withNode(change, (node) =>
+      assert.rejects(checkBaseSepolia({ ...options, node, record }), expected)
+    )
   }
 })
 
