@@ -3,8 +3,8 @@
 //
 // Encodes sample values for every entry of the exported ABI with ethers and prints the hashes that
 // test/VaultAbi.t.sol pins. With --check it compares them with the test instead. It also decodes each
-// sample, which shows only that ethers can read the ABI. This package doesn't depend on ethers, so pass
-// its folder:
+// sample, which shows only that ethers can read the ABI. It does the same with the digest and signature of
+// test/vectors/public-return-signature.json. This package doesn't depend on ethers, so pass its folder:
 //   node scripts/abi-vectors.mjs [--check] <folder of ethers 6.13.5>
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -21,7 +21,16 @@ const { name: library, version } = load(resolve(folder, 'package.json'))
 if (library !== 'ethers' || version !== '6.13.5') {
   throw new Error(`Expected ethers 6.13.5, found ${library} ${version}`)
 }
-const { Interface, concat, keccak256, toUtf8Bytes } = load(resolve(folder))
+const {
+  HDNodeWallet,
+  Interface,
+  Mnemonic,
+  TypedDataEncoder,
+  concat,
+  keccak256,
+  toUtf8Bytes,
+  wordlists,
+} = load(resolve(folder))
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const abi = JSON.parse(read('../abi/GaleonVault.json'))
@@ -348,6 +357,22 @@ const encodeError = ([name, named]) => {
 hashes.ERRORS = keccak256(concat(Object.entries(errors).map(encodeError)))
 hashes.SETTINGS_ERRORS = keccak256(concat(Object.entries(settingsErrors).map(encodeError)))
 
+// The example of a signed public return, made again from its phrase and its fields.
+const example = JSON.parse(read('../test/vectors/public-return-signature.json'))
+const { phrase, path, address } = example.signer
+const owner = HDNodeWallet.fromMnemonic(Mnemonic.fromPhrase(phrase, '', wordlists.es), path)
+assert.equal(owner.address, address)
+const { domain, message, primaryType, types } = example.typedData
+const { EIP712Domain, ...messageTypes } = types // ethers makes the type of the domain itself
+const encoder = TypedDataEncoder.from(messageTypes)
+assert.equal(encoder.primaryType, primaryType)
+assert.equal(encoder.encodeType(primaryType), example.type)
+assert.deepEqual(TypedDataEncoder.getPayload(domain, messageTypes, message).types, types)
+const signed = {
+  digest: TypedDataEncoder.hash(domain, messageTypes, message),
+  signature: await owner.signTypedData(domain, messageTypes, message),
+}
+
 if (check) {
   const test = read('../test/VaultAbi.t.sol')
   const pinned = Object.fromEntries(
@@ -358,7 +383,10 @@ if (check) {
   )
   assert.deepEqual(pinned, hashes, 'The hashes in test/VaultAbi.t.sol differ from the exported ABI')
   console.log('Hashes in the test checked:', Object.keys(hashes).length)
+  assert.deepEqual({ digest: example.digest, signature: example.signature }, signed)
+  console.log('Example of a signed public return checked')
 } else {
+  for (const [name, value] of Object.entries(signed)) console.log(name.padEnd(21), value)
   for (const [name, hash] of Object.entries(hashes)) {
     console.log(name.padEnd(21), hash, sizes[name] ? `${sizes[name]} bytes` : '')
   }
