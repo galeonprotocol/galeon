@@ -1,0 +1,161 @@
+[
+  {
+    "name": "alice",
+    "domain": {
+      "name": "Galeon",
+      "version": "1",
+      "chainId": "84532",
+      "verifyingContract": "0x1111111111111111111111111111111111111111"
+    },
+    "type": "Register",
+    "fields": [
+      {
+        "name": "configId",
+        "type": "bytes32",
+        "value": "0xf077317eccf5b557f0cd58260184e05c321da559691d25d0e52c35f2365238fd"
+      },
+      {
+        "name": "keystore",
+        "type": "address",
+        "value": "0x6666666666666666666666666666666666666666"
+      },
+      {
+        "name": "owner",
+        "type": "address",
+        "value": "0xf52e7bf0a435063ecada34081d6e302ae892b9a4"
+      },
+      {
+        "name": "nullifyingKeyHash",
+        "type": "uint256",
+        "value": "19972060888078746504917809900970404566919701754182807288636144358102494025227"
+      },
+      {
+        "name": "authDigest",
+        "type": "uint256",
+        "value": "784962793073907044846489790019797879343496034349403875735845886774196317591"
+      },
+      {
+        "name": "viewingKey",
+        "type": "bytes32",
+        "value": "0x613664d9485aad940816ac25cb3f7bb67dcd609e232299cb63a4ed65eded806f"
+      },
+      {
+        "name": "nonce",
+        "type": "uint256",
+        "value": "0"
+      },
+      {
+        "name": "deadline",
+        "type": "uint256",
+        "value": "1800003600"
+      }
+    ],
+    "signature": "0x7589275d3faeaa4b5b689a3f65f2a40a1f3b08ba43102881f0a02074386a083d17b05c6241f69a953b06670f5e3b5567ff62addf8ada9edc0a0e2129c889c5911b"
+  },
+  {
+    "name": "bob",
+    "domain": {
+      "name": "Galeon",
+      "version": "1",
+      "chainId": "84532",
+      "verifyingContract": "0x1111111111111111111111111111111111111111"
+    },
+    "type": "Register",
+    "fields": [
+      {
+        "name": "configId",
+        "type": "bytes32",
+        "value": "0xf077317eccf5b557f0cd58260184e05c321da559691d25d0e52c35f2365238fd"
+      },
+      {
+        "name": "keystore",
+        "type": "address",
+        "value": "0x6666666666666666666666666666666666666666"
+      },
+      {
+        "name": "owner",
+        "type": "address",
+        "value": "0x2269f0eeaab1d6473897c7e0b443293bfb9ab55e"
+      },
+      {
+        "name": "nullifyingKeyHash",
+        "type": "uint256",
+        "value": "227544594071754951794348768381864395782464013322162679006464687205595318170"
+      },
+      {
+        "name": "authDigest",
+        "type": "uint256",
+        "value": "38464203878928220161278089444335479191710232704726901647026933450494451912941"
+      },
+      {
+        "name": "viewingKey",
+        "type": "bytes32",
+        "value": "0x16afd63ca36f9f49e9f3f6cfd2efbceb2932613af1caa7d6367e691ab1cc6b2d"
+      },
+      {
+        "name": "nonce",
+        "type": "uint256",
+        "value": "0"
+      },
+      {
+        "name": "deadline",
+        "type": "uint256",
+        "value": "1800003600"
+      }
+    ],
+    "signature": "0x62a298bb67780f5a80ddbd922817f1403be64bab5aae9829ed87b0dfc0b4158460f12791ff05281a3e3dd2e3187c73685be16e752e924a18c3d06d3250f483801b"
+  },
+  {
+    "name": "carol",
+    "domain": {
+      "name": "Galeon",
+      "version": "1",
+      "chainId": "84532",
+      "verifyingContract": "0x1111111111111111111111111111111111111111"
+    },
+    "type": "Register",
+    "fields": [
+      {
+        "name": "configId",
+        "type": "bytes32",
+        "value": "0xf077317eccf5b557f0cd58260184e05c321da559691d25d0e52c35f2365238fd"
+      },
+      {
+        "name": "keystore",
+        "type": "address",
+        "value": "0x6666666666666666666666666666666666666666"
+      },
+      {
+        "name": "owner",
+        "type": "address",
+        "value": "0xf8677dc78c21b837aab3fb13a9476add8ea1049e"
+      },
+      {
+        "name": "nullifyingKeyHash",
+        "type": "uint256",
+        "value": "14705362668135776550869055874809079284684212732908530194371352536228501437535"
+      },
+      {
+        "name": "authDigest",
+        "type": "uint256",
+        "value": "9920737766839676302579561873709739755524941087313182728014113447759404733152"
+      },
+      {
+        "name": "viewingKey",
+        "type": "bytes32",
+        "value": "0x7c9cc092c3937ec869901ddd952c160de5ce0145b9a3a6cfded70d0b91b77050"
+      },
+      {
+        "name": "nonce",
+        "type": "uint256",
+        "value": "0"
+      },
+      {
+        "name": "deadline",
+        "type": "uint256",
+        "value": "1800003600"
+      }
+    ],
+    "signature": "0xa3caf306e2294ed3757105823b4653abb41c4243a5153570289733099a4dce9d6c82e369307089845da9e6880a31f9a13cbcac947726d392b7ba0276ce21d6c21b"
+  }
+]

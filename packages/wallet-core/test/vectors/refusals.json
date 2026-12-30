@@ -1,0 +1,401 @@
+[
+  {
+    "name": "deposit: first signal plus the modulus",
+    "call": "deposit",
+    "after": [],
+    "time": "1800000000",
+    "signals": [
+      "76690094661863625395801263767690573485932853678074319371868172599150060234835",
+      "194866884977453722427157977695504402620791005730",
+      "75000000",
+      "24119695386843315079020553779831528810150366571048998885859634498145341496254"
+    ],
+    "reason": "noncanonical"
+  },
+  {
+    "name": "withdraw: first signal plus the modulus",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "signals": [
+      "72825431195112404553909654591205715298765306642736373228954965235848238798748",
+      "39348075199359551743261291159652609315627629473887773996763623130782648121735",
+      "18512158455926159985333267286342272197808335364619883965841254764305327325559",
+      "48262660426606264266660575522436429686878884882098427839117729526192245056400",
+      "34282246002677560892051600688050981388678679177735632329243088755661413789414",
+      "30500000",
+      "194866884977453722427157977695504402620791005730",
+      "5739259555870794105582688905584423482262897511429305622778870338437679496741"
+    ],
+    "reason": "noncanonical"
+  },
+  {
+    "name": "ragequit: first signal plus the modulus",
+    "call": "ragequit",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "signals": [
+      "72825431195112404553909654591205715298765306642736373228954965235848238798748",
+      "24254219486737434916353523259504607648242301177546681549264513899211479050322",
+      "48262660426606264266660575522436429686878884882098427839117729526192245056400",
+      "1399739369828179469348811669390879042389943695780",
+      "75000000",
+      "194866884977453722427157977695504402620791005730",
+      "41101332895888558364396606277189440807227903473126011131750791504071085808870"
+    ],
+    "reason": "noncanonical"
+  },
+  {
+    "name": "withdraw: context plus the modulus",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "signals": [
+      "20389556019986214074461914083019749461074754142208735406351306535909657614235",
+      "39348075199359551743261291159652609315627629473887773996763623130782648121735",
+      "18512158455926159985333267286342272197808335364619883965841254764305327325559",
+      "48262660426606264266660575522436429686878884882098427839117729526192245056400",
+      "34282246002677560892051600688050981388678679177735632329243088755661413789414",
+      "30500000",
+      "194866884977453722427157977695504402620791005730",
+      "58175134730996984585030429413770389319953450011956943445382529038376260681254"
+    ],
+    "reason": "noncanonical"
+  },
+  {
+    "name": "ragequit: value plus the modulus",
+    "call": "ragequit",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "signals": [
+      "20389556019986214074461914083019749461074754142208735406351306535909657614235",
+      "24254219486737434916353523259504607648242301177546681549264513899211479050322",
+      "48262660426606264266660575522436429686878884882098427839117729526192245056400",
+      "1399739369828179469348811669390879042389943695780",
+      "52435875175126190479447740508185965837690552500527637822603658699938656184513",
+      "194866884977453722427157977695504402620791005730",
+      "41101332895888558364396606277189440807227903473126011131750791504071085808870"
+    ],
+    "reason": "noncanonical"
+  },
+  {
+    "name": "ragequit: owner plus the modulus",
+    "call": "ragequit",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "signals": [
+      "20389556019986214074461914083019749461074754142208735406351306535909657614235",
+      "24254219486737434916353523259504607648242301177546681549264513899211479050322",
+      "48262660426606264266660575522436429686878884882098427839117729526192245056400",
+      "52435875175126190479447740509585705207518731969876449491994537742328524880293",
+      "75000000",
+      "194866884977453722427157977695504402620791005730",
+      "41101332895888558364396606277189440807227903473126011131750791504071085808870"
+    ],
+    "reason": "noncanonical"
+  },
+  {
+    "name": "spent nullifier plus the modulus",
+    "call": "withdraw_again",
+    "after": ["deposit", "deposit_bob", "deposit_carol", "withdraw"],
+    "time": "1800000360",
+    "signals": [
+      "72825431195112404553909654591205715298765306642736373228954965235848238798748",
+      "43422890236375043905356522569629369215977756063718203314360478390006650627497",
+      "31010499068493968663971914434120382138566506029992170507854856578780775283257",
+      "48262660426606264266660575522436429686878884882098427839117729526192245056400",
+      "34282246002677560892051600688050981388678679177735632329243088755661413789414",
+      "10000000",
+      "194866884977453722427157977695504402620791005730",
+      "23487954186884772351693946604770742897321344088201069088017816514950399001336"
+    ],
+    "reason": "noncanonical"
+  },
+  {
+    "name": "valid proof of a larger deposit",
+    "call": "deposit_other_value",
+    "after": [],
+    "time": "1800000360",
+    "reason": "terms"
+  },
+  {
+    "name": "valid proof of another commitment",
+    "call": "deposit_other_commitment",
+    "after": [],
+    "time": "1800000360",
+    "reason": "terms"
+  },
+  {
+    "name": "valid proof of a deposit in another token",
+    "call": "deposit_other_token",
+    "after": [],
+    "time": "1800000360",
+    "reason": "terms"
+  },
+  {
+    "name": "valid proof of a smaller withdrawal",
+    "call": "withdraw_other_amount",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000360",
+    "reason": "terms"
+  },
+  {
+    "name": "deposit at its deadline",
+    "call": "deposit",
+    "after": [],
+    "time": "1800003600",
+    "reason": "deadline"
+  },
+  {
+    "name": "withdraw at its deadline",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800003600",
+    "reason": "deadline"
+  },
+  {
+    "name": "another destination",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "terms": {
+      "destination": "0x8888888888888888888888888888888888888888"
+    },
+    "hash": "0xd3ace97c52a5e5660dbeba32da4f689c70a182b4d78cf68b0e5cc7de4d4215d8",
+    "context": "43307645029720942109278519797811054992116722868704844905078371786664892831191",
+    "reason": "context"
+  },
+  {
+    "name": "another deadline",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "terms": {
+      "deadline": "1800003601"
+    },
+    "hash": "0x78dae094f5bbb65086511fda5e79eb166a36cbba628e26a05ac14c2761a2b5cb",
+    "context": "2228389322119983498820304272370915545823787081319253721067726742354258998730",
+    "reason": "context"
+  },
+  {
+    "name": "another envelope",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "terms": {
+      "envelopes": [
+        "0x02010d36f61ff3bb0326a5849d151161b1a8836160e717929f2c0b77085324a1be7e28b43138830529592d1fdf87ba0a88e7f1dec50c641629a51318cd451f33a0884ce5046bf681c73edb2f8edc8ea9324f09e46c543220be6f740cbddff673947e033ff9b225add1ef13d40bcec37cb3af8ecd550a09d62b6ec1ac636a9a7d301456ad1c5ea90aaef4247db17f12aa746cf74fa8cb7656e9290aded8e557e5e792bbce309f38688238dd2bf0a0a8edfeedf469922dc58621765ceb953f32d12cd9c1ed2bd12bd7c4de39d1b4e5f8d8b04a44c1c8cb1513324871d0171109cb8f3ebccac4846ba3a97b73ae56c128f2dd566d78e935cbbca47773ca5692df2c93980e26c9a24c65b9337ce94eb3f159ca390d248b4b8e011745643b4123ae70def3a770505cd5ef7bc89da17f4b455df95516924a85a676b361"
+      ]
+    },
+    "hash": "0xd583a65c983f00b0050fcab6ca1e59b2c3277f22ce2a62739ef1ea5d6f6eb224",
+    "context": "44139366724837565337985811867221732219832042398066457895832314375102119457315",
+    "reason": "context"
+  },
+  {
+    "name": "another funder",
+    "call": "deposit",
+    "after": [],
+    "time": "1800000000",
+    "terms": {
+      "funder": "0x8888888888888888888888888888888888888888"
+    },
+    "hash": "0x946df85b97531a1ad107b24469cb0ebd340229ed876aaef3af8c373f812ae0fe",
+    "context": "14700726847643571872492068085403483138799904210810422932001119493104339706109",
+    "reason": "context"
+  },
+  {
+    "name": "another approver envelope",
+    "call": "deposit",
+    "after": [],
+    "time": "1800000000",
+    "terms": {
+      "aspEnvelope": "0x0201dbb188db349ed7331341b0cfddf823603756778d6f19f661f22244c88675c343b506066b70bdf7e98d4ca515bcbda778250e3910bb744721e633bf88618d623ac6634edcb62fe33fddf3f85d569cc2ae139ddb77edaf147576767a4dc78583ff5edb6a05db3cbc98ae06882351d7f05ec8fb8b8a6aea16d0f8eeed95b0e9b16e242189b590d5099dfe845b473d6456b5e8f4bcf0253f4f476fc451cda340d9bd5125b5533b572fab94e532b2d29c8e0390604b35090b00b3636cdd2bc7ed2d779d9fa6512bd9159e88a0ea43c2b9589a7a652245ad59b7b00f76d3401123bb84efb4c24adbdeed46c618fe90fdaa2809ccdf027ee29da9822a80d1d115df5de48db2a88ab2690508aa0d04a710fd2308b69a57b07d59033b70b973cc53db845646753895cb76e38a11e2d823d5175f8ffdb1116f92705cfe"
+    },
+    "hash": "0x7b1dca86af032b5e339c2fbb864fd6ab8f0b939d30aefb79e30f5f2d724ee854",
+    "context": "3251241549320008388164282020115209315540437845662714159727388080663128107091",
+    "reason": "context"
+  },
+  {
+    "name": "valid proof, state root the vault never had",
+    "call": "withdraw_unknown_state",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000360",
+    "reason": "root"
+  },
+  {
+    "name": "valid proof, keystore root the vault never had",
+    "call": "withdraw_unknown_keystore",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000360",
+    "reason": "root"
+  },
+  {
+    "name": "valid proof, approved root the vault never had",
+    "call": "withdraw_unknown_approved",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000360",
+    "reason": "root"
+  },
+  {
+    "name": "valid public exit, keystore root the vault never had",
+    "call": "ragequit_unknown_keystore",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000360",
+    "reason": "root"
+  },
+  {
+    "name": "valid public exit of a note the vault never made",
+    "call": "ragequit",
+    "after": [],
+    "time": "1800000360",
+    "reason": "note"
+  },
+  {
+    "name": "proof: a negated",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "proof": "a negated",
+    "reason": "proof"
+  },
+  {
+    "name": "proof: a and c swapped",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "proof": "a and c swapped",
+    "reason": "proof"
+  },
+  {
+    "name": "proof: b replaced",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "proof": "b replaced",
+    "reason": "proof"
+  },
+  {
+    "name": "proof: a off the curve",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "proof": "a off the curve",
+    "reason": "proof"
+  },
+  {
+    "name": "proof: a outside the subgroup",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "proof": "a outside the subgroup",
+    "reason": "proof"
+  },
+  {
+    "name": "proof: a coordinate at the base field size or above",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "proof": "a coordinate at the base field size or above",
+    "reason": "proof"
+  },
+  {
+    "name": "proof: padding not zero",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "proof": "padding not zero",
+    "reason": "proof"
+  },
+  {
+    "name": "proof: all zero",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "proof": "all zero",
+    "reason": "proof"
+  },
+  {
+    "name": "proof of another deposit",
+    "call": "deposit",
+    "after": [],
+    "time": "1800000000",
+    "proof": "deposit_bob",
+    "reason": "proof"
+  },
+  {
+    "name": "proof of another withdrawal",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "proof": "withdraw_again",
+    "reason": "proof"
+  },
+  {
+    "name": "ragequit: nullifier plus one",
+    "call": "ragequit",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "signals": [
+      "20389556019986214074461914083019749461074754142208735406351306535909657614236",
+      "24254219486737434916353523259504607648242301177546681549264513899211479050322",
+      "48262660426606264266660575522436429686878884882098427839117729526192245056400",
+      "1399739369828179469348811669390879042389943695780",
+      "75000000",
+      "194866884977453722427157977695504402620791005730",
+      "41101332895888558364396606277189440807227903473126011131750791504071085808870"
+    ],
+    "reason": "proof"
+  },
+  {
+    "name": "withdraw: change commitment plus one",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol"],
+    "time": "1800000300",
+    "signals": [
+      "20389556019986214074461914083019749461074754142208735406351306535909657614235",
+      "39348075199359551743261291159652609315627629473887773996763623130782648121736",
+      "18512158455926159985333267286342272197808335364619883965841254764305327325559",
+      "48262660426606264266660575522436429686878884882098427839117729526192245056400",
+      "34282246002677560892051600688050981388678679177735632329243088755661413789414",
+      "30500000",
+      "194866884977453722427157977695504402620791005730",
+      "5739259555870794105582688905584423482262897511429305622778870338437679496741"
+    ],
+    "reason": "proof"
+  },
+  {
+    "name": "the same withdrawal twice",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol", "withdraw"],
+    "time": "1800000360",
+    "reason": "spent"
+  },
+  {
+    "name": "another withdrawal of a spent note",
+    "call": "withdraw_again",
+    "after": ["deposit", "deposit_bob", "deposit_carol", "withdraw"],
+    "time": "1800000360",
+    "reason": "spent"
+  },
+  {
+    "name": "public exit of a withdrawn note",
+    "call": "ragequit",
+    "after": ["deposit", "deposit_bob", "deposit_carol", "withdraw"],
+    "time": "1800000360",
+    "reason": "spent"
+  },
+  {
+    "name": "withdrawal after a public exit",
+    "call": "withdraw",
+    "after": ["deposit", "deposit_bob", "deposit_carol", "ragequit"],
+    "time": "1800000360",
+    "reason": "spent"
+  },
+  {
+    "name": "the same public exit twice",
+    "call": "ragequit",
+    "after": ["deposit", "deposit_bob", "deposit_carol", "ragequit"],
+    "time": "1800000360",
+    "reason": "spent"
+  }
+]
