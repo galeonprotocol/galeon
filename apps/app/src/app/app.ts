@@ -249,6 +249,7 @@ export class App {
       this.#withdrawal = undefined
       this.#outdate()
       const problem = await this.#refresh(session).then(() => undefined, problemOf)
+      if (this.#tell()) return
       const { notes } = this.#state.wallet
       if (problem || !notes.length) this.#show({ name: 'home', problem })
       else await this.#offer(session, notes)

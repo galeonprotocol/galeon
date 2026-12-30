@@ -24,6 +24,8 @@ export function withAccounts(chain: Chain, chainId: bigint) {
   let price = 1_000_000_000n
   /** What Base charges on top of the gas. Without them, the chain has no oracle. */
   let extra: { l1: bigint; operator: bigint } | undefined
+  /** What the oracle was last asked about, by function. */
+  const priced: Record<string, bigint> = {}
   let failing: string | undefined
   let failsInBlock = false
   /** Transactions the node took and no block has yet. */
@@ -37,6 +39,10 @@ export function withAccounts(chain: Chain, chainId: bigint) {
     const { maxFeePerGas } = tx.raw as unknown as { maxFeePerGas: bigint }
     const balance = balances.get(from) ?? 0n
     if (Number(nonce) !== (nonces.get(from) ?? 0) || tx.raw.chainId !== chainId || value)
+      throw new ConnectionError()
+    // Its size without the signature is what the first fee depends on, and its gas the second.
+    const unsigned = BigInt(raw.length / 2 - 1 - 67)
+    if (extra && (priced[L1_FEE] < unsigned || priced[OPERATOR_FEE] < gasLimit))
       throw new ConnectionError()
     const more = extra ? extra.l1 + extra.operator : 0n
     if (balance < gasLimit * maxFeePerGas + more) throw new ConnectionError()
@@ -73,7 +79,9 @@ export function withAccounts(chain: Chain, chainId: bigint) {
     if (method === 'eth_call' && BigInt(first.to) === FEE_ORACLE) {
       if (!extra) return '0x'
       const fees: Record<string, bigint> = { [L1_FEE]: extra.l1, [OPERATOR_FEE]: extra.operator }
-      return '0x' + fees[first.data.slice(0, 10)].toString(16).padStart(64, '0')
+      const name = first.data.slice(0, 10)
+      priced[name] = BigInt('0x' + first.data.slice(10))
+      return '0x' + fees[name].toString(16).padStart(64, '0')
     }
     if (method === 'eth_estimateGas') {
       await chain.transport('eth_call', [first, 'latest'])

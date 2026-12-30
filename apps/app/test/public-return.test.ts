@@ -9,7 +9,13 @@ import { formatAddress } from '../src/app/format.js'
 import { galeonVault } from '../src/chain/galeon-vault.js'
 import { Rpc } from '../src/chain/rpc.js'
 import { NotSent } from '../src/chain/sender.js'
-import { type ReturnCall, type Vault, neverSent } from '../src/vault/vault.js'
+import {
+  ConnectionError,
+  RevertedError,
+  type ReturnCall,
+  type Vault,
+  neverSent,
+} from '../src/vault/vault.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
 import { Withdrawal } from '../src/wallet/withdrawal.js'
 import { callOf, encodeCall } from './double/abi.js'
@@ -293,6 +299,64 @@ describe('nobody pays or signs twice', () => {
     await app.home()
     await app.check()
     expect(app.state.screen).toEqual({ name: 'home' })
+  })
+
+  it('says it again if the chain dropped it and it lands anew', async () => {
+    const { app, first, connected, skip } = await opened()
+    const before = await connected.history()
+    await app.openReturn()
+    await app.returnInPublic(first())
+    await app.home()
+    expect(app.state.screen).toEqual({ name: 'home' })
+    const real = connected.history.bind(connected)
+    const after = await real()
+    skip(60)
+    // Another branch, whose last block is later than the one with the return.
+    connected.history = async () => ({ ...before, asOf: after.asOf + 30n, time: after.time + 30n })
+    await app.check()
+    expect(app.state.wallet).toMatchObject({ balance: PAID, returned: [] })
+    connected.history = real
+    await app.check()
+    expect(app.state.screen).toMatchObject({ name: 'done', amount: PAID, inPublic: true })
+  })
+
+  it('says it also when a later try failed in a block, or another return was asked for', async () => {
+    const { app, vault, owner, first, pay, accounts, relay, connected } = await opened()
+    accounts.hold()
+    await app.openReturn()
+    await app.returnInPublic(first())
+    await app.home()
+    // The next try gets a number of its own, because the first one has landed. The node that
+    // tried it was behind.
+    connected.publicReturn = async () => {
+      await accounts.release()
+      connected.history = () => Promise.reject(new ConnectionError())
+      throw new RevertedError('spent')
+    }
+    const read = connected.history
+    await app.openReturn()
+    await app.returnInPublic(first())
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'refused' })
+    connected.history = read
+    await app.home()
+    expect(app.state.screen).toMatchObject({ name: 'done', amount: PAID, inPublic: true })
+    expect(vault.paidTo(owner)).toBe(PAID)
+
+    delete (connected as Partial<typeof connected>).publicReturn
+    await app.home()
+    await pay(20n * USDC)
+    accounts.hold()
+    await app.openReturn()
+    await app.returnInPublic(first())
+    await app.home()
+    await pay(30n * USDC, true)
+    relay.down = true
+    app.openWithdraw()
+    await app.withdraw({ amount: 'all', destination: formatAddress(SHOP) })
+    expect(app.state.screen).toMatchObject({ name: 'stopped', problem: 'sender' })
+    await accounts.release()
+    await app.openReturn()
+    expect(app.state.screen).toMatchObject({ name: 'done', amount: 20n * USDC, inPublic: true })
   })
 
   it('waits to say it until the person is home again', async () => {
