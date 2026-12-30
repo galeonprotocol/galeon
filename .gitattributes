@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# The vault's configId is the hash of these exact bytes, so Git never changes the line endings
+packages/protocol-contracts/test/vectors/config.json -text

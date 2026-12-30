@@ -1,0 +1,36 @@
+0 +0 stateTree: struct LeanTree.Data
+24 +0 keystoreTree: struct LeanTree.Data
+48 +0 approvedRoot: uint256
+49 +0 approvedSize: uint256
+50 +0 replacedAt: mapping(enum IGaleonVault.Tree => mapping(uint256 => uint256))
+51 +0 totalOwed: uint256
+52 +0 depositCount: uint256
+53 +0 spentCount: uint256
+54 +0 spentHash: bytes32
+55 +0 deliveredHash: bytes32
+56 +0 keysOf: mapping(address => struct GaleonVault.Keys)
+57 +0 commitments: mapping(uint256 => struct GaleonVault.Issued)
+58 +0 spent: mapping(uint256 => bool)
+59 +0 storedCap: uint128
+59 +16 storedMaxDeposit: uint128
+60 +0 approvalsPublisher: address
+61 +0 approvalsEncryptionKey: bytes32
+62 +0 settingsAdmin: address
+63 +0 pendingSettingsAdmin: address
+64 +0 deploymentBlock: uint256
+0xf0c57e16840df040f15088dc2f81fe391c3923bec73e23a9662efc9c229c6a00 +0 openzeppelin.storage.Initializable._initialized: uint64
+0xf0c57e16840df040f15088dc2f81fe391c3923bec73e23a9662efc9c229c6a00 +8 openzeppelin.storage.Initializable._initializing: bool
+0xca3febe3f78a3d6ef1e95ad04f9c87bcdd2798a7297aab61020540bbcb227d00 +0 galeon.vault.upgrade.admin: address
+0xca3febe3f78a3d6ef1e95ad04f9c87bcdd2798a7297aab61020540bbcb227d01 +0 galeon.vault.upgrade.pendingAdmin: address
+struct GaleonVault.Issued
+  0 +0 issued: bool
+  0 +1 fromDeposit: bool
+  0 +2 value: uint128
+struct GaleonVault.Keys
+  0 +0 nullifyingKeyHash: uint256
+  1 +0 authDigest: uint256
+  2 +0 viewingKey: bytes32
+struct LeanTree.Data
+  0 +0 root: uint256
+  1 +0 size: uint256
+  2 +0 left: uint256[22]

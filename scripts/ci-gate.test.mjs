@@ -10,6 +10,7 @@ const jobs = [
   'test-prover',
   'test-app',
   'test-circuits',
+  'test-contracts',
   'test-relay',
   'test-site',
   'proofs',
@@ -22,5 +23,8 @@ test('require successful checks, including new jobs, and reject missing checks',
     assert.throws(() => checkGate({ ...green, proofs: { result } }), /proofs/)
   }
   assert.throws(() => checkGate({ ...green, lint: undefined }), /lint/)
+  for (const contracts of [undefined, { result: 'skipped' }]) {
+    assert.throws(() => checkGate({ ...green, 'test-contracts': contracts }), /test-contracts/)
+  }
   assert.throws(() => checkGate({ ...green, future: { result: 'failure' } }), /future/)
 })
