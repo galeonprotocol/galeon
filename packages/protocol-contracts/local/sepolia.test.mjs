@@ -11,7 +11,7 @@ import { after, before, test } from 'node:test'
 
 import { createdAddress, hex, keccak, rpc, same, send, word } from './chain.mjs'
 import { deploy } from './deploy.mjs'
-import { FEE_ORACLE, openBaseSepolia } from './network.mjs'
+import { FEE_ORACLE, finality, openBaseSepolia } from './network.mjs'
 import { readRecord, recordPath } from './record.mjs'
 import { makeKeystore } from './rehearse.mjs'
 import { usdc } from './screen.mjs'
@@ -227,6 +227,26 @@ test('the check refuses a node whose latest block is older than its final one', 
   const check = checkBaseSepolia({ ...options, node: await behind.open(), record })
   const expected = /The node is behind: its latest block is \d+, and block \d+ is final already/
   await assert.rejects(check, expected).finally(behind.stop)
+})
+
+test('the check refuses a node that gives no final block, and a new local chain has one', async () => {
+  const { options, run } = await copy.newDeployment()
+  const record = await run()
+  for (const answer of [null, {}]) {
+    const silent = await startProxy(copy.url, ({ params }, forward) =>
+      params[0] === 'finalized' ? answer : forward()
+    )
+    const check = checkBaseSepolia({ ...options, node: await silent.open(), record })
+    await assert.rejects(check, /Refused: the node gives no final block/).finally(silent.stop)
+  }
+  const fresh = await startAnvil('--network', 'base')
+  try {
+    const { hash } = await rpc(fresh.url, 'eth_getBlockByNumber', '0x0', false)
+    const first = { deploymentBlock: 0, deploymentBlockHash: hash }
+    assert.deepEqual(await finality(fresh.url, first), { isFinal: true, missing: 0, latest: 0 })
+  } finally {
+    fresh.stop()
+  }
 })
 
 test('cast send with --chain 84532 sends nothing to another chain', async () => {

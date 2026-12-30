@@ -189,7 +189,8 @@ export async function settledReceipt(node, hash) {
 
 /**
  * Whether the network can still undo the block of the deployment, and the latest block, for the checks. A node
- * whose latest block is older than its final one could miss a change, so it is refused.
+ * whose latest block is older than its final one could miss a change, so it is refused, and so is one that gives no
+ * final block.
  */
 export async function finality(node, { deploymentBlock, deploymentBlockHash }) {
   const block = await rpc(node, 'eth_getBlockByNumber', hex(deploymentBlock), false)
@@ -197,7 +198,12 @@ export async function finality(node, { deploymentBlock, deploymentBlockHash }) {
     throw new Error('The block of the deployment was replaced. This record no longer counts')
   }
   const last = await rpc(node, 'eth_getBlockByNumber', 'finalized', false)
-  const final = Number(last?.number ?? 0)
+  if (!last?.number) {
+    throw new Error(
+      'Refused: the node gives no final block, so it could be behind. Try again in a minute, or use another node'
+    )
+  }
+  const final = Number(last.number)
   const latest = Number(await rpc(node, 'eth_blockNumber'))
   if (latest < final) {
     throw new Error(
