@@ -130,6 +130,32 @@ test('no error shows the address of the node', async () => {
   }
 })
 
+test('no error shows a key alone, wherever the address has it', async () => {
+  const { fetch } = globalThis
+  // The node only repeats the key, not the address around it.
+  const refuse = (key) => async () =>
+    Response.json({ jsonrpc: '2.0', id: 1, error: { message: `invalid api key ${key}.` } })
+  try {
+    for (const [url, key] of [
+      ['https://example.com/?apikey=Made-Up-Key', 'Made-Up-Key'],
+      ['https://example.com/v2?chain=84532&apikey=Made-Up-Key', 'Made-Up-Key'],
+      ['https://example.com/?apikey=Made%2FUp%2FKey', 'Made/Up/Key'],
+      ['https://example.com/?apikey=Made%2FUp%2FKey', 'Made%2FUp%2FKey'],
+      ['https://example.com/?Made-Up-Key', 'Made-Up-Key'],
+      ['https://Made-Up-Key.example.com', 'Made-Up-Key'],
+      ['https://base.made-up-key.example.com', 'made-up-key'],
+      ['https://example.com/v2/Made-Up-Key', 'Made-Up-Key'],
+    ]) {
+      globalThis.fetch = refuse(key)
+      await assert.rejects(rpc(connect(url), 'eth_chainId'), {
+        message: 'eth_chainId: invalid api key <node>.',
+      })
+    }
+  } finally {
+    globalThis.fetch = fetch
+  }
+})
+
 test('the commands refuse other networks, a missing setting and unknown options', () => {
   const settings = join(root, 'local/settings.base-sepolia.json')
   const open = join(work, 'open.json')

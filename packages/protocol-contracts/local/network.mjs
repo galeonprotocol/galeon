@@ -23,15 +23,27 @@ export const wait = (time) => new Promise((done) => setTimeout(done, time))
 const PASSING =
   /block not found|header not found|unknown block|out ?of ?range|rate limit|too many|time[d ]*out|busy|temporar/i
 
+/** Every part of an address that could be a key: in the host, the path or the query. The longest come first. */
+function secretsOf(url) {
+  const { hostname, pathname, search, searchParams } = new URL(url)
+  const written = search.slice(1).split('&')
+  const parts = [
+    ...[hostname.split('.'), pathname.split('/')].flat(),
+    ...[...searchParams.values(), ...written.map((one) => one.slice(one.indexOf('=') + 1))],
+  ]
+  return [url, hostname, search, ...parts.filter((part) => part.length > 5)]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+}
+
 /**
  * A connection that asks again when the node is slow, busy or behind. An answer that is wrong stays wrong.
  * Sending the same signed transaction twice is harmless, so that is repeated too.
  */
 export function connect(url, { tries = 9, pause = 500, timeout = 30_000 } = {}) {
-  const { hostname, pathname, search } = new URL(url)
-  const secrets = [url, hostname, search, ...pathname.split('/').filter((part) => part.length > 5)]
-  const clean = (text) =>
-    secrets.filter(Boolean).reduce((rest, secret) => rest.replaceAll(secret, '<node>'), text)
+  // In any case, because a URL has the host in small letters and the node may repeat it as it was typed.
+  const secrets = new RegExp(secretsOf(url).map(RegExp.escape).join('|'), 'gi')
+  const clean = (text) => text.replace(secrets, '<node>')
   async function request(method, params) {
     for (let i = 1; ; i++) {
       let problem = 'the node did not answer'
