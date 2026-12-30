@@ -52,6 +52,18 @@ describe('the network file', () => {
       ...Object.keys(file).map((k): [object, string] => [{ [k]: undefined }, `network ${k}`]),
       [{ vault: '0x11' }, 'network vault'],
       [{ chain: 1.5 }, 'network chain'],
+      [{ chain: 1 }, 'network chain'],
+      [{ chain: 8453 }, 'network chain'],
+      ...['vault', 'token', 'keystore'].map((k): [object, string] => [
+        { [k]: '0x' + '00'.repeat(20) },
+        `network ${k}`,
+      ]),
+      ...[
+        ...['https://…', 'https://example.org/…', 'https://...', 'https://', 'https://rpc'],
+        ...['//example.org/rpc', '/\\example.org', 'http://localhost.example.org/'],
+        ...['https://user:key@example.org', 'ftp://localhost/', 'example.org'],
+        ...['https:example.org', 'https:/example.org', 'http:localhost:8545'],
+      ].map((url): [object, string] => [{ senderUrl: url }, 'network senderUrl']),
       [{ rpcUrl: 'http://example.org' }, 'network rpcUrl'],
       [{ readTag: 'pending' }, 'network readTag'],
       [{ configId: 'ab'.repeat(32) }, 'network configId'],
@@ -84,6 +96,21 @@ describe('a deployment', () => {
   it('has no field that would be published for nothing', () => {
     const extra = { ...network, adminKey: 'x' } as Deployment['network']
     expect(() => deployed({ network: extra, binding: galeonVault })).toThrow('"adminKey"')
+  })
+
+  it('has a binding with all its parts', () => {
+    const start = (binding: unknown) => () => deployed({ network, binding } as Deployment)
+    expect(start(undefined)).toThrow('no "settings.token.encode"')
+    expect(start({})).toThrow('no "settings.token.encode"')
+    const { decode } = galeonVault.owner
+    expect(start({ ...galeonVault, owner: { decode } })).toThrow('no "owner.encode"')
+    const { release } = galeonVault
+    const unknown = { ...galeonVault, release: { ...release, known: [] } }
+    expect(start(unknown)).toThrow('no "release.known"')
+    for (const name of Object.keys(galeonVault)) {
+      expect(start({ ...galeonVault, [name]: undefined })).toThrow(`no "${name}`)
+    }
+    expect(start({ ...galeonVault, reason: 'old root' })).toThrow('no "reason"')
   })
 
   it('says what is missing', () => {

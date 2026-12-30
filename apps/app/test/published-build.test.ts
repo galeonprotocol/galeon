@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { needsVault, onlyAppCode, strangersIn } from '../scripts/lib/published-build.js'
 import { type Deployment, deployment } from '../src/chain/deployment.js'
 import { galeonVault } from '../src/chain/galeon-vault.js'
+import { testDeployment } from './browser/deployment.js'
 
 const app = join(import.meta.dirname, '..')
 const outDir = mkdtempSync(join(tmpdir(), 'published-'))
@@ -49,6 +50,8 @@ describe('the published build', () => {
       return () => (buildStart as () => void)()
     }
     expect(start({})).toThrow('The field "chain"')
+    expect(start({ ...testDeployment.network, chain: 1 })).toThrow('The field "chain"')
+    expect(start(testDeployment.network)).not.toThrow()
   })
 
   it('accepts the app as it is', async () => {
