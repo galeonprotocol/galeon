@@ -29,7 +29,7 @@ anvil --version
 
 ## 2. Code and bundle
 
-Ask whoever reviewed the code for the full commit, and deploy no other:
+Ask the contract author for the full commit, and deploy no other:
 
 ```sh
 cd "$HOME"
@@ -247,7 +247,7 @@ for anything else until it is finished. If the terminal was closed, first repeat
 | the deployer has code                                      | The account lets a contract act in its name (EIP-7702). Take that back in its wallet first                                                           |
 | started with another commit or setting                     | Use the bundle and settings it was started with                                                                                                      |
 | can't continue, or the transaction failed                  | Stop. If `attempts` in the record has no `vault`, no vault exists: keep the record under another name, and start again. If it has one, see below     |
-| the vault exists, but a check failed                       | Don't use the vault. Run it again to repeat the checks. If they fail again, keep the record and ask for a review                                     |
+| the vault exists, but a check failed                       | Don't use the vault. Run it again to repeat the checks. If they fail again, keep the record and ask the contract author                              |
 | already deployed, already made a vault of this version     | There is a vault. Find its record. Never deploy the same `version` twice, also not after a failure or with another deployer, which this can't notice |
 
 A `version` counts as used once the transaction of its vault is signed.
