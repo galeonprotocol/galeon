@@ -1,7 +1,7 @@
 import { HERO } from '@/content/landing'
 import { DisplayTitle } from './display-title'
 import { GlitchLayer } from './glitch-layer'
-import { Phrased } from './phrased'
+import { keepWhole } from './keep-whole'
 import { HeroMark } from './hero-mark'
 import { MarkPlate } from './mark-plate'
 import { SiteLinkAnchor } from './site-link'
@@ -15,13 +15,12 @@ export function Hero() {
     <section className="hero" id="top" data-hero="">
       <div className="wrap hero-grid">
         <p className="eyebrow">
-          <span>{HERO.eyebrow}</span>
+          <span>{keepWhole(HERO.eyebrow)}</span>
         </p>
         <DisplayTitle as="h1" title={HERO.title} />
         <p className="lede">
-          <Phrased text={HERO.lede.lead} /> <strong>{HERO.lede.tech[0]}</strong>,{' '}
-          <strong>{HERO.lede.tech[1]}</strong>, and <strong>{HERO.lede.tech[2]}</strong>.{' '}
-          <Phrased text={HERO.lede.tail} />
+          {keepWhole(HERO.lede.lead)} with&nbsp;<strong>{HERO.lede.tech[0]}</strong>,{' '}
+          <strong>{HERO.lede.tech[1]}</strong> and&nbsp;<strong>{HERO.lede.tech[2]}</strong>.
         </p>
         <div className="hero-plate">
           <HeroMark label={HERO.markLabel}>

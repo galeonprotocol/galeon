@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useState } from 'react'
-import { keepWhole } from './phrased'
+import { keepWhole } from './keep-whole'
 
 interface DrawerItemProps {
   readonly name: string
@@ -29,7 +29,7 @@ export function DrawerItem({ name, text, startOpen = false }: DrawerItemProps) {
       data-drawer={ready ? '' : undefined}
       data-open={open ? '' : undefined}
     >
-      <h3 className="drawer-name">{name}</h3>
+      <h3 className="drawer-name">{keepWhole(name)}</h3>
       <h3 className="drawer-toggle">
         <button
           type="button"
@@ -37,7 +37,7 @@ export function DrawerItem({ name, text, startOpen = false }: DrawerItemProps) {
           aria-controls={`${id}-text`}
           onClick={() => setOpen((o) => !o)}
         >
-          <span>{name}</span>
+          <span>{keepWhole(name)}</span>
           <i className="chev" aria-hidden="true" />
         </button>
       </h3>

@@ -37,7 +37,8 @@ function Balance({ value, shown }: { value: bigint; shown: boolean }) {
   if (shown) return <Amount value={value} />
   return (
     <p class="amount covered">
-      <span role="img" aria-label={texts.home.covered} class="dots" /> <small>USDC</small>
+      <span role="img" aria-label={texts.home.covered} class="dots" />{' '}
+      <small aria-hidden="true">USDC</small>
     </p>
   )
 }
@@ -119,7 +120,10 @@ export function Home({ app, state, screen }: HomeProps) {
       {...{ app, look: 'home', topic: 'home', title: t.title, quietTitle: true }}
       actions={<Actions {...{ app, state, screen }} />}
     >
-      {known && <Balance value={balance} shown={shown || balance === 0n} />}
+      {/* A screen reader says the balance when it shows, before it covers itself again. */}
+      <div role="status">
+        {known && <Balance value={balance} shown={shown || balance === 0n} />}
+      </div>
       {known && balance > 0n && <Cover {...{ shown, setShown }} />}
       {/* It stays when the news change, so that a screen reader says them. */}
       <div role="status">

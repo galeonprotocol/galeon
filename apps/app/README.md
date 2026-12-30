@@ -48,7 +48,7 @@ Then open `http://localhost:4173` in Chrome on the phone. Use `localhost` and no
 
 ### On a test network
 
-The app can talk to a deployed vault instead of the simulated one. That needs the contract's exported ABI in `src/chain/abi.ts`, which doesn't exist yet, so this part has run only against a test double.
+The app can talk to a deployed vault instead of the simulated one. That needs the contract's exported ABI in `src/chain/abi.ts`. The ABI is in [`packages/vault-abi`](../../packages/vault-abi), but the app doesn't use it yet and no vault is deployed, so this part has run only against a test double.
 
 `apps/app/network.json` says where the vault is. Git ignores it. With it in place, `build:demo` builds for that network and every screen says "red de pruebas".
 
