@@ -38,14 +38,14 @@ test('the committed settings are exactly these', () => {
   assert.deepEqual(committed, {
     chainId: 84532,
     deployer: null,
-    token: null,
+    token: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
     settingsMax: local.settingsMax,
     cap: '10000000000', // 10,000 USDC, which has six decimals
     maxDeposit: local.maxDeposit,
     version: 1,
     configId: keccak('0x' + read('../test/vectors/config.json').toString('hex')),
     approvalsPublisher: '0xc3f61E920ed77C098Cb81FDF0FCc448E4DA79a35',
-    approvalsEncryptionKey: null,
+    approvalsEncryptionKey: '0x761e9adb8089040bfa124303163133576fdce6d2d857ab808e9a21e2dafa5f59',
     settingsAdmin: null,
     upgradeAdmin: null,
   })

@@ -1,14 +1,14 @@
 {
   "chainId": 84532,
   "deployer": null,
-  "token": null,
+  "token": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
   "settingsMax": "10000000000",
   "cap": "10000000000",
   "maxDeposit": "10000000000",
   "version": 1,
   "configId": "0x8112b8f73692a6fe8f54035496fe4db688ec1762f907a667e5c2417e06822ae5",
   "approvalsPublisher": "0xc3f61E920ed77C098Cb81FDF0FCc448E4DA79a35",
-  "approvalsEncryptionKey": null,
+  "approvalsEncryptionKey": "0x761e9adb8089040bfa124303163133576fdce6d2d857ab808e9a21e2dafa5f59",
   "settingsAdmin": null,
   "upgradeAdmin": null
 }

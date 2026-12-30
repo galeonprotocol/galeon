@@ -89,7 +89,7 @@ Update the row if the source list changes.
 | P-077 | local/guards.test.mjs           | CarlosQ96 | 2026-12-30        | P-041, P-042, P-064, P-066, P-067, P-070, P-072, P-073                                                                                                                                                                                                                                                                                                                                    |
 | P-078 | local/upgrade.test.mjs          | CarlosQ96 | 2026-12-30        | P-041, P-068, P-070, P-071, P-072, P-073                                                                                                                                                                                                                                                                                                                                                  |
 
-The USDC address of Base Sepolia is in P-062 and in the README, from the public list of
+The USDC address of Base Sepolia is in P-062, in the README and in `local/settings.base-sepolia.json`, from the public list of
 Circle, its issuer, as of 18 December 2026. For a local copy, P-043 takes it as an argument.
 
 `abi/GaleonVault.json` is generated from P-001 by P-004, and `abi/GaleonVaultAdmin.json` from P-001 and P-051.
