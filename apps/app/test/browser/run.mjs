@@ -529,8 +529,11 @@ async function partSent() {
   // Part of the money left, so the balance from before isn't shown at all.
   assert.equal(await page.getByRole('button', { name: texts.home.showLabel }).count(), 0)
   assert.equal(await page.getByRole('button', { name: texts.home.withdraw }).count(), 0)
-  await context.setOffline(false)
+  // The app also looks by itself every few seconds. With a connection, that could come before the
+  // tap and take the button away.
   await tap(texts.home.check)
+  await page.getByText(texts.home.outdated.split('. ')[0]).waitFor()
+  await context.setOffline(false)
   await app.balance('75')
   // What was sent went to this address, and the warning has to fit on this phone too.
   await tap(texts.home.withdraw)
