@@ -51,13 +51,15 @@ cp -R "$HOME/galeon-bundle" "$HOME/galeon-rehearsal"
 Someone else does the same with the same commit, and gets the same hash. The second folder is for the rehearsal. **Keep
 `galeon-bundle`:** the record of the deployment goes into `deployments/` inside it.
 
-Read `settings.base-sepolia.json` in it. Nothing there needs a change.
+Read `settings.base-sepolia.json` in it. Nothing there needs a change, and the commands refuse the file if it has one.
+**Never skip the comparison with someone else's hash:** it is what shows that the code really is that of the commit.
 
 ## 3. Keystore
 
 This puts the key of the deployer into an encrypted file, `~/.foundry/keystores/galeon-deployer`:
 
 ```sh
+mkdir -p "$HOME/.foundry/keystores"
 cast wallet import galeon-deployer --interactive
 ```
 
@@ -79,16 +81,25 @@ only `cast` opens it.
 several. It could read the password from a file, a variable or the command, and none of those is safe. It can also
 use Touch ID instead of the password, which hasn't been tried with these scripts.
 
+**A hardware wallet can't be the deployer here.** The scripts only sign with a keystore. It can be an owner of a Safe that
+takes over the roles later.
+
 ## 4. Test ETH
 
 ```sh
 cast balance 0x1bAc61ec234B54EBAF7C293894cc2232da5E284F --ether --rpc-url https://sepolia.base.org
 ```
 
-**Have at least 0.01 ETH of Base Sepolia there.** At a price of 0.006 gwei the deployment costs about 0.0001 ETH,
-and the script wants to see about 0.0006 ETH before it starts. The rest is for two upgrades, changes of settings and
-higher prices. If there is less, send some from a faucet for Base Sepolia. If gas is dearer that day, the script says how
-much it needs.
+**Have at least 0.01 ETH of Base Sepolia there.** If there is less, send some from a faucet for Base Sepolia.
+
+| Where                               | The script asks for | Why                                                         |
+| ----------------------------------- | ------------------- | ----------------------------------------------------------- |
+| Base Sepolia, at 0.006 gwei per gas | About 0.0006 ETH    | Three times the base price, all gas limits and a fifth more |
+| A copy on your computer, in step 5  | About 0.035 ETH     | Anvil adds a tip of 1 gwei, which the real network doesn't  |
+
+So the larger number in the rehearsal says nothing about the real cost. The deployment itself costs about 0.0001 ETH, and
+the rest is for upgrades, changes of settings and higher prices. If gas is dearer that day, the script says how much it
+needs.
 
 ## 5. Rehearse on a copy
 
@@ -146,8 +157,17 @@ node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --c
 ```
 
 `--copy` only accepts anvil on 127.0.0.1 and skips no check, and `--stand-in` only works with it. Close both terminals
-at the end, so that nothing of the copy is left in the next step. To start again, move the `deployments` folder of
-`galeon-rehearsal` away and restart anvil.
+at the end, so that nothing of the copy is left in the next step.
+
+**To rehearse again,** restart anvil and move only the record of the copy away. Then repeat the commands of the second
+terminal, without `cast wallet new`:
+
+```sh
+mv "$HOME/galeon-rehearsal/deployments/copy-of-base-sepolia-v1.json" "$HOME/galeon-rehearsal/earlier-copy.json"
+```
+
+**Never move, change or delete `base-sepolia-v1.json` in `galeon-bundle`.** It is the record of the real deployment, and
+the script needs it to continue.
 
 **Without typing:** in another copy of the bundle, `node rehearse.mjs` does the whole route by itself, with an account of its
 own, and also hands both roles over. It ends with "The rehearsal passed". With `--only-deploy` it stops after the
@@ -168,7 +188,7 @@ The third command must print `84532`. The last one shows who gets which power, t
 planned address of the vault. Compare each line with the settings, and the commit with the one of step 2.
 
 For a node whose address has a key in it, use `read -rs BASE_SEPOLIA_RPC_URL && export BASE_SEPOLIA_RPC_URL` instead of the
-second line, and paste the address. It isn't shown, and doesn't end up in the history. The script puts it in no message.
+second line, and paste the address. It isn't shown, and doesn't end up in the history. The script hides it in its messages.
 
 ## 7. Deploy
 
@@ -192,7 +212,17 @@ It compares all code, code hashes, transactions, settings, admins and the token 
 each verifier about a real proof and a changed one. At first it says "Not final yet", because the network could still
 undo the block.
 
-**Run it again after about 20 minutes, until it says "The deployment is final".** Only then share the vault.
+**Run it again after about 20 minutes, until it says "The deployment is final".**
+
+**Then run it once more through a second provider, before you share the address.** One node could have a copy of the
+network, or give wrong answers. This one is public and needs no key:
+
+```sh
+BASE_SEPOLIA_RPC_URL=https://base-sepolia-rpc.publicnode.com node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --check
+```
+
+It must also say "The deployment is final", with the same vault. If it doesn't, wait a few minutes and run it again. If it
+still doesn't, share nothing and ask the contract author.
 
 Anyone with the bundle and the record can run this, with `--record <file>`. It needs no key.
 
@@ -238,17 +268,25 @@ script notices an earlier vault of the same deployer, and not one of another dep
 continues with the next contract. Each transaction has a fixed nonce, so none can count twice. Don't use the deployer
 for anything else until it is finished. If the terminal was closed, first repeat the first two lines of step 6.
 
-| Message                                                    | What to do                                                                                                                                           |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No receipt yet, may not have been sent, the node is behind | Wait a minute and run it again                                                                                                                       |
-| cast did not sign                                          | Wrong password or keystore. Run it again                                                                                                             |
-| the keystore is of another account                         | The key isn't the one of the deployer. Go back to step 3                                                                                             |
-| does not have enough ETH                                   | Send test ETH to the deployer and run it again                                                                                                       |
-| the deployer has code                                      | The account lets a contract act in its name (EIP-7702). Take that back in its wallet first                                                           |
-| started with another commit or setting                     | Use the bundle and settings it was started with                                                                                                      |
-| can't continue, or the transaction failed                  | Stop. If `attempts` in the record has no `vault`, no vault exists: keep the record under another name, and start again. If it has one, see below     |
-| the vault exists, but a check failed                       | Don't use the vault. Run it again to repeat the checks. If they fail again, keep the record and ask the contract author                              |
-| already deployed, already made a vault of this version     | There is a vault. Find its record. Never deploy the same `version` twice, also not after a failure or with another deployer, which this can't notice |
+**Continue on the same day.** To compare the contracts that exist already, the script reads the block they came in, and
+some nodes drop old blocks. If a node says that it doesn't have that state, use another one.
+
+| Message                                                    | What to do                                                                                                                                                                                                                                   |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No receipt yet, may not have been sent, the node is behind | Wait a minute and run it again                                                                                                                                                                                                               |
+| No receipt yet, for more than an hour                      | Look up the deployer in an explorer. If another transaction has the nonce in the message, stop: this one can never arrive. For a deployment, go on as in "can't continue" below. For an upgrade, keep the record and ask the contract author |
+| this node is anvil                                         | The address leads to a copy, not to Base Sepolia. Use the one of step 6                                                                                                                                                                      |
+| the settings file is not the one of the commit             | Use the file that came with the bundle, without changes                                                                                                                                                                                      |
+| compiled with other settings                               | From the export. Look for a `.env` file in `packages/protocol-contracts` or settings in `~/.foundry/foundry.toml`, and export again without them                                                                                             |
+| the block of the deployment was replaced                   | Don't share the vault. Look up its transaction in an explorer. Keep the record, also if the transaction is in another block now, and ask the contract author. Don't deploy again                                                             |
+| cast did not sign                                          | Wrong password or keystore. Run it again                                                                                                                                                                                                     |
+| the keystore is of another account                         | The key isn't the one of the deployer. Go back to step 3                                                                                                                                                                                     |
+| does not have enough ETH                                   | Send test ETH to the deployer and run it again                                                                                                                                                                                               |
+| the deployer has code                                      | The account lets a contract act in its name (EIP-7702). Take that back in its wallet first                                                                                                                                                   |
+| started with another commit, bundle or setting             | Use the same folder, with the bundle and settings it was started with                                                                                                                                                                        |
+| can't continue, or the transaction failed                  | Stop. If `attempts` in the record has no `vault`, no vault exists: keep the record under another name, and start again. If it has one, see below                                                                                             |
+| the vault exists, but a check failed                       | Don't use the vault. Run it again to repeat the checks. If they fail again, keep the record and ask the contract author                                                                                                                      |
+| already deployed, already made a vault of this version     | There is a vault. Find its record. Never deploy the same `version` twice, also not after a failure or with another deployer, which this can't notice                                                                                         |
 
 A `version` counts as used once the transaction of its vault is signed.
 
@@ -314,13 +352,18 @@ If the first step stops, run the same command again. The record now also has the
 
 ## Hand both roles over to a Safe
 
-The Safe must exist on Base Sepolia. Read its owners and how many of them must sign, and compare them with what you expect:
+The Safe must exist on Base Sepolia. **The script can't tell a Safe from any other contract, so read its owners and its
+threshold before you name it.** The threshold is how many owners must sign:
 
 ```sh
 SAFE=<address of the Safe>
 cast call "$SAFE" "getOwners()(address[])" --rpc-url "$BASE_SEPOLIA_RPC_URL"
 cast call "$SAFE" "getThreshold()(uint256)" --rpc-url "$BASE_SEPOLIA_RPC_URL"
 ```
+
+Go on only if the owners are exactly the people you expect, and the threshold is at least 1. If a call fails or shows an
+owner you don't know, it is the wrong address, and nobody might control the vault after the handover. **With a threshold of
+1, any one owner has both roles and can take everything,** so use at least 2.
 
 1. Name the Safe for both roles. Until it accepts, the deployer keeps them, and naming the zero address takes the offer back:
 

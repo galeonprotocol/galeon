@@ -113,7 +113,8 @@ with `--out`. Stop anvil with Ctrl+C. `local.mjs` doesn't manage a chain started
 | `run/`                                      | Made by `up`: the record, the log and the process of the running chain                |
 
 Reading `contracts.json` compares each hash with its code, so a damaged file is refused. `commit` is where the build
-comes from. It is `null` for a bundle exported with `--allow-changes`, which only works on a local chain.
+comes from. It is `null` for a bundle exported with `--allow-changes`, which only works on a local chain. `settingsSha256`
+is the hash of `settings.base-sepolia.json`, and `isRehearsal` marks a release that is only for a rehearsal.
 
 Deploying, simulating and checking refuse any `configId` in the settings that isn't the hash of the `config.json`
 that came with this folder. They can't notice when both are changed together.
