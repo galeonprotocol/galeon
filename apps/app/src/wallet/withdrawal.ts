@@ -2,8 +2,8 @@
 // One withdrawal from start to finish, for all or part of the money. It can stop on a problem
 // and carry on later from the same place, without paying anything twice.
 import { WalletError } from '@galeon/wallet-core'
-import { ConnectionError } from '../vault/vault.js'
-import type { Part } from './choose.js'
+import { ConnectionError, neverSent } from '../vault/vault.js'
+import type { Amount, Part } from './choose.js'
 import type { PreparedWithdrawal, WalletSession } from './wallet-session.js'
 
 export interface Progress {
@@ -14,7 +14,9 @@ export interface Progress {
   readonly parts: number
 }
 
-const isStale = (err: unknown): boolean => err instanceof WalletError && err.reason === 'old root'
+/** Refusals that a new proof solves. */
+const STALE = new Set(['old root', 'deadline'])
+const isStale = (err: unknown): boolean => err instanceof WalletError && STALE.has(err.reason)
 
 export class Withdrawal {
   readonly #wallet: WalletSession
@@ -23,7 +25,12 @@ export class Withdrawal {
   #done = 0
   /** The current part, kept when sending fails so that it goes out again and not anew. */
   #prepared: PreparedWithdrawal | undefined
-  #unanswered = false
+  /**
+   * The first send of this part whose answer was lost. It can still land, so until the vault shows
+   * what became of it, nothing else may be said or sent but this same note again. Later proofs pay
+   * the same and keep its deadline, so it stands for all of them.
+   */
+  #lost: PreparedWithdrawal | undefined
 
   private constructor(wallet: WalletSession, parts: readonly Part[], destination: bigint) {
     this.#wallet = wallet
@@ -33,10 +40,11 @@ export class Withdrawal {
 
   static async plan(
     wallet: WalletSession,
-    amount: bigint | 'all',
-    destination: bigint
+    amount: Amount,
+    destination: bigint,
+    withSmall = false
   ): Promise<Withdrawal> {
-    return new Withdrawal(wallet, await wallet.plan(amount), destination)
+    return new Withdrawal(wallet, await wallet.plan(amount, withSmall), destination)
   }
 
   get amount(): bigint {
@@ -54,39 +62,63 @@ export class Withdrawal {
       const at = { part: this.#done + 1, parts: this.#parts.length }
       await this.#pay(this.#parts[this.#done], (step) => report({ step, ...at }))
       this.#done++
-      this.#forget()
+      this.#prepared = undefined
+      this.#lost = undefined
     }
   }
 
-  /** Proves and sends one part. A stale proof is made again once, by itself. */
+  /**
+   * Pays one part. Once an answer is lost only the vault can settle it, so that comes first and
+   * last. If its time passed, this stops: whoever sends again has to know that nothing went out.
+   */
   async #pay(part: Part, report: (step: Progress['step']) => void): Promise<void> {
+    if (await this.#settle()) return
+    try {
+      await this.#attempt(part, report)
+    } catch (err) {
+      if (await this.#settle()) return
+      throw this.#lost ? new ConnectionError(true) : err
+    }
+  }
+
+  /** True if a lost send landed after all. Throws once it can't. Otherwise it is still open. */
+  async #settle(): Promise<boolean> {
+    if (!this.#lost) return false
+    const outcome = await this.#wallet.outcome(this.#lost).catch(() => 'open' as const)
+    if (outcome === 'open') return false
+    if (typeof outcome === 'object') return true
+    this.#lost = undefined
+    this.#prepared = undefined
+    throw new WalletError(outcome)
+  }
+
+  /**
+   * Proves and sends. Proving reads the vault first, and stops if this note was spent. A stale
+   * proof is made again once, by itself, and always with the same note: the vault takes a note
+   * once, however many proofs spend it.
+   */
+  async #attempt(part: Part, report: (step: Progress['step']) => void): Promise<void> {
     for (let again = false; ; again = true) {
       if (!this.#prepared) {
         report(again ? 'prepare again' : 'prepare')
-        this.#prepared = await this.#wallet.prove(part, this.#destination)
+        this.#prepared = await this.#wallet.prove(
+          part,
+          this.#destination,
+          this.#lost?.call.deadline
+        )
       }
       report('send')
       try {
         await this.#wallet.send(this.#prepared)
         return
       } catch (err) {
-        if (!isStale(err)) throw this.#unsettled(err)
-        // The vault refused this proof and always will.
-        this.#forget()
+        if (!neverSent(err)) this.#lost ??= this.#prepared
+        if (!isStale(err)) throw err
+        // The vault refused this proof and always will. An earlier send may still have landed.
+        this.#prepared = undefined
         if (again) throw err
       }
     }
-  }
-
-  /** Once an answer is lost, only the vault can settle it: no later failure does. */
-  #unsettled(err: unknown): unknown {
-    this.#unanswered ||= err instanceof ConnectionError && err.unanswered
-    return this.#unanswered ? new ConnectionError(true) : err
-  }
-
-  #forget(): void {
-    this.#prepared = undefined
-    this.#unanswered = false
   }
 }
 

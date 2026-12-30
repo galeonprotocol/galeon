@@ -20,11 +20,10 @@ export class ProvingSession {
 
   constructor(private readonly start: StartEngine) {}
 
-  /** Calls `proving` once the files are here. */
-  async answer(message: ProveMessage, proving: () => void): Promise<ProveReply> {
+  /** Tells while files arrive, and once they are here. */
+  async answer(message: ProveMessage, tell: (news: ProveReply) => void): Promise<ProveReply> {
     try {
-      const { circuit, key } = await this.load(message)
-      proving()
+      const { circuit, key } = await this.load(message, tell)
       const witness = await calculateWitness(circuit.wasm, message.input)
       return { ok: true, result: await key.prove(witness) }
     } catch (err) {
@@ -33,14 +32,20 @@ export class ProvingSession {
     }
   }
 
-  private async load(message: ProveMessage): Promise<Current> {
+  private async load(message: ProveMessage, tell: (news: ProveReply) => void): Promise<Current> {
     const id = message.files.wasm.sha256 + message.files.zkey.sha256
-    if (this.current?.id === id) return this.current
+    if (this.current?.id === id) {
+      tell({ proving: true })
+      return this.current
+    }
     this.current?.key.free()
     this.current = undefined
     this.engine ??= this.start(message)
     const engine = await this.engine
-    const circuit = await loadCircuit(message.files)
+    const moved = () => tell({ loading: true })
+    const circuit = await loadCircuit(message.files, { stallMs: message.stallMs, moved })
+    // Reading the key is part of the proof's time, because nothing arrives meanwhile.
+    tell({ proving: true })
     this.current = { id, circuit, key: await engine(circuit.zkey) }
     return this.current
   }

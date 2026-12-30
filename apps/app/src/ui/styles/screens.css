@@ -1,0 +1,304 @@
+/* The screens on a phone. About 20 px inside a group, 36 between groups, 32 above the buttons. */
+.page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  color: var(--ink);
+  isolation: isolate;
+  --mark: clamp(76px, 65dvh - 302px, 230px);
+}
+/* One sky, four screens tall: night at the top, dawn in the middle, day at the bottom. Home is at
+   the top, and each answer of a withdrawal moves further into the day. */
+.sky {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 400%;
+  background: linear-gradient(
+    #0e1a26 3%,
+    #143c47 13.75%,
+    #1d5c5e 25%,
+    #5f9897 33%,
+    #b0cdcc 41%,
+    #cfe0df 50%,
+    #e2ecec 62%,
+    #f1f5f5 78%
+  );
+  transform: translateY(-75%);
+  /* Drawn ahead, so that the first dawn doesn't stutter on a low-end phone. */
+  will-change: transform;
+  transition: transform 0.9s cubic-bezier(0.35, 0.1, 0.1, 1);
+}
+.sky.night {
+  transform: none;
+}
+.sky:has(~ [data-step='amount']) {
+  transform: translateY(-50%);
+}
+.sky:has(~ [data-step='destination']) {
+  transform: translateY(-60%);
+}
+.notice,
+main > :not(.engraving),
+.actions,
+.dock {
+  animation: arrive 0.4s ease backwards;
+}
+/* The words wait for the light they are read in. */
+:is(.home, [data-step='amount']) :is(main > *, .actions, .dock) {
+  animation-delay: 0.2s;
+}
+/* A new button ignores a second tap that was meant for the one before it. */
+.actions > button {
+  animation: settle var(--settle, 0.5s) step-end;
+}
+/* The one that sends the money waits longer. */
+[data-step='review'] {
+  --settle: 1s;
+}
+@keyframes settle {
+  from {
+    pointer-events: none;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+.notice {
+  flex: none;
+  padding: 9px 12px;
+  background: var(--veil);
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-box: normal;
+}
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+main {
+  display: flex;
+  flex: 1 0 0;
+  flex-direction: column;
+  gap: 20px;
+  /* With less room than this, on its side or with very large text, the buttons scroll too. */
+  min-height: 11rem;
+  padding: 28px 20px 16px;
+  overflow: auto;
+  text-align: center;
+}
+main > * {
+  flex: none;
+}
+main > div:not([class]) {
+  display: grid;
+  gap: 20px;
+}
+.actions {
+  display: grid;
+  gap: 12px;
+  padding: 16px 20px 14px;
+}
+.dock {
+  display: flex;
+  flex: none;
+  justify-content: space-evenly;
+  padding: 0 8px 10px;
+}
+.dock button {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  place-content: center;
+  place-items: center;
+  min-height: 52px;
+  border-radius: 16px;
+  color: var(--ink-2);
+  font-size: min(1rem, 5.1vw);
+  font-weight: 600;
+  line-height: 1.15;
+}
+.dock .icon {
+  color: var(--ink);
+}
+
+/* The engraving has its own room, so no line ever crosses the text. */
+.engraving {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 76px;
+  max-height: 340px;
+  margin: auto 0 16px;
+  color: var(--sea);
+}
+.engraving > div {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  /* One size on every screen of a phone, unless a screen has no room for it. */
+  height: min(100%, var(--mark));
+  aspect-ratio: 1;
+  translate: -50% -50%;
+}
+.engraving svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ink {
+  clip-path: inset(calc(100% - var(--filled)) 0 0 0);
+  transition: clip-path 0.3s linear;
+}
+.task .engraving {
+  display: none;
+}
+.start h1 {
+  font-size: 2.625rem;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+}
+
+/* Waiting: one block in the middle of the screen. */
+.wait main {
+  justify-content: safe center;
+}
+.wait .engraving {
+  flex: none;
+  width: var(--mark);
+  min-height: 0;
+  aspect-ratio: 1;
+  margin: 0 auto 16px;
+}
+.wait .engraving > div {
+  width: 100%;
+  height: 100%;
+}
+.result .amount {
+  justify-content: safe center;
+}
+.result .panel {
+  margin-top: 4px;
+  text-align: left;
+}
+
+/* Home: one dusk tone, with the balance straight on the colour. */
+.home {
+  --ink: #f4f8f8;
+  --ink-2: #d3e1e2;
+  --sea: #93c6c7;
+  --rule: rgb(244 248 248 / 18%);
+  --button: #f4f8f8;
+  --on-button: #0e1a26;
+  --soft: rgb(244 248 248 / 13%);
+}
+.home dialog {
+  --sea: #1d5c5e;
+  --rule: rgb(14 26 38 / 12%);
+  --ink: #0e1a26;
+  --ink-2: #474f56;
+  --button: #0e1a26;
+  --on-button: #fff;
+  --soft: #dfe8e8;
+}
+.home h2 {
+  font-size: 1.625rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.home dialog h2 {
+  font-size: 2.125rem;
+}
+.home .amount {
+  justify-content: safe center;
+  margin: 12px 0 6px;
+  font-size: min(5.25rem, 96px, var(--fits));
+}
+.home .covered {
+  align-items: center;
+  height: 0.4em;
+  margin-top: 14px;
+}
+.dots {
+  margin-left: -0.06em;
+  width: 1.28em;
+  height: 0.19em;
+  background: radial-gradient(circle closest-side, currentColor 96%, transparent) 0 / 0.32em 100%;
+}
+.cover {
+  align-self: center;
+  margin-bottom: 12px;
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 20px 0 16px;
+  border-radius: 24px;
+  background: var(--soft);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.news {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+}
+.news .icon {
+  color: var(--sea);
+}
+
+/* While the keyboard is open, the field and the button need the room of the tools. */
+[data-keyboard] .page:has(.field) .dock {
+  display: none;
+}
+[data-keyboard] .page:has(.field) main {
+  min-height: 0;
+}
+/* On its side there is no room for two areas, so everything scrolls together. */
+@media (max-height: 220px) {
+  .page {
+    overflow: auto;
+  }
+  .body {
+    flex: none;
+    overflow: visible;
+  }
+  main {
+    flex: none;
+    overflow: visible;
+  }
+}
+/* With large text, the words of home need the room of the engraving. */
+@media (max-height: 560px) and (max-width: 859px) {
+  .home .engraving {
+    display: none;
+  }
+  .home main {
+    justify-content: safe center;
+  }
+}
+@media (max-height: 660px) {
+  main {
+    gap: 18px;
+    padding-top: 18px;
+  }
+  .task main {
+    gap: 20px;
+    padding: 24px 20px 10px;
+  }
+  .actions {
+    padding: 10px 20px;
+  }
+}

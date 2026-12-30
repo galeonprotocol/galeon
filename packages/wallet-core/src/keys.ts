@@ -42,9 +42,19 @@ export function addressOf(publicKey: Uint8Array): bigint {
   return toBigInt(keccak_256(full.subarray(1)).subarray(-20))
 }
 
-/** BIP-32 path of the owner key for a vault version. */
-export const ownerPath = (version: bigint, index: number): string =>
-  `m/44'/60'/${1000n + version}'/0/${index}`
+/** Chain, vault address and version, so that no two vaults share a key or an address. */
+const deployment = (c: VaultConfig): Uint8Array => concatBytes(domain(c), uint(c.version, 8))
+
+/**
+ * BIP-32 path of an owner key. Four hardened steps come from the SHA-256 of the deployment, with
+ * 31 bits each, the most a step can hold. One step would be too few: somebody could look for a
+ * vault address that gives people the same owner address as another vault.
+ */
+export function ownerPath(config: VaultConfig, index: number): string {
+  const hash = sha256(concatBytes(utf8ToBytes('Galeon/owner/1'), deployment(vaultConfig(config))))
+  const steps = [0, 4, 8, 12].map((at) => `${toBigInt(hash.subarray(at, at + 4)) >> 1n}'`)
+  return `m/44'/60'/${steps.join('/')}/0/${index}`
+}
 
 export async function deriveKeys(
   phrase: string,
@@ -56,15 +66,40 @@ export async function deriveKeys(
   const rotation = bound('rotation', options.rotation ?? 0)
   const seed = phraseSeed(phrase, options.language)
   try {
-    const node = HDKey.fromMasterSeed(seed).derive(ownerPath(c.version, index))
+    const node = HDKey.fromMasterSeed(seed).derive(ownerPath(c, index))
     check(node.publicKey, 'owner key')
     const owner = addressOf(node.publicKey)
     node.wipePrivateData()
-    const salt = concatBytes(utf8ToBytes('GALEON/PPv2/'), uint(c.version, 8))
+    const salt = concatBytes(utf8ToBytes('GALEON/PPv2/'), deployment(c))
     const app = hkdf(sha256, seed, salt, utf8ToBytes('galeon-app-v1'), 32)
     const keys = new WalletKeys(c, owner, index, rotation, app)
     await keys.init()
     return keys
+  } finally {
+    seed.fill(0)
+  }
+}
+
+/**
+ * Lends the owner's signing key to `use` and clears it afterwards. The library may keep
+ * temporaries of its own.
+ */
+export function withOwnerKey<T>(
+  phrase: string,
+  config: VaultConfig,
+  options: DeriveOptions,
+  use: (key: Uint8Array) => T
+): T {
+  const seed = phraseSeed(phrase, options.language)
+  try {
+    const path = ownerPath(config, bound('owner', options.index ?? 0))
+    const node = HDKey.fromMasterSeed(seed).derive(path)
+    try {
+      check(node.privateKey, 'owner key')
+      return use(node.privateKey)
+    } finally {
+      node.wipePrivateData()
+    }
   } finally {
     seed.fill(0)
   }

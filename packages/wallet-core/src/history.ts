@@ -2,8 +2,8 @@
 // Read-only replay of finalized public events.
 import { type VaultConfig, vaultConfig } from './config.js'
 import { WalletError, check } from './errors.js'
-import { type WalletEvent, operations, spends } from './events.js'
-import { type VaultState, checkFinalState, runningHash } from './final-state.js'
+import { type WalletEvent, operations, spentNullifiers } from './events.js'
+import { type VaultState, checkFinalState, spentHash } from './final-state.js'
 import {
   type CheckMode,
   type ProgressStore,
@@ -29,7 +29,7 @@ export function snapshot(log: readonly WalletEvent[]): Snapshot {
 }
 
 function snapshotOf(t: Trees, log: readonly WalletEvent[]): Snapshot {
-  const { count, running } = runningHash(spends(log).map((e) => e.nullifier))
+  const { count, running } = spentHash(spentNullifiers(log))
   return {
     height: log[log.length - 1].height,
     roots: [t.keystore, t.asp, t.state].map((x) => [x.size, rootOf(x)] as const),
@@ -41,11 +41,16 @@ function snapshotOf(t: Trees, log: readonly WalletEvent[]): Snapshot {
 const deliveries = (log: readonly WalletEvent[]): Canonical =>
   operations(log).map((e) => [[...e.envelopes], e.kind === 'deposit' ? e.aspEnvelope : null])
 
-/** Keys (`tx:index`) of deposits and receipts the two sources do not report identically. */
+const COMPARED = new Set<WalletEvent['kind']>(['deposit', 'receipt', 'key'])
+
+/**
+ * Names (`tx:index`) of the deposits, receipts and registered keys that the two sources do not
+ * report identically.
+ */
 function disputes(log: readonly WalletEvent[], mirror: readonly WalletEvent[]): Set<string> {
   const out = new Set<string>()
   log.forEach((e, i) => {
-    if (e.kind !== 'deposit' && e.kind !== 'receipt') return
+    if (!COMPARED.has(e.kind)) return
     let agree = false
     try {
       agree = same(e as unknown as Canonical, mirror[i] as unknown as Canonical)
@@ -160,14 +165,14 @@ async function resume(
 }
 
 export interface Reconciled extends Verified {
-  /** Keys (`tx:index`) of deposits and receipts the sources disagree on. */
+  /** Names (`tx:index`) of deposits, receipts and registered keys the sources disagree on. */
   readonly disputed: ReadonlySet<string>
 }
 
 /**
  * Accepts `log` only if a second source returned the same range with the same envelopes,
- * the history replays, and it ends at the trusted `checkpoint`. Deposits and receipts the
- * sources report differently are returned in `disputed`.
+ * the history replays, and it ends at the trusted `checkpoint`. Deposits, receipts and registered
+ * keys the sources report differently are returned in `disputed`.
  */
 export async function reconcile(
   config: VaultConfig,

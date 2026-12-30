@@ -21,6 +21,7 @@
   "scripts": {
     "build": "tsup && tsc -p tsconfig.build.json --emitDeclarationOnly",
     "build:wasm": "node scripts/build-wasm.mjs",
+    "build:native": "cd rust && cargo build --release --locked --bin prove",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:keys": "node test/circuit/make-keys.mjs",

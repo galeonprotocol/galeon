@@ -17,16 +17,39 @@ describe('receiving', () => {
   it('starts empty, shows a payment, and frees it once approved', async () => {
     const { organisation, approvals, wallet } = await world()
     const ana = await wallet()
-    expect(await ana.view()).toEqual({ balance: 0n, available: 0n, payments: [] })
+    expect(await ana.view()).toEqual({
+      ...{ balance: 0n, available: 0n, small: 0n, payments: [], setAside: 0 },
+    })
 
-    const height = await organisation.pay(ana.owner, 75n * USDC)
+    const tx = await organisation.pay(ana.owner, 75n * USDC)
     const waiting = await ana.view()
     expect(waiting).toMatchObject({ balance: 75n * USDC, available: 0n })
-    expect(waiting.payments).toEqual([{ height, value: 75n * USDC, approved: false }])
+    expect(waiting.payments).toEqual([{ height: 2, value: 75n * USDC, approved: false }])
     expect(await refusal(ana.plan(USDC))).toBe('waiting for approval')
 
-    expect(await approvals.review(height)).toBe(true)
+    expect(await approvals.review(tx)).toBe(true)
     expect(await ana.view()).toMatchObject({ available: 75n * USDC })
+  })
+
+  it('counts small payments and what is left of them apart, but not the rest of others', async () => {
+    const { vault, wallet, pay } = await world()
+    const ana = await wallet()
+    // The limit itself isn't small.
+    for (const value of [2n * USDC, USDC, USDC - 1n]) await pay(ana.owner, value)
+    expect(await ana.view()).toMatchObject({ available: 4n * USDC - 1n, small: USDC - 1n })
+    const take = async (value: bigint, amount: bigint, withSmall = false) => {
+      const parts = await ana.plan(amount, withSmall)
+      expect(parts).toHaveLength(1)
+      await ana.send(await ana.prove(parts[0], SHOP))
+      expect(vault.paidTo(SHOP)).toBe(value)
+    }
+    await take(USDC / 2n, USDC / 2n, true) // from the small one, the smallest that covers it
+    await take(2n * USDC, (3n * USDC) / 2n) // from the 2 USDC
+    const half = USDC / 2n
+    expect(await ana.view()).toMatchObject({ available: 2n * USDC - 1n, small: half - 1n })
+    const other = await WalletSession.create(vault, prover, newPhrase(), { smallPayment: 0n })
+    await pay(other.owner, 1n)
+    expect(await other.view()).toMatchObject({ available: 1n, small: 0n })
   })
 
   it('shows nothing to anyone else', async () => {
@@ -40,6 +63,26 @@ describe('receiving', () => {
   it('needs the person to be registered', async () => {
     const { organisation } = await world()
     expect(await refusal(organisation.pay(5n, USDC))).toBe('unregistered')
+  })
+})
+
+describe('a history that does not add up', () => {
+  it('is not shown as a balance, and nothing is planned or proved with it', async () => {
+    const { vault, wallet, pay } = await world()
+    const ana = await wallet()
+    await pay(ana.owner, 75n * USDC)
+    const [part] = await ana.plan('all')
+    const { log, ...rest } = await vault.history()
+    // Everything is there but the approval, or the summary is for other notes.
+    const short = { ...rest, log: log.slice(0, -1) }
+    const other = { log, ...rest, state: { ...rest.state, state: { size: 1, root: 1n } } }
+    for (const bent of [short, other]) {
+      const spy = vi.spyOn(vault, 'history').mockResolvedValue(bent)
+      for (const run of [() => ana.view(), () => ana.plan('all'), () => ana.prove(part, SHOP)]) {
+        expect(await refusal(run())).toBe('final state')
+      }
+      spy.mockRestore()
+    }
   })
 })
 
@@ -79,8 +122,7 @@ describe('secrets', () => {
     const [part] = await ana.plan('all')
     await ana.send(await ana.prove(part, SHOP))
     for (const spy of spies) expect(spy).not.toHaveBeenCalled()
-    const { height } = await vault.tip()
-    const text = JSON.stringify([await vault.read(1, height), ana], (_, x) =>
+    const text = JSON.stringify([(await vault.history()).log, ana], (_, x) =>
       typeof x === 'bigint' ? x.toString() : x
     )
     expect(text).toContain(String(PAYER))
