@@ -397,22 +397,34 @@ async function runningCode(url, record, build) {
 
 /**
  * Each upgrade in the record: the deployer's nonce gives its address, and the code there and its transaction are
- * compared. One whose transaction never arrived has no code.
+ * compared. Returns those that the vault doesn't run and that have no transaction on the chain. Another
+ * transaction with the same nonce can have left other code at such an address, so there is nothing to compare.
  */
-async function compareUpgrades(url, record, build) {
+async function compareUpgrades(url, record, build, current) {
+  const notCompared = []
   for (const { release, address, nonce, attempts } of record.upgrades ?? []) {
     if (!same(address, createdAddress(record.deployer, nonce))) {
       throw new Error('The record has another address for release ' + release)
     }
-    if ((await rpc(url, 'eth_getCode', address, build.tag)) === '0x') continue
-    await compareRelease(url, { release, address }, build)
-    let isFound = false
+    const receipts = []
     for (const hash of attempts) {
       const receipt = await rpc(url, 'eth_getTransactionReceipt', hash)
-      isFound ||= same(receipt?.contractAddress, address)
+      if (receipt) receipts.push(receipt)
     }
-    if (!isFound) throw new Error('The record has another transaction: release ' + release)
+    if (!same(address, current.address) && release !== current.release) {
+      if (!receipts.length) {
+        notCompared.push({ release, address })
+        continue
+      }
+      // A creation that failed left no code.
+      if ((await rpc(url, 'eth_getCode', address, build.tag)) === '0x') continue
+    }
+    await compareRelease(url, { release, address }, build)
+    if (!receipts.some((receipt) => same(receipt.contractAddress, address))) {
+      throw new Error('The record has another transaction: release ' + release)
+    }
   }
+  return notCompared
 }
 
 /**
@@ -438,7 +450,8 @@ async function compareTransactions(url, record) {
 
 /**
  * Checks a recorded deployment again, also after the vault has been used or upgraded. `now` has the settings
- * that an admin has changed since, with their new values. Returns the code that the vault runs.
+ * that an admin has changed since, with their new values. Returns the code that the vault runs, and the upgrades
+ * in the record that weren't compared.
  */
 export async function checkRecord(url, settings, contracts, record, options = {}) {
   const { now = {}, releases = {}, tag = 'latest' } = options
@@ -460,7 +473,7 @@ export async function checkRecord(url, settings, contracts, record, options = {}
     .map((name) => ({ name }))
   const build = { settings, at, contracts, releases, tag }
   const current = await runningCode(url, record, build)
-  await compareUpgrades(url, record, build)
+  const notCompared = await compareUpgrades(url, record, build, current)
   const plan = { settings: { ...settings, ...now }, at, steps, current }
   const codes = await check(url, plan, contracts, record.deploymentBlock, false, tag)
   codes.token = await rpc(url, 'eth_getCode', at.token, tag)
@@ -472,7 +485,7 @@ export async function checkRecord(url, settings, contracts, record, options = {}
     }
   }
   await compareTransactions(url, record)
-  return current
+  return { ...current, notCompared }
 }
 
 async function main() {

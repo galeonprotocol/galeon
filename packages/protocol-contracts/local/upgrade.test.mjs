@@ -11,7 +11,7 @@ import { vaultCode } from './deploy.mjs'
 import { readRecord, recordPath } from './record.mjs'
 import { rehearse } from './rehearse.mjs'
 import { changedSettings, checkBaseSepolia } from './sepolia.mjs'
-import { drop, startCopy, startProxy, TIMES } from './test-copy.mjs'
+import { answerWith, drop, startCopy, startProxy, TIMES } from './test-copy.mjs'
 import { prepareUpgrade, upgradeCall } from './upgrade.mjs'
 
 /** Where a proxy keeps the address of its code, from ERC-1967. */
@@ -127,6 +127,103 @@ test('another release takes the place of one that never arrived', async () => {
   const record = readRecord(path)
   assert.equal((await checkBaseSepolia({ ...options, record })).release, 3)
   assert.equal(record.upgrades.length, 1)
+})
+
+test('a transaction that arrives after another release took its place leaves a way on', async () => {
+  const { options, run, deployer, safe, text } = await copy.newDeployment({ hasSafe: true })
+  const { addresses } = await run()
+  const planned = createdAddress(deployer, 7)
+  const stored = () => readRecord(recordPath(options.folder, true, 1))
+  const check = () => checkBaseSepolia({ ...options, record: stored() })
+  const upgrade = (release, more) => prepareUpgrade({ ...options, release, ...more })
+  const install = (address) => {
+    const data = upgradeCall(options.bundle.contracts.vaultCode, address)
+    return send(copy.url, { from: safe, to: addresses.vault, data, gas: '0x2dc6c0' })
+  }
+  let first
+  const losing = await startProxy(copy.url, ({ method, params }, forward) => {
+    if (method !== 'eth_sendRawTransaction') return forward()
+    first = params[0]
+    throw drop()
+  })
+  const lost = upgrade(2, { node: await losing.open() })
+  await assert.rejects(lost, /may not have been sent/).finally(losing.stop)
+  // While release 3 is sent with the same nonce, the transaction of release 2 arrives.
+  const late = await startProxy(copy.url, async ({ method }, forward) => {
+    if (method === 'eth_sendRawTransaction') await rpc(copy.url, method, first).catch(() => {})
+    return forward()
+  })
+  const second = upgrade(3, { node: await late.open() })
+  await assert.rejects(second, /No receipt yet/).finally(late.stop)
+  assert.deepEqual(
+    stored().upgrades.map(({ release, address }) => [release, address]),
+    [[3, planned]]
+  )
+
+  text.length = 0
+  assert.equal((await check()).release, 1)
+  const named = `Not compared: release 3 at ${planned}. The vault doesn't run it, and none of its transactions is on the chain`
+  assert.ok(text.includes(named))
+
+  // Until the nonce is used in a final block, the transaction could still arrive.
+  await assert.rejects(upgrade(3), /No receipt yet/)
+  await rpc(copy.url, 'anvil_mine', '0x80')
+  assert.equal(await upgrade(2), createdAddress(deployer, 8))
+  await install(createdAddress(deployer, 8))
+  assert.equal((await check()).release, 2)
+  assert.equal(await upgrade(3), createdAddress(deployer, 9))
+  await install(createdAddress(deployer, 9))
+  text.length = 0
+  assert.equal((await check()).release, 3)
+  assert.equal(text.join('\n').includes('Not compared'), false)
+})
+
+test('a creation that failed gets a new nonce once it is final', async () => {
+  const { options, run, deployer } = await copy.newDeployment()
+  await run()
+  await prepareUpgrade({ ...options, release: 2 })
+  const [{ attempts }] = readRecord(recordPath(options.folder, true, 1)).upgrades
+  const failed = await startProxy(copy.url, async ({ method, params }, forward) => {
+    const answer = await forward()
+    const isFirst = method === 'eth_getTransactionReceipt' && attempts.includes(params[0])
+    return isFirst ? { ...answer, status: '0x0' } : answer
+  })
+  try {
+    const again = { ...options, node: await failed.open(), release: 2 }
+    await assert.rejects(prepareUpgrade(again), /The transaction of vaultCode failed/)
+    await rpc(copy.url, 'anvil_mine', '0x80')
+    assert.equal(await prepareUpgrade(again), createdAddress(deployer, 8))
+  } finally {
+    failed.stop()
+  }
+})
+
+test('code that the vault runs is compared in full, also without a transaction', async () => {
+  const { options, run, deployer } = await copy.newDeployment()
+  await run()
+  const { vault } = readRecord(recordPath(options.folder, true, 1)).addresses
+  await prepareUpgrade({ ...options, release: 2 })
+  const record = readRecord(recordPath(options.folder, true, 1))
+  const [second] = record.upgrades
+  const check = (...upgrades) => checkBaseSepolia({ ...options, record: { ...record, upgrades } })
+  const unknown = ['0x' + '12'.repeat(32)]
+  assert.equal((await check({ ...second, attempts: unknown })).release, 1)
+
+  await rpc(copy.url, 'anvil_setStorageAt', vault, SLOT, '0x' + word(second.address))
+  assert.equal((await check(second)).release, 2)
+  for (const attempts of [[], unknown]) {
+    const expected = /The record has another transaction: release 2$/
+    await assert.rejects(check({ ...second, attempts }), expected)
+  }
+  await assert.rejects(
+    check({ ...second, release: 3 }),
+    /another release for the code of the vault/
+  )
+  // Another entry with the release that the vault runs, at an address without code.
+  const other = { ...second, nonce: 50, address: createdAddress(deployer, 50), attempts: [] }
+  await assert.rejects(check(second, other), /Other code than the local build: release 2$/)
+  await rpc(copy.url, 'anvil_setCode', second.address, answerWith(2))
+  await assert.rejects(check(second), /Other code than the local build: release 2$/)
 })
 
 test('after a retry it shows the release that it checked, which is not the last in the record', async () => {

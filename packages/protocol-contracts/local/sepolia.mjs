@@ -187,6 +187,11 @@ export async function checkBaseSepolia({ node, copy, settings, bundle, record, n
   // The code was compared with this bundle. Nothing on the chain shows the commit that the record names.
   say(`Compared with the build of commit ${commit}`)
   if (record.commit !== commit) say(`The record names another commit: ${record.commit}`)
+  for (const { release, address } of running.notCompared) {
+    say(
+      `Not compared: release ${release} at ${address}. The vault doesn't run it, and none of its transactions is on the chain`
+    )
+  }
   const kind = releases?.[running.release]?.isRehearsal ? ', only for a rehearsal' : ''
   say(
     `Checked at block ${latest}: vault ${record.addresses.vault}, release ${running.release}${kind}`
