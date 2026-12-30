@@ -286,6 +286,49 @@ So a person checks each release by hand:
   address, and try a deposit, a withdrawal and a public return with a second owner before sharing the
   address.
 
+## What the owner signs for a public return
+
+| Who sends the call | Fee        | Signature             | Fee recipient and deadline                          |
+| ------------------ | ---------- | --------------------- | --------------------------------------------------- |
+| The owner          | Zero       | Not needed: send `0x` | Not checked                                         |
+| The owner          | Above zero | Needed                | Checked, and they must be the ones the owner signed |
+| Anyone else        | Any        | Needed                | Checked, and they must be the ones the owner signed |
+
+The signature is EIP-712 typed data, with this type:
+
+```
+PublicReturn(bytes32 configId,uint256 nullifier,uint256 fee,address feeRecipient,uint256 deadline)
+```
+
+| Field          | Type      | Value                                                                                  |
+| -------------- | --------- | -------------------------------------------------------------------------------------- |
+| `configId`     | `bytes32` | What `configId()` of the vault answers                                                 |
+| `nullifier`    | `uint256` | The `nullifier` of the call                                                            |
+| `fee`          | `uint256` | `terms.fee`, in the smallest unit of USDC. Below `terms.value`                         |
+| `feeRecipient` | `address` | `terms.feeRecipient`. With a fee, neither zero nor the vault. Without one, any address |
+| `deadline`     | `uint256` | `terms.deadline`, in seconds. The signature counts while the block time is below it    |
+
+The domain has these four fields and no `salt`. It is the same for a registration:
+
+| Field               | Type      | Value                                                        |
+| ------------------- | --------- | ------------------------------------------------------------ |
+| `name`              | `string`  | `Galeon`                                                     |
+| `version`           | `string`  | `1`. This isn't the `version()` of the vault                 |
+| `chainId`           | `uint256` | The chain of the vault                                       |
+| `verifyingContract` | `address` | The vault's own address, never the one of the code behind it |
+
+- The signature is `r`, `s` and `v` in 65 bytes, with `v` 27 or 28 and the low `s`. Any other gets
+  `InvalidSignature`. It must come from the key of `terms.owner`. The message doesn't name the owner.
+- The commitment, the value, the label and the keystore root aren't signed. The proof covers them, with the
+  nullifier and the owner. It doesn't cover the fee, its recipient or the deadline: only the signature does.
+- If `signature` isn't empty, the vault checks it and the deadline, also when the owner sends the call and when
+  the fee is zero.
+- A signature has no nonce. It stays good until its deadline or until the note is spent.
+- **The owner alone, without a fee or a signature, gets neither its fee recipient nor its deadline checked.** The
+  deadline can be zero or in the past. It only has to be below `r`, like every number. The event
+  `PublicReturn` still repeats the fee recipient of the call, so ignore it when the fee is zero.
+- With an empty signature, any other sender gets `CallerNotOwner`, and an owner with a fee gets `FeeNotSigned`.
+
 ## Limits of this test vault
 
 - **Upgrades.** The upgrade admin can replace the code in one transaction, without a wait. Whoever has that
