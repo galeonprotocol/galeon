@@ -12,7 +12,8 @@
 //   --rpc http://127.0.0.1:8545   the node
 //   --out deployment.json         the record. A deployment never replaces an existing one
 //
-// This version only sends to anvil on 127.0.0.1, from an account that anvil holds. It takes no key.
+// This route only sends to anvil on 127.0.0.1, from an account that anvil holds. It takes no key.
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -21,6 +22,7 @@ import { parseArgs } from 'node:util'
 import {
   createdAddress,
   decodeString,
+  hex,
   isLocal,
   keccak,
   requireLocalAnvil,
@@ -29,11 +31,12 @@ import {
   send,
   word,
 } from './chain.mjs'
+import { proofQuestions } from './known-proofs.mjs'
+import { checkSettings, requireConfigId, ZERO } from './settings.mjs'
+
+export { checkSettings }
 
 const here = dirname(fileURLToPath(import.meta.url))
-const ADDRESS = /^0x[0-9a-fA-F]{40}$/
-const WORD = /^0x[0-9a-f]{64}$/
-const ZERO = '0x' + '0'.repeat(40)
 
 // Gas limits, the same in the simulation and in the real transactions.
 const GAS = { hash2: 5e6, hash3: 5e6, vaultCode: 7e6 }
@@ -41,77 +44,40 @@ const OTHER_GAS = 3e6
 const READ_GAS = 1e6
 
 /** The number of the code in this folder. It isn't a setting. */
-const RELEASE = 1
+export const RELEASE = 1
 
 /** Where a proxy keeps the address of its code, from ERC-1967. */
 const IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc'
 
-export const readContracts = (folder = here) =>
-  JSON.parse(readFileSync(join(folder, 'contracts.json'), 'utf8')).contracts
-
-const isAmount = (value) => /^(0|[1-9][0-9]*)$/.test(value) && BigInt(value) < 2n ** 128n
-const FORMAT = {
-  chainId: (value) => Number.isSafeInteger(value) && value > 0,
-  deployer: (value) => ADDRESS.test(value) && !same(value, ZERO),
-  token: (value) => value === 'test' || (ADDRESS.test(value) && !same(value, ZERO)),
-  settingsMax: (value) => isAmount(value) && BigInt(value) !== 0n,
-  cap: isAmount,
-  maxDeposit: isAmount,
-  version: (value) => Number.isSafeInteger(value) && value > 0,
-  configId: (value) => WORD.test(value) && BigInt(value) !== 0n,
-  approvalsPublisher: (value) => ADDRESS.test(value), // zero means none
-  approvalsEncryptionKey: (value) => WORD.test(value) && BigInt(value) !== 0n,
-  settingsAdmin: (value) => ADDRESS.test(value) && !same(value, ZERO),
-  upgradeAdmin: (value) => ADDRESS.test(value) && !same(value, ZERO),
-}
-
 /**
- * The configuration file is with the test values in the workspace, and next to this one in a bundle. The
- * workspace comes first, so a stray `local/config.json` never counts.
+ * What contracts.json has: the compiled contracts, later releases for a rehearsal, and the commit they come
+ * from, which is null for a build with uncommitted changes. The hashes in the file must be those of its
+ * code, so a damaged file is refused. They can't show that someone changed both.
  */
-const CONFIG_FILES = [join(here, '../test/vectors/config.json'), join(here, 'config.json')]
-
-/**
- * Refuses any `configId` that isn't the Keccak-256 of the exact bytes of the configuration file. It can't
- * notice when the file and the setting are changed together.
- */
-function requireConfigId({ configId }) {
-  const path = CONFIG_FILES.find(existsSync)
-  if (!path) throw new Error('The configuration file config.json is missing')
-  const found = keccak('0x' + readFileSync(path).toString('hex'))
-  if (!same(configId, found)) {
-    throw new Error(`Refused: configId is ${configId}, and the hash of config.json is ${found}`)
-  }
-}
-
-/** Refuses a missing, wrong or unknown setting. An unknown one could be something private. */
-export function checkSettings(settings) {
-  for (const name of Object.keys(settings)) {
-    if (!Object.hasOwn(FORMAT, name)) throw new Error('Unknown setting: ' + name)
-  }
-  for (const [name, isRight] of Object.entries(FORMAT)) {
-    if (!isRight(settings[name])) throw new Error('Wrong or missing setting: ' + name)
-  }
-  for (const name of ['cap', 'maxDeposit']) {
-    if (BigInt(settings[name]) > BigInt(settings.settingsMax)) {
-      throw new Error(`Refused: ${name} is above settingsMax`)
+export function readBundle(folder = here) {
+  const bundle = JSON.parse(readFileSync(join(folder, 'contracts.json'), 'utf8'))
+  const releases = Object.entries(bundle.releases ?? {})
+  for (const [name, contract] of [...Object.entries(bundle.contracts), ...releases]) {
+    const bytes = Buffer.from(contract.creationCode.slice(2), 'hex')
+    if (
+      createHash('sha256').update(bytes).digest('hex') !== contract.creationCodeSha256 ||
+      keccak(contract.creationCode) !== contract.creationCodeKeccak256 ||
+      keccak(contract.runtimeCode) !== contract.runtimeCodeKeccak256
+    ) {
+      throw new Error('Refused: contracts.json has another hash than its code: ' + name)
     }
   }
-  for (const name of ['settingsAdmin', 'upgradeAdmin']) {
-    if (same(settings.approvalsPublisher, settings[name])) {
-      throw new Error(`Refused: approvalsPublisher is also the ${name}`)
-    }
-  }
-  requireConfigId(settings)
-  return settings
+  return bundle
 }
+
+export const readContracts = (folder) => readBundle(folder).contracts
 
 // -------------------------------------------------------------------------------------------------
 // Plan
 // -------------------------------------------------------------------------------------------------
 
 /** The values that never change, in the order of the struct that the code's constructor takes. */
-const fixedWords = (settings, at) =>
+export const fixedWords = (settings, at) =>
   [
     at.token,
     BigInt(settings.settingsMax),
@@ -142,7 +108,7 @@ function proxyWords(settings, at, { selectors }) {
   return [at.vaultCode, 64, call.length / 2].map(word).join('') + padded
 }
 
-/** What gets created, in order, and at which address. */
+/** Checks the chain, and plans from the deployer's next nonce. */
 export async function makePlan(url, settings, contracts) {
   requireConfigId(settings) // also when nobody called checkSettings
   const chainId = Number(await rpc(url, 'eth_chainId'))
@@ -153,6 +119,11 @@ export async function makePlan(url, settings, contracts) {
     throw new Error('Refused: the test USDC is for a chain on 127.0.0.1 only')
   }
   const nonce = Number(await rpc(url, 'eth_getTransactionCount', settings.deployer, 'latest'))
+  return planFrom(settings, contracts, nonce)
+}
+
+/** What gets created, in order, and at which address, when the first transaction has this nonce. */
+export function planFrom(settings, contracts, nonce) {
   const names = ['hash2', 'hash3', 'depositVerifier', 'withdrawalVerifier', 'publicReturnVerifier']
   if (settings.token === 'test') names.push('testUsdc')
   names.push('vaultCode', 'vault')
@@ -177,7 +148,7 @@ export async function makePlan(url, settings, contracts) {
 // -------------------------------------------------------------------------------------------------
 
 /** The code from the local build, with the fixed values in the places the compiler left for them. */
-function vaultCode(contract, settings, at) {
+export function vaultCode(contract, settings, at) {
   const values = {
     token: at.token,
     settingsMax: BigInt(settings.settingsMax),
@@ -201,12 +172,13 @@ function vaultCode(contract, settings, at) {
 
 /**
  * Every read, with the answer it must give. A new vault has nothing in it. A setting, admin or release that
- * was changed after the deployment gives another answer, so the check names it.
+ * was changed after the deployment gives another answer, so the check names it. `plan.current` is the code
+ * that the vault should run, if that isn't the first release.
  */
-function reads({ settings, at }, contracts, block, isNew) {
+function reads({ settings, at, current }, contracts, block, isNew) {
   const vault = {
-    implementation: at.vaultCode,
-    release: RELEASE,
+    implementation: current?.address ?? at.vaultCode,
+    release: current?.release ?? RELEASE,
     token: at.token,
     settingsMax: BigInt(settings.settingsMax),
     version: settings.version,
@@ -251,11 +223,13 @@ function reads({ settings, at }, contracts, block, isNew) {
   })
   list.push(token('symbol', (answer) => answer.length > 2 && decodeString(answer) === 'USDC'))
   list.push(token('decimals', (answer) => same(answer, '0x' + word(6))))
+  list.push(...proofQuestions(at))
   return list
 }
 
-function compareCodes(plan, contracts, codes) {
-  for (const { name } of plan.steps) {
+/** Compares the code of these steps with the local build. */
+export function compareCodes(plan, contracts, codes, steps = plan.steps) {
+  for (const { name } of steps) {
     const expected =
       name === 'vaultCode'
         ? vaultCode(contracts.vaultCode, plan.settings, plan.at)
@@ -265,61 +239,67 @@ function compareCodes(plan, contracts, codes) {
 }
 
 function compareReads(list, answers) {
-  list.forEach((read, i) => {
-    if (!read.isRight(answers[i])) throw new Error('Wrong answer: ' + read.name)
-  })
+  const wrong = list.filter((read, i) => !read.isRight(answers[i])).map((read) => read.name)
+  if (wrong.length) throw new Error('Wrong answer: ' + wrong.join(', '))
 }
 
-/** Creates everything and reads it back inside one call, so no transaction exists afterwards. */
-export async function simulate(url, plan, contracts) {
-  const next = Number(await rpc(url, 'eth_blockNumber')) + 1
-  const hex = (value) => '0x' + value.toString(16)
-  const creations = plan.steps.map(({ data, gas }) => ({
+/**
+ * Creates everything and reads it back inside one call, so no transaction exists afterwards. The first
+ * `done` steps of the plan are on the chain already.
+ */
+export async function simulate(url, plan, contracts, done = 0) {
+  const last = Number(await rpc(url, 'eth_blockNumber'))
+  const steps = plan.steps.slice(done)
+  const creations = steps.map(({ data, gas }) => ({
     from: plan.settings.deployer,
     data,
     gas: hex(gas),
   }))
-  const list = reads(plan, contracts, next, true)
+  const list = reads(plan, contracts, last + 1, true)
   const questions = list.map(({ to, data }) => ({ to, data, gas: hex(READ_GAS) }))
   const [block] = await rpc(
     url,
     'eth_simulateV1',
     {
       blockStateCalls: [
-        { blockOverrides: { number: hex(next) }, calls: [...creations, ...questions] },
+        { blockOverrides: { number: hex(last + 1) }, calls: [...creations, ...questions] },
       ],
     },
-    'latest'
+    hex(last)
   )
   block.calls.forEach((call, i) => {
-    const name = plan.steps[i]?.name ?? list[i - plan.steps.length].name
+    const name = steps[i]?.name ?? list[i - steps.length].name
     if (call.status !== '0x1') {
       throw new Error(`The simulation failed at ${name}: ${call.error?.message ?? 'no reason'}`)
     }
   })
   const codes = {}
-  plan.steps.forEach(({ name }, i) => (codes[name] = block.calls[i].returnData))
-  compareCodes(plan, contracts, codes)
+  steps.forEach(({ name }, i) => (codes[name] = block.calls[i].returnData))
+  compareCodes(plan, contracts, codes, steps)
   compareReads(
     list,
-    block.calls.slice(plan.steps.length).map((call) => call.returnData)
+    block.calls.slice(steps.length).map((call) => call.returnData)
   )
-  return plan.steps.map(({ name }, i) => ({ name, gas: Number(block.calls[i].gasUsed) }))
+  return steps.map(({ name }, i) => ({ name, gas: Number(block.calls[i].gasUsed) }))
 }
 
-/** Reads all code and settings back from the chain. `isNew` also expects a vault without any call. */
-export async function check(url, plan, contracts, block, isNew) {
+/**
+ * Reads all code and settings back from the chain. `isNew` also expects a vault without any call. With the
+ * number of a block as `tag`, every machine behind one RPC address answers the same or not at all.
+ */
+export async function check(url, plan, contracts, block, isNew, tag = 'latest') {
   const codes = {}
   for (const { name } of plan.steps) {
-    codes[name] = await rpc(url, 'eth_getCode', plan.at[name], 'latest')
+    codes[name] = await rpc(url, 'eth_getCode', plan.at[name], tag)
   }
   compareCodes(plan, contracts, codes)
   // What the vault says about its own code comes from that code, so ask the chain too.
-  const stored = await rpc(url, 'eth_getStorageAt', plan.at.vault, IMPLEMENTATION_SLOT, 'latest')
-  if (!same(stored, '0x' + word(plan.at.vaultCode))) throw new Error('The vault runs other code')
+  const stored = await rpc(url, 'eth_getStorageAt', plan.at.vault, IMPLEMENTATION_SLOT, tag)
+  const running = plan.current?.address ?? plan.at.vaultCode
+  if (!same(stored, '0x' + word(running))) throw new Error('The vault runs other code')
   const list = reads(plan, contracts, block, isNew)
   const answers = []
-  for (const { to, data } of list) answers.push(await rpc(url, 'eth_call', { to, data }, 'latest'))
+  for (const { to, data } of list) answers.push(await rpc(url, 'eth_call', { to, data }, tag))
   compareReads(list, answers)
   return codes
 }
@@ -328,12 +308,38 @@ export async function check(url, plan, contracts, block, isNew) {
 // Deployment
 // -------------------------------------------------------------------------------------------------
 
+/** What the record of a finished deployment says on every chain. */
+export function recordOf(plan, block, codes, transactions) {
+  const { testUsdc: _, ...addresses } = plan.at
+  const { settings } = plan
+  return {
+    chainId: settings.chainId,
+    addresses,
+    tokenIsTest: settings.token === 'test',
+    configId: settings.configId,
+    version: settings.version,
+    release: RELEASE,
+    deploymentBlock: block,
+    settingsMax: settings.settingsMax,
+    cap: settings.cap,
+    maxDeposit: settings.maxDeposit,
+    approvalsPublisher: settings.approvalsPublisher,
+    approvalsEncryptionKey: settings.approvalsEncryptionKey,
+    settingsAdmin: settings.settingsAdmin,
+    upgradeAdmin: settings.upgradeAdmin,
+    deployer: settings.deployer,
+    codeHashes: Object.fromEntries(
+      Object.keys(addresses).map((name) => [name, keccak(codes[name])])
+    ),
+    transactions,
+  }
+}
+
 /** Simulates, sends, checks, and returns the record of the deployment. */
-export async function deploy(url, settings, contracts) {
+export async function deploy(url, settings, contracts, commit = null) {
   await requireLocalAnvil(url)
   const plan = await makePlan(url, settings, contracts)
   await simulate(url, plan, contracts)
-  const hex = (value) => '0x' + value.toString(16)
   const transactions = {}
   let block
   for (const { name, nonce, gas, data } of plan.steps) {
@@ -345,34 +351,41 @@ export async function deploy(url, settings, contracts) {
   }
   const codes = await check(url, plan, contracts, block, true)
   codes.token = await rpc(url, 'eth_getCode', plan.at.token, 'latest')
-  const { testUsdc: _, ...addresses } = plan.at
-  const { chainId, deployer, configId, version, settingsMax } = settings
-  return {
-    about: 'A deployment on a local chain. Test assets only.',
-    chainId,
-    addresses,
-    tokenIsTest: settings.token === 'test',
-    configId,
-    version,
-    release: RELEASE,
-    deploymentBlock: block,
-    settingsMax,
-    cap: settings.cap,
-    maxDeposit: settings.maxDeposit,
-    approvalsPublisher: settings.approvalsPublisher,
-    approvalsEncryptionKey: settings.approvalsEncryptionKey,
-    settingsAdmin: settings.settingsAdmin,
-    upgradeAdmin: settings.upgradeAdmin,
-    deployer,
-    codeHashes: Object.fromEntries(
-      Object.keys(addresses).map((name) => [name, keccak(codes[name])])
-    ),
-    transactions,
+  const about = 'A deployment on a local chain. Test assets only.'
+  return { about, commit, ...recordOf(plan, block, codes, transactions) }
+}
+
+/** The code that the vault runs: the first release, or an upgrade that the record names. */
+async function runningCode(url, record, tag) {
+  const { vault, vaultCode: address } = record.addresses
+  const stored = await rpc(url, 'eth_getStorageAt', vault, IMPLEMENTATION_SLOT, tag)
+  const known = [{ release: RELEASE, address }, ...(record.upgrades ?? [])]
+  const found = known.find((code) => same(stored, '0x' + word(code.address)))
+  if (!found) throw new Error('The vault runs other code')
+  return { release: found.release, address: found.address }
+}
+
+/** Each transaction in the record created its contract, and the vault's is in the recorded block. */
+async function compareTransactions(url, record) {
+  for (const name of Object.keys(record.addresses)) {
+    if (name === 'token' && !record.tokenIsTest) continue
+    const hash = record.transactions?.[name === 'token' ? 'testUsdc' : name]
+    const receipt = hash && (await rpc(url, 'eth_getTransactionReceipt', hash))
+    if (receipt?.status !== '0x1' || !same(receipt.contractAddress, record.addresses[name])) {
+      throw new Error('The record has another transaction: ' + name)
+    }
+    if (name === 'vault' && Number(receipt.blockNumber) !== record.deploymentBlock) {
+      throw new Error('The record has another deploymentBlock')
+    }
   }
 }
 
-/** Checks a recorded deployment again, also after the vault has been used. */
-export async function checkRecord(url, settings, contracts, record) {
+/**
+ * Checks a recorded deployment again, also after the vault has been used or upgraded. `now` has the settings
+ * that an admin has changed since, with their new values. Returns the code that the vault runs.
+ */
+export async function checkRecord(url, settings, contracts, record, options = {}) {
+  const { now = {}, releases = {}, tag = 'latest' } = options
   const chainId = Number(await rpc(url, 'eth_chainId'))
   for (const [name, value] of Object.entries({ chainId, ...settings })) {
     if (name === 'token') continue
@@ -389,9 +402,18 @@ export async function checkRecord(url, settings, contracts, record) {
   const steps = Object.keys(at)
     .filter((name) => name !== 'token')
     .map((name) => ({ name }))
-  const plan = { settings, at, steps }
-  const codes = await check(url, plan, contracts, record.deploymentBlock, false)
-  codes.token = await rpc(url, 'eth_getCode', at.token, 'latest')
+  const current = await runningCode(url, record, tag)
+  if (current.release !== RELEASE) {
+    const build = releases[current.release]
+    if (!build) throw new Error('contracts.json has no code for release ' + current.release)
+    const code = await rpc(url, 'eth_getCode', current.address, tag)
+    if (!same(code, vaultCode(build, settings, { ...at, vaultCode: current.address }))) {
+      throw new Error('Other code than the local build: release ' + current.release)
+    }
+  }
+  const plan = { settings: { ...settings, ...now }, at, steps, current }
+  const codes = await check(url, plan, contracts, record.deploymentBlock, false, tag)
+  codes.token = await rpc(url, 'eth_getCode', at.token, tag)
   // Every contract has its hash in the record, and the record has no other hash.
   const hashes = record.codeHashes ?? {}
   for (const name of new Set([...Object.keys(record.addresses), ...Object.keys(hashes)])) {
@@ -399,6 +421,8 @@ export async function checkRecord(url, settings, contracts, record) {
       throw new Error('The record has another code hash: ' + name)
     }
   }
+  await compareTransactions(url, record)
+  return current
 }
 
 async function main() {
@@ -414,15 +438,15 @@ async function main() {
   if (!values.settings) throw new Error('Name a settings file with --settings')
   if (values.send && values.check) throw new Error('Choose --send or --check')
   const settings = checkSettings(JSON.parse(readFileSync(values.settings, 'utf8')))
-  const contracts = readContracts()
+  const { contracts, commit } = readBundle()
   if (values.check) {
     await checkRecord(values.rpc, settings, contracts, JSON.parse(readFileSync(values.out, 'utf8')))
     console.log(
-      'Checked: the code of every contract and its hash, every setting and admin of the vault, and the token'
+      'Checked: the code of every contract and its hash, every transaction, setting and admin of the vault, a real proof for each verifier, and the token'
     )
   } else if (values.send) {
     if (existsSync(values.out)) throw new Error(values.out + ' already exists')
-    const record = await deploy(values.rpc, settings, contracts)
+    const record = await deploy(values.rpc, settings, contracts, commit)
     writeFileSync(values.out, JSON.stringify(record, null, 2) + '\n', { flag: 'wx' })
     console.log('Deployed and checked. Vault:', record.addresses.vault)
     console.log('Its code, release', record.release + ':', record.addresses.vaultCode)
