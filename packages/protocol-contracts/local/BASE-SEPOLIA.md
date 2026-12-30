@@ -14,7 +14,9 @@ This route deploys to Base Sepolia, chain 84532, and to no other public network.
    writes an encrypted keystore. In `~/.foundry/keystores`, `--account <name>` finds it. Send it test ETH.
 3. **Settings.** In `settings.base-sepolia.json`, replace every `null`. The command names what belongs in each one,
    and refuses to run before that. Copy the addresses with their upper and lower case letters. Have someone else
-   compare every line, then commit the file.
+   compare every line. Put the same values in `settings.test.mjs`, which pins them, then commit both. The secret scan
+   takes the token and the approvals encryption key for secrets. Both are public, so add the lines that it names to
+   `.gitleaksignore`, and nothing else.
 4. **Bundle.** From the workspace, with nothing uncommitted: `pnpm local:export <new folder>`. Do it again in a fresh
    clone of the same commit and compare the two `contracts.json`. They must be the same, byte for byte.
 
@@ -88,7 +90,7 @@ node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --c
 It compares all code, code hashes, transactions, settings, admins and the token with the build and the record, and asks
 each verifier about a real proof and a changed one. While the network could still undo the deployment, it says "Not
 final yet". Run it again later, until it says "The deployment is final". Only then share the vault. Commit the record,
-which has public values only.
+which has public values only. The secret scan names the same two values there.
 
 Anyone with the bundle and the record can check it, with `--record <file>`. After an admin has changed a
 setting, the check names it. To accept the new value, add it: `--now cap=5000000000`, once for each setting.
