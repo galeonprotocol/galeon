@@ -1,6 +1,6 @@
 import { HOW } from '@/content/landing'
 import { DisplayTitle } from './display-title'
-import { keepWhole, Phrased } from './phrased'
+import { keepWhole } from './keep-whole'
 import { SectionLabel } from './section-label'
 import { StepDiagram, type DiagramKind } from './step-diagram'
 
@@ -13,9 +13,7 @@ export function HowItWorks() {
       <div className="wrap cols">
         <SectionLabel label={HOW.label} />
         <DisplayTitle id="how-h" title={HOW.title} />
-        <p className="body how-lede">
-          <Phrased text={HOW.lede} />
-        </p>
+        <p className="body how-lede">{keepWhole(HOW.lede)}</p>
         <ol className="steps">
           {HOW.steps.map((s, i) => (
             <li className="step" key={s.n}>
@@ -23,15 +21,13 @@ export function HowItWorks() {
                 <span className="step-n" aria-hidden="true">
                   {s.n}
                 </span>
-                <h3>{s.name}</h3>
+                <h3>{keepWhole(s.name)}</h3>
                 <p className="step-tech">{keepWhole(s.mono)}</p>
               </div>
               <div className="step-fig">
                 <StepDiagram kind={KINDS[i]} />
               </div>
-              <p className="step-line">
-                <Phrased text={s.line} clauses />
-              </p>
+              <p className="step-line">{keepWhole(s.line)}</p>
               <p className="small">{keepWhole(s.text)}</p>
             </li>
           ))}

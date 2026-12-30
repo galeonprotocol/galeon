@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useId, useState } from 'react'
+import { keepWhole } from './keep-whole'
 
 interface WhoRowProps {
   readonly who: string
@@ -35,7 +36,7 @@ export function WhoRow({ who, sees, hidden, cols, startOpen = false }: WhoRowPro
       data-open={open ? '' : undefined}
     >
       <div className="c1" role="rowheader">
-        <h3 className="drawer-name">{who}</h3>
+        <h3 className="drawer-name">{keepWhole(who)}</h3>
         <h3 className="drawer-toggle">
           <button
             type="button"
@@ -43,7 +44,7 @@ export function WhoRow({ who, sees, hidden, cols, startOpen = false }: WhoRowPro
             aria-controls={`${id}-sees ${id}-hidden`}
             onClick={() => setOpen((o) => !o)}
           >
-            <span>{who}</span>
+            <span>{keepWhole(who)}</span>
             <i className="chev" aria-hidden="true" />
           </button>
         </h3>

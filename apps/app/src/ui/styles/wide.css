@@ -167,10 +167,10 @@
   }
 }
 @media (hover: hover) {
-  .main:hover:not(:disabled) {
+  .main:hover {
     opacity: 0.92;
   }
-  .quiet:hover:not(:disabled),
+  .quiet:hover,
   .dock button:hover {
     background: color-mix(in srgb, var(--soft) 80%, var(--ink) 8%);
   }

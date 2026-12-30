@@ -16,6 +16,13 @@ well and explains it to a person they respect.
 - Ask only real questions. Two at most, and only if the answer would help us.
 - End with something useful: a question, a link or an address to write to.
 
+## Line breaks
+
+Look at the text where people will read it, on a phone and on a desktop, before you
+call it done. No line may end on a small word such as "with" or "the", and none may be
+left much shorter than the others. If a line breaks badly, change the words. On the
+site, `pnpm --filter @galeon/site test:lines` checks this.
+
 ## Words
 
 | We say                                                          | We avoid                                |

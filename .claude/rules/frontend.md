@@ -22,4 +22,6 @@ lib/             # Site identity, metadata, social cards, hero mark engine
 
 - One component per file
 - Copy lives in `content/`, not in components
+- After any change to copy or layout, build the site and run `pnpm --filter @galeon/site test:lines`. A bad
+  line break blocks the PR (rules in `apps/site/DESIGN.md`, "Line breaks")
 - Follow `apps/site/DESIGN.md`

@@ -71,6 +71,9 @@ pnpm --filter @galeon/wallet-core build
 pnpm --filter @galeon/circuits test:coverage
 ```
 
+The contract tests need Foundry 1.11.0. The README of the contract workspace lists their
+commands, and the `Test Contracts` job runs them in CI.
+
 The install enables local hooks. The pre-commit hook blocks private files,
 `.env` files and staged secrets, then formats staged files. The commit-msg hook
 checks Conventional Commits and rejects AI attribution lines. The pre-push hook
@@ -88,14 +91,16 @@ cancelled jobs fail the gate. When adding a job, include it in the gate's `needs
 its required list and its tests.
 
 Line coverage is reported per suite in the job summary, without a percentage
-threshold. Stealth, wallet core, the prover, the circuits, the app and the relay have coverage suites. The public site and
+threshold. Stealth, wallet core, the prover, the circuits, the app and the relay have coverage suites. The contracts, the public site and
 tooling have none. Keep unmeasured packages separate from scored results.
 
 ## Proof checks
 
 Use genuine proofs from approved inputs for every value path, including
 rejection cases. The verifier check looks for mock and fake names in source,
-imports and loaders. It cannot determine runtime behavior. Extend the patterns
+imports and loaders. In Solidity it also refuses the Foundry calls that fake an
+answer or replace a contract's code or storage. It reads text only and cannot determine
+runtime behavior, so a review still looks for other ways around it. Extend the patterns
 in `scripts/check-proofs.mjs` and add a failing example to `scripts/proofs.test.mjs`
 when introducing a new language, loader or naming convention.
 

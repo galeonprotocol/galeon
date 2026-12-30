@@ -2,7 +2,7 @@ import { CLOSE } from '@/content/landing'
 import { ClosingMark } from './closing-mark'
 import { DisplayTitle } from './display-title'
 import { GlitchLayer } from './glitch-layer'
-import { Phrased } from './phrased'
+import { keepWhole } from './keep-whole'
 import { MarkPlate } from './mark-plate'
 import { SiteLinkAnchor } from './site-link'
 
@@ -22,9 +22,7 @@ export function ClosingBand() {
         </div>
         <DisplayTitle id="close-h" className="close-title" title={CLOSE.title} />
         <div className="close-copy">
-          <p className="body">
-            <Phrased text={CLOSE.body} clauses />
-          </p>
+          <p className="body">{keepWhole(CLOSE.body)}</p>
           <div className="actions">
             <SiteLinkAnchor className="btn" link={CLOSE.primary} />
             <SiteLinkAnchor className="link" link={CLOSE.secondary} />

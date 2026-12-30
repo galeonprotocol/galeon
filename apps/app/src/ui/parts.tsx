@@ -13,7 +13,13 @@ interface ButtonProps {
 }
 
 export const Button = ({ text, onClick, quiet = false }: ButtonProps) => (
-  <button type="button" class={quiet ? 'quiet' : 'main'} onClick={onClick}>
+  <button
+    type="button"
+    class={quiet ? 'quiet' : 'main'}
+    onClick={onClick}
+    // Holding Enter would press it again and again, also after it turns into another button.
+    onKeyDown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()}
+  >
     <Phrases text={text} />
   </button>
 )
@@ -25,24 +31,31 @@ export const Text = ({ text, strong = false }: { text: string; strong?: boolean 
 )
 
 interface MessageProps {
+  readonly id?: string
   readonly role: 'alert' | 'status'
   readonly text: string | undefined
-  /** A new number brings the same text into view again. */
+  /** A new number brings the same text into view again, and a screen reader says it again. */
   readonly tries?: number
 }
 
 /** Always there, so that a screen reader notices when a text appears in it. It scrolls into view. */
-export function Message({ role, text, tries }: MessageProps) {
+export function Message({ id, role, text, tries }: MessageProps) {
   const line = useRef<HTMLParagraphElement>(null)
   useLayoutEffect(() => {
     if (text) line.current?.scrollIntoView({ block: 'nearest' })
   }, [text, tries])
   return (
-    <p ref={line} class="problem" role={role}>
-      {text && <Phrases text={text} />}
+    <p ref={line} id={id} class="problem" role={role}>
+      {text && <Phrases key={tries} text={text} />}
     </p>
   )
 }
+
+/** For the field that a problem is about. */
+export const about = (problem: Problem | undefined) => ({
+  'aria-invalid': !!problem,
+  'aria-describedby': problem && 'problem',
+})
 
 interface AlertProps {
   readonly problem: Problem | undefined
@@ -51,7 +64,9 @@ interface AlertProps {
 
 export function Alert({ problem, tries }: AlertProps) {
   const { texts } = useUi()
-  return <Message role="alert" {...{ text: problem && texts.problems[problem], tries }} />
+  return (
+    <Message id="problem" role="alert" {...{ text: problem && texts.problems[problem], tries }} />
+  )
 }
 
 export function Amount({ value }: { value: bigint }) {

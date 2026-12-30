@@ -7,7 +7,7 @@ import { SiteMenu } from './site-menu'
 import { ThemeToggle } from './theme-toggle'
 
 /**
- * Sticky paper bar: lockup, section links, litepaper, source and the theme
+ * Sticky paper bar: lockup, section links, design, source and the theme
  * control; a menu below 900 px. It hides on a scroll down (SiteHeader).
  */
 export function SiteNav() {

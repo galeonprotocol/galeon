@@ -19,6 +19,7 @@ galeon/
 │   ├── circuits/            # Proof circuits and test keys (exists)
 │   ├── prover/              # Rust/WebAssembly prover (exists)
 │   ├── protocol-contracts/  # Contracts, separate authorship (exists)
+│   ├── vault-abi/           # Generated ABI of the test vault (exists)
 │   ├── eslint-config/       # Shared lint rules (exists)
 │   └── 0xbow/               # Upstream reference, uninitialized
 ├── research/2027/           # Feasibility runs
@@ -49,8 +50,8 @@ galeon/
 
 - **What we publish runs on a deployed contract.** The app put online talks only to
   the vault on Base Sepolia. Simulated vaults exist only inside automated tests, so
-  nobody mistakes one for the product. The app on `main` still has its simulated
-  vault, and it isn't published until that is replaced.
+  nobody mistakes one for the product. The app isn't published until there is a
+  deployed vault.
 - **One vault at a time.** Each vault is its own crowd, so a second one leaves fewer
   people to hide among. A new vault opens when the current one is full, when a new
   version needs it, or when an organization has to keep its funds apart.
@@ -91,10 +92,77 @@ reworking it:
 - **`packages/protocol-contracts`** is the contract workspace. Only the
   designated contract author writes code there, in an isolated checkout, as
   [CONTRIBUTING.md](../CONTRIBUTING.md) describes. Other work doesn't open it.
+- **`packages/vault-abi`** is the ABI of the first test vault, for the app and
+  the relay. The contract workspace generates it, so nobody edits it by hand.
 - **`packages/0xbow`** is the upstream submodule, kept for reference and left
   uninitialized. Nothing builds from it, and the new contracts are not derived
   from it.
 - **`packages/eslint-config`** is shared lint configuration.
+
+## What runs where
+
+This is the proposed layout for the parts that run outside the phone.
+[Record 0001](decisions/0001-2027-architecture.md) decides the vault, the proofs
+and the work plan. The operators and the order below are our current intention and
+can change. None of these parts is online yet.
+
+The vault holds the money and the phone holds the keys, so the relay, the approval
+service and the node are never given a way to spend it. This depends on two things:
+
+- **The app is genuine.** Whoever serves its code could change what it does.
+- **Whoever can upgrade the vault is honest.** The first test vault and the first
+  small release can be upgraded, and whoever holds that role could take the money or
+  block exits. Later vaults are meant to have no such role.
+  [Record 0003](decisions/0003-settings-and-upgrades.md) explains why.
+
+| Part                   | What it does                                                                               | Who runs it                                                                                                                                              | When                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Vault                  | Holds the USDC and the record of notes, spent notes and registered keys                    | The network. On the first test vault, one Galeon account will hold the settings and upgrade roles. From the first small release, a group of signers will | First test vault                                             |
+| App                    | Static files. It keeps the keys, makes the proofs and rebuilds the balance                 | Galeon, and anyone who publishes a copy                                                                                                                  | First test vault                                             |
+| Relay                  | Sends a person's call and has the gas paid                                                 | Galeon at first, then at least two operators                                                                                                             | First test vault                                             |
+| Bundler and paymaster  | Put the relay's calls on chain and pay the gas. They see each call before it is in a block | Pimlico                                                                                                                                                  | First test vault                                             |
+| Node provider          | Gives the app and the relay the vault's state and events                                   | An outside company                                                                                                                                       | First test vault                                             |
+| Approvals list         | The ordered approvals behind the vault's approved root, as one file on the app's site      | The organization's script writes it, and Galeon hosts it                                                                                                 | First test vault                                             |
+| Relay database         | Remembers paid calls across restarts, so the relay can run as several copies               | The relay's operator                                                                                                                                     | Before testers outside the team                              |
+| History service        | Serves the vault's public events in small files, so the app reads them faster              | Anyone                                                                                                                                                   | The indexer and snapshots in record 0001's work plan         |
+| Approval service       | Reviews deposits and publishes approvals in groups. It replaces the single file            | An operator other than the relay's                                                                                                                       | Before a pilot                                               |
+| Organization dashboard | Prepares payouts and keeps the names of the people paid                                    | The organization, in an installation of its own                                                                                                          | Before a pilot. Record 0001 cuts it first if time runs short |
+| Second node provider   | Gives the app a second answer to compare with the first                                    | Another company                                                                                                                                          | Before real funds                                            |
+
+### Rules for the services
+
+- **Nobody should see everything.** An organization knows names. The relay's host and
+  the node see internet addresses and times. The approval service reads the approval
+  record that comes with each deposit. From a pilot on, these should sit with
+  different operators, because together they could connect a person to a payment. The
+  first test vault doesn't separate them yet.
+- **Money must be able to leave without us.** The goal is that the recovery phrase, a
+  copy of the app and its circuit files, a node and a little ETH are enough for a
+  public exit, which needs no approval and shows which payment is leaving. The app
+  can't do this yet: it doesn't restore from the phrase, make a public exit or send
+  with the person's own ETH. All three come before real funds.
+- **The phone checks what it is told.** It compares approvals and history with the
+  vault's summary, so a wrong approvals list only makes money wait. The summary and
+  the history come from one node, which the app has to trust until there is a second.
+- **A service can move.** The addresses of the relay, the approvals and the node are in
+  one file of the app, so moving one means publishing a new build. The relay also has
+  to allow the app's address.
+- **No server before it is needed.** Each one is something else to secure, pay for and
+  watch.
+
+### Where the first version stops
+
+- **Approvals.** A vault takes up to 262,144 approved deposits. In today's format that
+  list would be a file of about 20 MB, too much for a low-end device to download each
+  time. The approval service has to publish it in parts.
+- **History.** The app stores nothing yet, so each time it opens it reads every event of
+  its vault, and that gets slower as the vault fills. We haven't measured this on a
+  public network.
+- **The relay in memory.** The relay can keep its records in memory or in a database. In
+  memory it has to run as one process, and a restart forgets the day's spending total
+  and the calls it paid for.
+
+None of this has been tested with many users.
 
 ## Other folders
 
