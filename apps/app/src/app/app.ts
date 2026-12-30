@@ -33,6 +33,8 @@ export type Screen =
       readonly problem: Problem
       readonly sent: bigint
       readonly amount: bigint
+      /** The app couldn't look again whether the chain still has what was sent. */
+      readonly unchecked?: boolean
     }
   | { readonly name: 'done'; readonly amount: bigint; readonly destination: bigint }
 
@@ -220,7 +222,9 @@ export class App {
     try {
       await run.run((task) => this.#show({ name: 'wait', task }))
     } catch (err) {
-      return this.#show({ name: 'stopped', problem: problemOf(err), sent: run.sent, amount })
+      const { sent, unchecked } = run
+      const problem = problemOf(err)
+      return this.#show({ name: 'stopped', problem, sent, amount, ...(unchecked && { unchecked }) })
     }
     this.#withdrawal = undefined
     // A read from before this moment may still count the money that just left.

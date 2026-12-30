@@ -212,9 +212,13 @@ export class WalletSession {
     return this.#landed(await this.#history(), prepared)
   }
 
-  /** Which of these the vault still shows, all in one read. The chain can drop a recent block. */
+  /**
+   * Which of these the vault still shows, all in one read. The chain can drop a recent block. It
+   * fails if the read lacks a withdrawal seen before and is no later: it can't tell a dropped one
+   * from a node that is behind.
+   */
   async kept(sent: readonly PreparedWithdrawal[]): Promise<ReadonlySet<PreparedWithdrawal>> {
-    const history = await this.#history()
+    const history = await this.#history(true)
     return new Set(sent.filter((prepared) => this.#landed(history, prepared)))
   }
 
@@ -242,9 +246,9 @@ export class WalletSession {
   /**
    * The vault's history, checked. A node can be behind and answer with one from before what this
    * wallet already saw. Then the one it saw counts, or payments would vanish and money that went
-   * out would seem to come back.
+   * out would seem to come back. With `anew`, that doesn't do for a withdrawal the read lacks.
    */
-  async #history(): Promise<VaultHistory> {
+  async #history(anew = false): Promise<VaultHistory> {
     const read = await this.#vault.history()
     await verifyHistory(this.#vault.identity, read.log, { finalState: read.state })
     const seen = this.#seen
@@ -252,6 +256,7 @@ export class WalletSession {
     const missing = [...this.#confirmed].filter((nullifier) => !spent.has(nullifier))
     const behind = seen ? seen.asOf - read.asOf : 0n
     const older = missing.length ? behind >= 0n : behind > 0n && behind <= MOST_BEHIND
+    if (anew && older && missing.length) throw new ConnectionError(true)
     // An earlier history keeps the times of the read just made.
     if (seen && older) return { ...seen, time: read.time, asOf: read.asOf }
     // A later block without it: the chain dropped the withdrawal, and the money is back.

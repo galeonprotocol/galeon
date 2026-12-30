@@ -50,6 +50,17 @@ describe('the network file', () => {
       ...Object.keys(file).map((k): [object, string] => [{ [k]: undefined }, `network ${k}`]),
       [{ vault: '0x11' }, 'network vault'],
       [{ chain: 1.5 }, 'network chain'],
+      [{ chain: 1 }, 'network chain'],
+      [{ chain: 8453 }, 'network chain'],
+      ...['vault', 'token', 'keystore'].map((k): [object, string] => [
+        { [k]: '0x' + '00'.repeat(20) },
+        `network ${k}`,
+      ]),
+      ...[
+        ...['https://…', 'https://example.org/…', 'https://...', 'https://', 'https://rpc'],
+        ...['//example.org/rpc', '/\\example.org', 'http://localhost.example.org/'],
+        ...['https://user:key@example.org', 'ftp://localhost/', 'example.org'],
+      ].map((url): [object, string] => [{ senderUrl: url }, 'network senderUrl']),
       [{ rpcUrl: 'http://example.org' }, 'network rpcUrl'],
       [{ readTag: 'pending' }, 'network readTag'],
       [{ configId: 'ab'.repeat(32) }, 'network configId'],
@@ -82,6 +93,18 @@ describe('a deployment', () => {
   it('has no field that would be published for nothing', () => {
     const extra = { ...network, adminKey: 'x' } as Deployment['network']
     expect(() => deployed({ network: extra, binding: jsonBinding })).toThrow('"adminKey"')
+  })
+
+  it('has a binding with all its functions', () => {
+    const start = (binding: unknown) => () => deployed({ network, binding } as Deployment)
+    expect(start(undefined)).toThrow('no function "summary.encode"')
+    expect(start({})).toThrow('no function "summary.encode"')
+    const { decode } = jsonBinding.owner
+    expect(start({ ...jsonBinding, owner: { decode } })).toThrow('no function "owner.encode"')
+    for (const name of Object.keys(jsonBinding)) {
+      expect(start({ ...jsonBinding, [name]: undefined })).toThrow(`no function "${name}`)
+    }
+    expect(start({ ...jsonBinding, reason: 'old root' })).toThrow('no function "reason"')
   })
 
   it('says what is missing', () => {

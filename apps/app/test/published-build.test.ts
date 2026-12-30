@@ -7,6 +7,7 @@ import { type Plugin, type PluginOption, build, loadConfigFromFile } from 'vite'
 import { afterAll, describe, expect, it } from 'vitest'
 import { needsVault, onlyAppCode, strangersIn } from '../scripts/lib/published-build.js'
 import { type Deployment, deployment } from '../src/chain/deployment.js'
+import { testDeployment } from './browser/deployment.js'
 import { jsonBinding } from './double/binding.js'
 
 const app = join(import.meta.dirname, '..')
@@ -49,6 +50,8 @@ describe('the published build', () => {
       return () => (buildStart as () => void)()
     }
     expect(start({})).toThrow('The field "chain"')
+    expect(start({ ...testDeployment.network, chain: 1 })).toThrow('The field "chain"')
+    expect(start(testDeployment.network)).not.toThrow()
   })
 
   it('accepts the app as it is', async () => {

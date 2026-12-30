@@ -128,6 +128,7 @@ export const es = {
     unsureTitle: 'Falta confirmar | el retiro',
     unsure:
       'Todo el dinero salió, | pero no pudimos revisar | que siga registrado en la red. No haga otro retiro todavía.',
+    unchecked: 'No pudimos revisar | que sigan registrados en la red.',
     restUnknown: 'Falta averiguar | qué pasó con el resto.',
     retry: 'Intentar otra vez',
     check: 'Revisar ahora',
