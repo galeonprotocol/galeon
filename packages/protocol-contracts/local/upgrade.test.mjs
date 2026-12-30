@@ -4,6 +4,9 @@
 // The rehearsal of the whole route, and what the upgrade command refuses. Everything on a local chain that
 // looks like Base Sepolia. Run it with `pnpm local:test`.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 
 import { createdAddress, rpc, same, send, word } from './chain.mjs'
@@ -27,7 +30,23 @@ test('the whole rehearsal: deploy, change a setting, upgrade twice, hand over, c
   const text = []
   const folder = copy.bundleFolder
   const url = copy.url
-  const vault = await rehearse({ url, folder, times: TIMES, say: (line) => text.push(line) })
+  // A `cast` that writes down what it is asked, and then runs the real one.
+  const { PATH } = process.env
+  const real = execFileSync('which', ['cast'], { encoding: 'utf8' }).trim()
+  const tools = join(copy.work, 'tools')
+  const seen = join(copy.work, 'asked')
+  mkdirSync(tools)
+  const script = `#!/bin/sh\nprintf '%s\\n' "$*" >> '${seen}'\nexec '${real}' "$@"\n`
+  writeFileSync(join(tools, 'cast'), script, { mode: 0o755 })
+  process.env.PATH = tools + ':' + PATH
+  const say = (line) => text.push(line)
+  const vault = await rehearse({ url, folder, times: TIMES, say }).finally(() => {
+    process.env.PATH = PATH
+  })
+  const asked = readFileSync(seen, 'utf8').split('\n')
+  const sent = asked.filter((line) => line.startsWith('send '))
+  assert.equal(sent.length, 5) // the cap, two upgrades and two roles
+  for (const line of sent) assert.match(line, / --chain 84532 /)
   const shown = text.join('\n')
   assert.match(shown, /the check refuses it: Wrong answer: vault cap/)
   assert.match(
