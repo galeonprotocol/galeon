@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { hashOf } from './hash.js'
 import { type CircuitFiles, type PinnedFile, ProverError } from './protocol.js'
-
-const hex = (bytes: ArrayBuffer) =>
-  [...new Uint8Array(bytes)].map((x) => x.toString(16).padStart(2, '0')).join('')
+import type { StoredFiles } from './stored-files.js'
 
 /** How to download. What counts is that data keeps coming, not how long it takes. */
 export interface Download {
@@ -51,7 +50,7 @@ export async function loadFile(
     .catch(() => {
       throw new ProverError('artifact download')
     })
-  if (hex(await crypto.subtle.digest('SHA-256', bytes)) !== file.sha256) {
+  if ((await hashOf(bytes)) !== file.sha256) {
     throw new ProverError('artifact hash')
   }
   return new Uint8Array(bytes)
@@ -62,8 +61,22 @@ export interface LoadedCircuit {
   readonly zkey: Uint8Array<ArrayBuffer>
 }
 
+/** From the device if it is there, or downloaded and stored. */
+async function findFile(file: PinnedFile, options: Download, stored: StoredFiles) {
+  const kept = await stored.read(file.sha256)
+  if (kept) return kept
+  const bytes = await loadFile(file, options)
+  // The page stores what it holds itself, and gives it another address.
+  if (!file.url.startsWith('blob:')) await stored.keep(file.sha256, new Blob([bytes]))
+  return bytes
+}
+
 /** One file after the other, so that neither looks stalled while the other one moves. */
-export async function loadCircuit(files: CircuitFiles, options: Download): Promise<LoadedCircuit> {
-  const wasm = await loadFile(files.wasm, options)
-  return { wasm, zkey: await loadFile(files.zkey, options) }
+export async function loadCircuit(
+  files: CircuitFiles,
+  options: Download,
+  stored: StoredFiles
+): Promise<LoadedCircuit> {
+  const wasm = await findFile(files.wasm, options, stored)
+  return { wasm, zkey: await findFile(files.zkey, options, stored) }
 }

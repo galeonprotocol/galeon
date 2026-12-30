@@ -5,74 +5,13 @@
 //   node test/browser/run.mjs transact_1x1 <folder> 4
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
-import { extname, join, relative, sep } from 'node:path'
 import { chromium } from 'playwright-core'
-import { groth16, zKey } from 'snarkjs'
-import { build } from 'vite'
+import { groth16 } from 'snarkjs'
+import { serveCircuit } from './site.mjs'
 
-const root = join(import.meta.dirname, '../..')
-const work = join(root, 'test/circuit/.work')
-const [name = 'steps', dir = work, threads = '4'] = process.argv.slice(2)
-if (name === 'steps') copyFileSync(join(root, 'test/circuit/steps.wasm'), join(dir, 'steps.wasm'))
-const circuit = name === 'steps' ? 'deposit' : name
-const read = (path) => readFileSync(join(dir, path))
-const input =
-  name === 'steps'
-    ? { secret: '123456789', amount: '1000', context: '42' }
-    : JSON.parse(read(`${name}.input.json`))
-const zkey = new Uint8Array(read(`${name}.zkey`))
-const vkey = await zKey.exportVerificationKey(zkey)
-
-const site = mkdtempSync(join(tmpdir(), 'prover-'))
-await build({
-  root: import.meta.dirname,
-  configFile: false,
-  logLevel: 'error',
-  worker: { format: 'es' },
-  build: { outDir: site, target: 'es2022', emptyOutDir: true },
-})
-
-// snarkjs starts a thread for each core it sees, so the served code sees as many as asked for.
-const cores = `Object.defineProperty(navigator, 'hardwareConcurrency', { value: ${Number(threads)} });`
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' }
-const isolation = { 'document-isolation-policy': 'isolate-and-credentialless' }
-// Every file the page may ask for, by address. Nothing else is served.
-const files = new Map([
-  ['/', join(site, 'index.html')],
-  ['/plain', join(site, 'index.html')],
-  [`/circuit/${name}.wasm`, join(dir, `${name}.wasm`)],
-  [`/circuit/${name}.zkey`, join(dir, `${name}.zkey`)],
-])
-const addFolder = (prefix, folder) => {
-  for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
-    const path = join(entry.parentPath, entry.name)
-    if (entry.isFile()) files.set(prefix + relative(folder, path).split(sep).join('/'), path)
-  }
-}
-addFolder('/', site)
-addFolder('/arkworks/', join(root, 'wasm/threads'))
-
-const server = createServer((req, res) => {
-  const path = files.get(req.url)
-  if (!path) return res.writeHead(404).end()
-  const type = types[extname(path)] ?? 'application/octet-stream'
-  const own = path.startsWith(site) && type === 'text/javascript'
-  res.writeHead(200, { 'content-type': type, ...(req.url === '/plain' ? {} : isolation) })
-  res.end(own ? cores + readFileSync(path) : readFileSync(path))
-})
-await new Promise((done) => server.listen(0, '127.0.0.1', done))
-const base = `http://localhost:${server.address().port}`
-
-const pin = (file) => ({
-  url: `/circuit/${file}`,
-  sha256: createHash('sha256').update(read(file)).digest('hex'),
-})
-const artifacts = { [circuit]: { wasm: pin(`${name}.wasm`), zkey: pin(`${name}.zkey`) } }
-const arkworksUrl = '/arkworks/prover.js'
+const [name, dir, threads = '4'] = process.argv.slice(2)
+const web = await serveCircuit(name, dir, threads)
+const { base, circuit, input, vkey, artifacts, arkworksUrl } = web
 
 const browser = await chromium.launch({ channel: 'chrome' })
 const system = await browser.newBrowserCDPSession()
@@ -119,13 +58,52 @@ async function check(title, path, engine, options) {
   console.log(`${title}: ${engine}, first ${first} ms, then ${median} ms, peak ${peak} MB`)
 }
 
+/** One profile, opened again and again. Each page is new, so only storage outlives it. */
+async function visits() {
+  const context = await browser.newContext()
+  const cdp = await context.newCDPSession(await context.newPage())
+  const visit = async (change = async () => {}) => {
+    web.setup.seen.length = 0
+    await cdp.send('Network.clearBrowserCache')
+    const page = await context.newPage()
+    await page.goto(base)
+    await change(page)
+    const options = { artifacts, arkworksUrl, threads: Number(threads) }
+    const made = await page.evaluate((x) => globalThis.visit(x), { options, circuit, input })
+    assert.equal(await groth16.verify(vkey, made.publicSignals, made.proof), true)
+    await page.close()
+    return { files: web.setup.seen.length, stored: made.stored }
+  }
+  const pinned = Object.values(artifacts[circuit]).map((x) => x.sha256)
+  const whole = pinned
+    .map((hash) => ({ name: hash, hash }))
+    .sort((a, b) => (a.name < b.name ? -1 : 1))
+  assert.deepEqual(await visit(), { files: 2, stored: whole })
+  assert.deepEqual(await visit(), { files: 0, stored: whole }, 'nothing is downloaded again')
+  const damaged = await visit((page) => page.evaluate((hash) => globalThis.damage(hash), pinned[1]))
+  assert.deepEqual(damaged, { files: 1, stored: whole }, 'a damaged file is replaced')
+  const cleared = await visit(() =>
+    cdp.send('Storage.clearDataForOrigin', { origin: base, storageTypes: 'cache_storage' })
+  )
+  assert.deepEqual(cleared, { files: 2, stored: whole })
+  await cdp.send('Storage.clearDataForOrigin', { origin: base, storageTypes: 'cache_storage' })
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin: base, quotaSize: 1000 })
+  assert.equal((await visit()).files, 2, 'a full device still proves')
+  assert.deepEqual(await visit(), { files: 2, stored: [] })
+  web.setup.storage = false
+  assert.equal((await visit()).files, 2, 'a browser that blocks storage still proves')
+  web.setup.storage = true
+  await context.close()
+  console.log('stored files: kept, checked, replaced, and not needed')
+}
+
 try {
   await check('isolated page', '/', 'arkworks', { arkworksUrl })
   await check('ordinary page', '/plain', 'snarkjs', { arkworksUrl })
   await check('arkworks missing', '/', 'snarkjs', { arkworksUrl: '/arkworks/none.js' })
+  await visits()
 } finally {
   await browser.close()
-  server.close()
-  rmSync(site, { recursive: true })
+  web.close()
 }
 process.exit(0) // snarkjs keeps its threads open

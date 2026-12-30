@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The worker's side: loads files, keeps the last key and answers one request at a time.
-import { type LoadedCircuit, loadCircuit } from './artifacts.js'
+import { loadCircuit } from './artifacts.js'
 import { type Engine, type LoadedKey, calculateWitness } from './engines.js'
 import { ProverError, type ProveMessage, type ProveReply } from './protocol.js'
+import { StoredFiles } from './stored-files.js'
 
 /** Starts an engine. `arkworks` fails to start where threads are missing. */
 export type StartEngine = (message: ProveMessage) => Promise<Engine>
 
 interface Current {
   readonly id: string
-  readonly circuit: LoadedCircuit
+  readonly wasm: Uint8Array
   readonly key: LoadedKey
 }
 
@@ -18,13 +19,16 @@ export class ProvingSession {
   // One key at a time, because a phone may not have room for two.
   private current?: Current
 
-  constructor(private readonly start: StartEngine) {}
+  constructor(
+    private readonly start: StartEngine,
+    private readonly stored = new StoredFiles()
+  ) {}
 
   /** Tells while files arrive, and once they are here. */
   async answer(message: ProveMessage, tell: (news: ProveReply) => void): Promise<ProveReply> {
     try {
-      const { circuit, key } = await this.load(message, tell)
-      const witness = await calculateWitness(circuit.wasm, message.input)
+      const { wasm, key } = await this.load(message, tell)
+      const witness = await calculateWitness(wasm, message.input)
       return { ok: true, result: await key.prove(witness) }
     } catch (err) {
       const known = err instanceof ProverError ? err : new ProverError('engine', true)
@@ -43,10 +47,12 @@ export class ProvingSession {
     this.engine ??= this.start(message)
     const engine = await this.engine
     const moved = () => tell({ loading: true })
-    const circuit = await loadCircuit(message.files, { stallMs: message.stallMs, moved })
+    const options = { stallMs: message.stallMs, moved }
+    const { wasm, zkey } = await loadCircuit(message.files, options, this.stored)
     // Reading the key is part of the proof's time, because nothing arrives meanwhile.
     tell({ proving: true })
-    this.current = { id, circuit, key: await engine(circuit.zkey) }
+    // The key's file isn't kept beside what the engine makes of it: a phone may not have room.
+    this.current = { id, wasm, key: await engine(zkey) }
     return this.current
   }
 }

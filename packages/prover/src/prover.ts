@@ -11,6 +11,7 @@ import {
   type ProveMessage,
   type ProveReply,
 } from './protocol.js'
+import { StoredFiles } from './stored-files.js'
 
 /** What this package needs from a worker. A browser `Worker` fits. */
 export interface ProvingWorker {
@@ -39,8 +40,9 @@ export interface ProverOptions {
 export interface BrowserProver extends Prover {
   prove(circuit: CircuitName, input: CircuitInput): Promise<Groth16Result>
   /**
-   * Downloads a circuit's files ahead of its first proof and keeps them until `close`. A proof
-   * waits for a download in progress and fails if it does. After that, a proof downloads them.
+   * Downloads a circuit's files ahead of its first proof, unless they are stored on the device,
+   * and stores them. A proof waits for a download in progress and fails if it does. After that, a
+   * proof downloads them.
    */
   load(circuit: CircuitName): Promise<void>
   /** The engine in use. It changes to snarkjs if arkworks breaks. */
@@ -85,7 +87,8 @@ class WorkerProver implements BrowserProver {
   constructor(private readonly options: ProverOptions) {
     this.engine = chooseEngine(options.arkworksUrl)
     this.stallMs = options.stallMs ?? STALL_MS
-    this.downloads = new Downloads(this.stallMs)
+    const files = Object.values(options.artifacts).flatMap((x) => [x.wasm.sha256, x.zkey.sha256])
+    this.downloads = new Downloads(this.stallMs, new StoredFiles(), new Set(files))
   }
 
   prove(circuit: CircuitName, input: CircuitInput): Promise<Groth16Result> {
@@ -122,6 +125,8 @@ class WorkerProver implements BrowserProver {
       return await this.make(kept, input)
     } catch (err) {
       if (!(err instanceof ProverError) || !err.code.startsWith('artifact')) throw err
+      // With their own addresses, the worker already tried to download them.
+      if (kept.wasm.url === files.wasm.url && kept.zkey.url === files.zkey.url) throw err
       // The browser may drop what it kept when memory runs out.
       this.downloads.forget(circuit, kept)
       return this.make(files, input)
