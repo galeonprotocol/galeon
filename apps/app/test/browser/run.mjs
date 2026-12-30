@@ -7,7 +7,7 @@ import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
-import { keyFile } from '../../scripts/lib/keys.ts'
+import { keyFile, pinnedHash } from '../../scripts/lib/keys.ts'
 import { en } from '../../src/ui/texts/en.ts'
 import { es } from '../../src/ui/texts/es.ts'
 import { testDeployment } from './deployment.ts'
@@ -60,16 +60,19 @@ let opened = 0
 
 /**
  * Opens the app in a clean profile, on a network of its own. `messages` collects everything the
- * page logs, except that the connection was cut, which the scenarios do on purpose.
+ * page logs, except that the connection was cut, which the scenarios do on purpose. With `before`,
+ * it is another visit from the same device, and only what the browser stored is left.
  */
-async function open(prepare = async () => {}, port = portOf(server), options = {}) {
-  const host = `n${++opened}.localhost:${port}`
+async function open(prepare = async () => {}, port = portOf(server), options = {}, before) {
+  const host = before?.host ?? `n${++opened}.localhost:${port}`
   const t = options.locale && options.locale !== 'es-CO' ? english : texts
-  const context = await browser.newContext({
-    viewport: { width: 360, height: 640 },
-    locale: 'es-CO',
-    ...options,
-  })
+  const context =
+    before?.context ??
+    (await browser.newContext({
+      viewport: { width: 360, height: 640 },
+      locale: 'es-CO',
+      ...options,
+    }))
   const page = await context.newPage()
   page.setDefaultTimeout(120_000)
   const messages = []
@@ -162,6 +165,7 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
   const funded = async () => fund(host, await page.getByText(WHOLE).textContent())
   return {
     context,
+    host,
     funded,
     page,
     messages,
@@ -348,6 +352,103 @@ async function asksBeforeClosing({ page, screen, context }) {
   await reload
 }
 
+/**
+ * Everything the browser keeps for the app is these circuit files, byte for byte as published. The
+ * name of each one is its hash, and nothing else comes with it.
+ */
+async function storesOnly(page, files) {
+  const pinned = files.map(pinnedHash).sort()
+  const look = () =>
+    page.evaluate(async () => {
+      const { localStorage, sessionStorage, indexedDB, caches, document, navigator, crypto } =
+        globalThis
+      const folder = await navigator.storage.getDirectory()
+      const workers = await navigator.serviceWorker.getRegistrations()
+      const others = [
+        ...Object.entries(localStorage),
+        ...Object.entries(sessionStorage),
+        ...(await indexedDB.databases()).map((x) => x.name),
+        ...(document.cookie ? [document.cookie] : []),
+        ...(await Array.fromAsync(folder.keys())),
+        ...workers.map((x) => x.scope),
+      ]
+      const found = []
+      for (const name of await caches.keys()) {
+        const cache = await caches.open(name)
+        for (const request of await cache.keys()) {
+          const reply = await cache.match(request)
+          const headers = [...request.headers, ...reply.headers].map(String)
+          const digest = await crypto.subtle.digest('SHA-256', await reply.arrayBuffer())
+          const hash = new Uint8Array(digest).toHex()
+          found.push({ in: name, name: request.url, hash, headers })
+        }
+      }
+      return { others, found: found.sort((a, b) => (a.hash < b.hash ? -1 : 1)) }
+    })
+  // The last file may still be on its way to storage.
+  let kept = await look()
+  for (let i = 0; i < 50 && kept.found.length < pinned.length; i++) {
+    await page.waitForTimeout(100)
+    kept = await look()
+  }
+  const wanted = pinned.map((hash) => ({
+    in: 'galeon-circuit-files',
+    name: `https://circuit-files.invalid/${hash}`,
+    ...{ hash, headers: [] },
+  }))
+  assert.deepEqual(kept, { others: [], found: wanted })
+}
+const WITHDRAWAL = ['transact_1x1.wasm', 'transact_1x1.zkey']
+const RETURN = ['ragequit.wasm', 'ragequit.zkey']
+
+/** The page was closed and is opened again. The files are still there, and the wallet isn't. */
+async function nextVisit() {
+  const first = await open()
+  await receive(first)
+  await first.withdrawAll('75')
+  await first.screen(texts.done.title)
+  await storesOnly(first.page, WITHDRAWAL)
+  await first.page.close()
+  const asked = []
+  const second = await open(
+    async (page) => {
+      const cdp = await first.context.newCDPSession(page)
+      await cdp.send('Network.clearBrowserCache')
+      await page.route('**/circuits/**', (route) => {
+        asked.push(route.request().url())
+        return route.abort()
+      })
+    },
+    undefined,
+    undefined,
+    first
+  )
+  await receive(second) // it starts from the first screen, with a new wallet
+  await second.withdrawAll('75')
+  await second.screen(texts.done.title)
+  assert.deepEqual(asked, [], 'no circuit file is downloaded again')
+  assert.deepEqual(second.messages, [])
+  await storesOnly(second.page, WITHDRAWAL)
+  await second.context.close()
+}
+
+/** The browser refuses all storage, as some do in private windows. Nobody notices. */
+async function noStorage() {
+  const blocked = `Object.defineProperty(globalThis, 'caches', { get() { throw new Error('blocked') } });`
+  const app = await open(async (page) => {
+    await page.addInitScript(blocked)
+    await page.route('**/assets/worker-*.js', async (route) => {
+      const response = await route.fetch(direct(route))
+      await route.fulfill({ response, body: blocked + (await response.text()) })
+    })
+  })
+  await receive(app)
+  await app.withdrawAll('75')
+  await app.screen(texts.done.title)
+  assert.deepEqual(app.messages, [])
+  await app.context.close()
+}
+
 async function journey() {
   const app = await open()
   const { page, messages } = app
@@ -360,15 +461,7 @@ async function journey() {
   assert.equal(keys.length, 1, 'the files are downloaded once')
   assert.equal(app.marks.size, 1, `the engraving changes size: ${[...app.marks]}`)
 
-  const kept = await page.evaluate(async () => {
-    const { localStorage, sessionStorage, indexedDB, caches, document } = globalThis
-    return [
-      localStorage.length + sessionStorage.length,
-      (await indexedDB.databases()).length + (await caches.keys()).length,
-      document.cookie,
-    ]
-  })
-  assert.deepEqual(kept, [0, 0, ''])
+  await storesOnly(page, WITHDRAWAL)
   assert.equal(await page.locator('#app').getAttribute('data-engine'), 'arkworks')
   assert.deepEqual(messages, [])
   await asksBeforeClosing(app)
@@ -663,6 +756,7 @@ async function inPublic() {
   await screen(texts.done.title)
   await page.locator('.amount', { hasText: texts.usdc('20') }).waitFor()
   await page.locator('.row', { hasText: texts.withdraw.left + texts.usdc('75') }).waitFor()
+  await storesOnly(page, [...WITHDRAWAL, ...RETURN])
   assert.deepEqual(messages, [])
   await context.close()
 }
@@ -813,6 +907,8 @@ const readAloud = () => screenReader({ open, texts })
 const scenarios = [
   stalledDownload,
   journey,
+  nextVisit,
+  noStorage,
   wrongFile,
   failedDownload,
   ordinaryPage,

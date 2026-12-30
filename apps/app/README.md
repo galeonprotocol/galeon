@@ -4,7 +4,7 @@ The recipient app: a person creates a wallet, receives a payment and withdraws a
 
 > **For a test network only.** Every screen says so. The proofs are real, but anyone who built the proving keys could forge one. Nothing here has had a security review. Do not use it with real funds.
 
-Nothing is stored. The keys live in memory, so closing or reloading the page ends the wallet, and the browser asks before that happens. The recovery phrase is never shown, because this version can't restore a wallet from it.
+Nothing about the person is stored. The browser keeps only the public circuit files, so the next visit doesn't download them again. The keys live in memory, so closing or reloading the page ends the wallet, and the browser asks before that happens. The recovery phrase is never shown, because this version can't restore a wallet from it.
 
 ## Run it
 
@@ -135,7 +135,7 @@ Vite builds the app into static files, because it has no server and no pages to 
 - A withdrawal goes to the relay and to nobody else first. Whoever holds the call can send it, so the app doesn't try it at the node. Other calls are tried there, so a refusal costs nothing. Once sent, a withdrawal without a receipt counts as unknown, because it can still land.
 - What the app reads must match the vault's summary at the same block, by its hash: notes, envelopes, spent notes and registered owners. The summary comes from the same endpoint, so this finds gaps and mistakes. It doesn't replace an endpoint you trust.
 - A withdrawal is done only when the vault shows it, whatever the sender answered. With `latest`, the chain can still drop its block, and then the money is back in the balance. With `readTag` set to `safe` or `finalized` that takes many minutes, and until then the app says it doesn't know.
-- The circuit files, about 29 MB, start to download once the wallet is created, and the screen doesn't wait for them. If that fails before a withdrawal needs them, the withdrawal downloads them. A withdrawal already waiting for them stops, and trying again downloads them. A slow download carries on while data keeps coming. After 30 seconds without any, it is tried once more, and then the withdrawal stops with the money in place. The files are gone when the page closes.
+- The circuit files, about 29 MB, start to download once the wallet is created, and the screen doesn't wait for them. If that fails before a withdrawal needs them, the withdrawal downloads them. A withdrawal already waiting for them stops, and trying again downloads them. A slow download carries on while data keeps coming. After 30 seconds without any, it is tried once more, and then the withdrawal stops with the money in place. The files stay in the browser's storage for the next visit, and are checked each time they are read. If the browser has no room or blocks storage, they are gone when the page closes. The [prover's README](../../packages/prover/README.md#files-on-the-device) has the details.
 - A circuit file with the wrong hash is refused, and the money stays in the balance. The hashes are fixed when the app is built.
 
 ## Taking a payment back in the open
@@ -146,7 +146,7 @@ A public return pays a whole payment to the person's own registered address and 
 - It is the same machine as a withdrawal, in `src/wallet/withdrawal.ts`: one call at a time, and the vault has the last word on a lost answer. Repeating a return can't do harm, because the vault takes it once and pays only this person. So the person can leave while an answer is missing, and until the vault shows it, no private withdrawal uses that payment. If the return lands later, home says that the money arrived, because closing the page loses it. The payment is free again if the transaction fails in a block, because then none before it can land either.
 - A lost return never expires, unlike a withdrawal, because nothing we can read says that the vault looks at the deadline when the owner sends the call. A new try has the same number as the first transaction, so only one can land and pay gas. While the first is stuck, a node may refuse the second for having the same price.
 - It costs 0.005 ETH at most, because the price comes from the node. Before it sends, the app checks that the address has enough ETH for the gas and for what Base charges on top of it, for writing to Ethereum and for its operator.
-- Its circuit files, about 11 MB, are downloaded only when someone makes one.
+- Its circuit files, about 11 MB, are downloaded only when someone makes one, and then stay on the device too.
 - The app can't move money out of that address yet, and the recovery phrase isn't shown. The screen says so.
 
 ## Tests

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // One open wallet: what it holds, and the steps of taking money out. Keys live only in this
-// object. Nothing is stored or logged, so closing the page ends the wallet.
+// object. Nothing of it is stored or logged, so closing the page ends the wallet.
 import {
   type Language,
   type Note,
