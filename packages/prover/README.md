@@ -39,7 +39,7 @@ The app has three things to set up:
 - `load(circuit)` downloads a circuit's files ahead of the first proof, about 29 MB for `transact_1x1`, unless they are [on the device](#files-on-the-device). A proof waits for a download in progress and fails if it does. If the download had failed before, the proof downloads the files itself.
 - A download has no time limit while data keeps coming. After `stallMs` without any (30 seconds) or an error, the file is tried once more from the start. If that fails too, so does the proof, and the engine stays.
 - Errors are `ProverError` with a fixed `code`. Circuit errors can quote private inputs, so they are never passed on.
-- The input, the witness and the proof are never logged or stored. It isn't wiped from the worker's memory either; `close()` ends the worker.
+- The input, the witness and the proof are never logged or stored. The witness isn't wiped from the worker's memory either; `close()` ends the worker.
 
 ## Files on the device
 

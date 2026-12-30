@@ -2,12 +2,13 @@
 // Builds the app and goes through it in Chrome, as a person would, against the network in
 // network.ts. Needs the download of packages/circuits and the prover's `build:wasm` and `build`.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
-import { keyFile, pinnedHash } from '../../scripts/lib/keys.ts'
+import { keyFile } from '../../scripts/lib/keys.ts'
 import { en } from '../../src/ui/texts/en.ts'
 import { es } from '../../src/ui/texts/es.ts'
 import { testDeployment } from './deployment.ts'
@@ -357,7 +358,11 @@ async function asksBeforeClosing({ page, screen, context }) {
  * name of each one is its hash, and nothing else comes with it.
  */
 async function storesOnly(page, files) {
-  const pinned = files.map(pinnedHash).sort()
+  const sha256 = (name) =>
+    createHash('sha256')
+      .update(readFileSync(keyFile(name)))
+      .digest('hex')
+  const pinned = files.map(sha256).sort()
   const look = () =>
     page.evaluate(async () => {
       const { localStorage, sessionStorage, indexedDB, caches, document, navigator, crypto } =
