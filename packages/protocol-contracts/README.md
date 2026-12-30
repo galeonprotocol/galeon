@@ -17,12 +17,13 @@ The vault is one address with OpenZeppelin's `ERC1967Proxy`, and the code behind
 | `src/VaultTrees.sol`                        | The vault's trees, root records and root rules. Internal functions only                        |
 | `test/`                                     | Tests, and in `test/vectors/` the values of the wallet library to match                        |
 | `abi/GaleonVault.json`                      | The interface as a JSON ABI, for the app and the relay. Never edit it by hand                  |
+| `abi/GaleonVaultAdmin.json`                 | What the two admins need, as a JSON ABI. Never edit it by hand                                 |
 | `abi/entries.txt`                           | The reviewed list: one readable line per entry of the ABI. Edited by hand only                 |
 | `abi/other-entries.txt`                     | What else each vault has, such as the calls of the admins. Edited by hand only                 |
 | `abi/storage.txt`                           | Where the vault keeps each variable. Edited by hand only                                       |
 | `test/vectors/config.json`                  | What `configId` stands for: the Keccak-256 of its exact bytes. Never edit or format it         |
 | `test/VaultAbi.t.sol`                       | Pins the hash of the compiler's ABI, and the bytes of a sample of each entry                   |
-| `scripts/export-abi.mjs`                    | Writes the JSON ABI and its copy in `packages/vault-abi`, or checks both, with the three lists |
+| `scripts/export-abi.mjs`                    | Writes both JSON ABIs and their copies in `packages/vault-abi`, or checks them, with the lists |
 | `scripts/abi-vectors.mjs`                   | Makes the hashes in the ABI test and the example below with ethers, or checks them             |
 | `test/vectors/public-return-signature.json` | An example of what an owner signs for a public return. Its phrase is public: never for funds   |
 | `test/SignatureExample.t.sol`               | Makes that example again with Foundry, and the vault's own code accepts it                     |
@@ -70,8 +71,14 @@ pnpm local:export cache/bundle --usdc <address of USDC on Base Sepolia>
 pnpm local:test # starts and stops its own local chains
 ```
 
-`abi:export` writes the same bytes to `packages/vault-abi`, for people who don't open this folder.
-`abi:check` fails if that copy is missing or differs by one byte. It also fails if a vault has a call, event
+`abi:export` writes two ABIs: `GaleonVault.json` for the app and the relay, and `GaleonVaultAdmin.json` for the
+two admins. The second has every call, event and error of `UpgradeableGaleonVault` that isn't in the first, except those
+that the script names as of no use to an admin, and the reads and events that show a change. It writes the same bytes to
+`packages/vault-abi`, for people who don't open this folder. The [README](../vault-abi/README.md) there says how
+to use the second one in a Safe.
+
+`abi:check` fails if one of the four files is missing, if one isn't what the compiler says, or if a copy differs
+by one byte. It also fails if a vault has a call, event
 or error that is neither in the interface nor in `abi/other-entries.txt`, or if a stored variable isn't where
 `abi/storage.txt` says. `forge test` and `abi:check` both fail if
 an entry is added or removed, or if a name, type, order, `indexed`, return type or mutability changes.
@@ -270,8 +277,9 @@ So a person checks each release by hand:
 
 - Final answers come first: already spent, already used and already registered are checked before the
   deadline and the roots.
-- The calls of the admins and their errors aren't in the ABI of the app. `abi/other-entries.txt` lists them.
-  Two of those errors can also come from other calls: `WrongSetting`, only when a contract is deployed, and
+- The calls of the admins and their errors aren't in the ABI of the app. They are in `abi/GaleonVaultAdmin.json`, and
+  `abi/other-entries.txt` lists everything that the app's ABI leaves out.
+  Two of the errors in that list can also come from other calls: `WrongSetting`, only when a contract is deployed, and
   `ReentrantCall`, when a call comes from inside another operation. The call to the new code that can come with
   an upgrade is inside one too.
 - The code contract behind the proxy is no vault. It refuses every operation with `UUPSUnauthorizedCallContext`,
