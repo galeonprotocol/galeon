@@ -3,77 +3,244 @@
 **A deployment is only for test money.** Nothing here is audited, whoever made the test proof keys could forge a
 withdrawal, and the upgrade admin can replace the code and take everything. Never send real money to the vault.
 
-This route deploys to Base Sepolia, chain 84532, and to no other public network. It needs Node 26 and Foundry
-1.11.0. Do the steps in order.
+This route deploys to Base Sepolia, chain 84532, and to no other public network. One account does it all:
+`0x1bAc61ec234B54EBAF7C293894cc2232da5E284F` deploys the vault, and is its settings admin and its upgrade admin.
+Only the owner of that key can follow steps 3 to 9.
 
-## 1. Prepare
+The commands are for the Terminal of macOS. Copy them one at a time, in order, and read what each one says before the
+next. Where a value stands in `<angle brackets>`, put your own.
 
-1. **Safe.** It becomes both admins, so it must exist on Base Sepolia. Read its owners from the chain and compare them:
-   `cast call <Safe> "getOwners()(address[])" --rpc-url https://sepolia.base.org`
-2. **Deployer.** A new account that does nothing else. `cast wallet new <folder> <name>` asks for a password and
-   writes an encrypted keystore. In `~/.foundry/keystores`, `--account <name>` finds it. Send it test ETH.
-3. **Settings.** In `settings.base-sepolia.json`, replace every `null`. The command names what belongs in each one,
-   and refuses to run before that. Copy the addresses with their upper and lower case letters. Have someone else
-   compare every line. Put the same values in `settings.test.mjs`, which pins them, then commit both. The secret scan
-   takes the token and the approvals encryption key for secrets. Both are public, so add the lines that it names to
-   `.gitleaksignore`, and nothing else.
-4. **Bundle.** From the workspace, with nothing uncommitted: `pnpm local:export <new folder>`. Do it again in a fresh
-   clone of the same commit and compare the two `contracts.json`. They must be the same, byte for byte.
+## 1. Tools
 
-Run the rest from the bundle. Keep that folder: the record of the deployment goes into `deployments/` inside it.
+| Tool     | Version         | Install                                                              |
+| -------- | --------------- | -------------------------------------------------------------------- |
+| Node     | 26              | From nodejs.org                                                      |
+| pnpm     | 12.30.1         | `npm install --global pnpm@12.30.1`                                  |
+| Foundry  | 1.11.0          | Foundryup, from getfoundry.sh, and then `foundryup --install 1.11.0` |
+| Gitleaks | 8.30.1 or newer | `brew install gitleaks`. Only to commit the record                   |
 
-## 2. Rehearse
+```sh
+node --version
+pnpm --version
+forge --version
+cast --version
+anvil --version
+```
 
-Start a copy in one terminal, and rehearse in another:
+## 2. Code and bundle
+
+Ask whoever reviewed the code for the full commit, and deploy no other:
+
+```sh
+cd "$HOME"
+git clone --no-recurse-submodules https://github.com/galeonprotocol/galeon.git galeon-deploy
+cd galeon-deploy
+git switch --detach <commit>
+git rev-parse HEAD
+pnpm install --frozen-lockfile
+```
+
+The bundle has everything that the next steps need. It must be a new folder:
+
+```sh
+pnpm --filter @galeon/protocol-contracts local:export "$HOME/galeon-bundle"
+shasum -a 256 "$HOME/galeon-bundle/contracts.json"
+cp -R "$HOME/galeon-bundle" "$HOME/galeon-rehearsal"
+```
+
+Someone else does the same with the same commit, and gets the same hash. The second folder is for the rehearsal. **Keep
+`galeon-bundle`:** the record of the deployment goes into `deployments/` inside it.
+
+Read `settings.base-sepolia.json` in it. Nothing there needs a change.
+
+## 3. Keystore
+
+This puts the key of the deployer into an encrypted file, `~/.foundry/keystores/galeon-deployer`:
+
+```sh
+cast wallet import galeon-deployer --interactive
+```
+
+It asks for the private key and for a new password, and shows neither. Never write the key or the password into a
+command, a file or a variable. Then empty the clipboard, and see whether it is the right key:
+
+```sh
+pbcopy < /dev/null
+cast wallet address --account galeon-deployer
+```
+
+It asks for the password, and must print `0x1bAc61ec234B54EBAF7C293894cc2232da5E284F`.
+
+**Why the scripts take no key from the environment:** every program that starts from the same terminal can read a
+variable, and a key set there often stays in the history of the shell or in a `.env` file. The keystore is encrypted, and
+only `cast` opens it.
+
+**The password is asked for once per transaction,** so seven times for the deployment. `cast` 1.11.0 can't ask once for
+several. It could read the password from a file, a variable or the command, and none of those is safe. It can also
+use Touch ID instead of the password, which hasn't been tried with these scripts.
+
+## 4. Test ETH
+
+```sh
+cast balance 0x1bAc61ec234B54EBAF7C293894cc2232da5E284F --ether --rpc-url https://sepolia.base.org
+```
+
+**Have at least 0.01 ETH of Base Sepolia there.** At a price of 0.006 gwei the deployment costs about 0.0001 ETH,
+and the script wants to see about 0.0006 ETH before it starts. The rest is for two upgrades, changes of settings and
+higher prices. If there is less, send some from a faucet for Base Sepolia. If gas is dearer that day, the script says how
+much it needs.
+
+## 5. Rehearse on a copy
+
+Everything in this step stays on your computer. A throwaway account takes the place of the deployer, so the real key isn't
+used. Start a copy of Base Sepolia in a terminal of its own, and leave it open:
 
 ```sh
 anvil --fork-url https://sepolia.base.org
-node rehearse.mjs
 ```
 
-It deploys, checks, changes a setting, upgrades twice and checks again, with its own throwaway deployer. It ends
-with "The rehearsal passed". `node rehearse.mjs --only-deploy` stops after the deployment, for a copy with a vault to
-test against. For another run, restart anvil and move `rehearsal/` and `deployments/` away.
-
-The rehearsal doesn't type or sign as you will. So also do steps 3 and 4 once on the copy, with your own settings
-and keystore: add `--copy` to each command, set `BASE_SEPOLIA_RPC_URL` to `http://127.0.0.1:8545`, and give the
-deployer ETH there with `cast rpc anvil_setBalance <deployer> 0xde0b6b3a7640000`. `--copy` only accepts anvil on
-127.0.0.1 and skips no check. Its record has another name.
-
-## 3. Simulate
+In a second terminal, make the throwaway account and give it 1 ETH on the copy:
 
 ```sh
-read -rs BASE_SEPOLIA_RPC_URL && export BASE_SEPOLIA_RPC_URL
+cd "$HOME/galeon-rehearsal"
+export BASE_SEPOLIA_RPC_URL=http://127.0.0.1:8545
+cast wallet new galeon-rehearsal
+STAND_IN=$(cast wallet address --account galeon-rehearsal)
+cast rpc anvil_setBalance "$STAND_IN" 0xde0b6b3a7640000 --rpc-url "$BASE_SEPOLIA_RPC_URL"
+```
+
+Simulate, deploy and check. The second command asks for the planned address, and then seven times for the password:
+
+```sh
+node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --copy --stand-in "$STAND_IN"
+node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --copy --stand-in "$STAND_IN" --send --account galeon-rehearsal
+node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --copy --stand-in "$STAND_IN" --check
+```
+
+Change a setting. Without `--now` the last command would say that the cap is wrong:
+
+```sh
+VAULT=$(node -p "require('./deployments/copy-of-base-sepolia-v1.json').addresses.vault")
+cast send "$VAULT" "setCap(uint256)" 5000000000 --account galeon-rehearsal --rpc-url "$BASE_SEPOLIA_RPC_URL"
+node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --copy --stand-in "$STAND_IN" --check --now cap=5000000000
+```
+
+Upgrade to release 2. Then do the same four commands with `--release 3`:
+
+```sh
+node upgrade.mjs --network base-sepolia --settings settings.base-sepolia.json --copy --stand-in "$STAND_IN" --now cap=5000000000 --release 2 --send --account galeon-rehearsal
+CODE=$(node -p "require('./deployments/copy-of-base-sepolia-v1.json').upgrades.at(-1).address")
+cast send "$VAULT" "upgradeToAndCall(address,bytes)" "$CODE" 0x --account galeon-rehearsal --rpc-url "$BASE_SEPOLIA_RPC_URL"
+node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --copy --stand-in "$STAND_IN" --check --now cap=5000000000
+```
+
+Make the block of the deployment final on the copy, and check again. It must say "release 3" and "The deployment is final":
+
+```sh
+cast rpc anvil_mine 0x80 --rpc-url "$BASE_SEPOLIA_RPC_URL"
+node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --copy --stand-in "$STAND_IN" --check --now cap=5000000000
+```
+
+`--copy` only accepts anvil on 127.0.0.1 and skips no check, and `--stand-in` only works with it. Close both terminals
+at the end, so that nothing of the copy is left in the next step. To start again, move the `deployments` folder of
+`galeon-rehearsal` away and restart anvil.
+
+**Without typing:** in another copy of the bundle, `node rehearse.mjs` does the whole route by itself, with an account of its
+own, and also hands both roles over. It ends with "The rehearsal passed". With `--only-deploy` it stops after the
+deployment, for a copy with a vault to test against.
+
+## 6. Simulate
+
+In a new terminal. This sends nothing:
+
+```sh
+cd "$HOME/galeon-bundle"
+export BASE_SEPOLIA_RPC_URL=https://sepolia.base.org
+cast chain-id --rpc-url "$BASE_SEPOLIA_RPC_URL"
 node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json
 ```
 
-The first line reads the address of the node without showing it, so a key in it doesn't end up in the history of
-the shell. The public one is `https://sepolia.base.org`. The second line sends nothing. It shows the commit, every
-setting, the planned addresses, the highest price and what it can cost. Compare them with the file.
+The third command must print `84532`. The last one shows who gets which power, the amounts, the cost, the commit and the
+planned address of the vault. Compare each line with the settings, and the commit with the one of step 2.
 
-## 4. Deploy
+For a node whose address has a key in it, use `read -rs BASE_SEPOLIA_RPC_URL && export BASE_SEPOLIA_RPC_URL` instead of the
+second line, and paste the address. It isn't shown, and doesn't end up in the history. The script puts it in no message.
+
+## 7. Deploy
 
 ```sh
-node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --send --account <name>
+node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --send --account galeon-deployer
 ```
 
-It simulates again, and asks you to type the address of the planned vault. Then `cast` asks for the password of the
-keystore, once for each of the seven transactions. Never put the password in a file, a variable or the command.
+It simulates again, shows the same screen and asks for the address of the planned vault. After you type it, `cast` asks for
+the password for each of the seven transactions. At the end it says "Deployed and checked".
 
-The record is `deployments/base-sepolia-v1.json`. It exists before the first transaction, and gets the hash of each
-one before it is sent. At the end it says `"status": "finished"`.
+The record is `deployments/base-sepolia-v1.json`. It exists before the first transaction, and gets the hash of each one
+before it is sent.
 
-### If it stops
+## 8. Check
 
-**Run the same command again, from the same folder.** It finds out what is on the chain, waits for what is on its
-way, and continues with the next contract. Each transaction has a fixed nonce, so none can count twice. Don't
-use the deployer for anything else until it is finished.
+```sh
+node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --check
+```
+
+It compares all code, code hashes, transactions, settings, admins and the token with the build and the record, and asks
+each verifier about a real proof and a changed one. At first it says "Not final yet", because the network could still
+undo the block.
+
+**Run it again after about 20 minutes, until it says "The deployment is final".** Only then share the vault.
+
+Anyone with the bundle and the record can run this, with `--record <file>`. It needs no key.
+
+## 9. Publish the source
+
+This is optional. Sourcify takes the source without an account or a key. Whatever it answers, the vault is the one that
+step 8 has checked. Run it in the clone, where the source is:
+
+```sh
+VAULT=$(node -p "require('./deployments/base-sepolia-v1.json').addresses.vault")
+CODE=$(node -p "require('./deployments/base-sepolia-v1.json').addresses.vaultCode")
+cd "$HOME/galeon-deploy/packages/protocol-contracts"
+forge verify-contract --chain 84532 --verifier sourcify "$CODE" src/UpgradeableGaleonVault.sol:UpgradeableGaleonVault
+forge verify-contract --chain 84532 --verifier sourcify "$VAULT" node_modules/@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol:ERC1967Proxy
+```
+
+The two hash contracts and the three verifiers are generated, so they have no source file here to publish. Their code is in
+`generated/`.
+
+## 10. Commit the record
+
+The record has public values only. The secret scan takes the token and the approvals encryption key in it for secrets, so
+name those three lines, and nothing else:
+
+```sh
+cd "$HOME/galeon-deploy"
+git switch --create chore/record-base-sepolia
+mkdir -p packages/protocol-contracts/deployments
+cp "$HOME/galeon-bundle/deployments/base-sepolia-v1.json" packages/protocol-contracts/deployments/
+echo "packages/protocol-contracts/deployments/base-sepolia-v1.json:generic-api-key:15" >> .gitleaksignore
+echo "packages/protocol-contracts/deployments/base-sepolia-v1.json:generic-api-key:26" >> .gitleaksignore
+echo "packages/protocol-contracts/deployments/base-sepolia-v1.json:generic-api-key:38" >> .gitleaksignore
+git add .gitleaksignore packages/protocol-contracts/deployments/base-sepolia-v1.json
+git commit -s -m "chore(contracts): record the vault on Base Sepolia"
+```
+
+If the scan names another line, stop and look at what is there. Then open a pull request with this commit, at once: the
+script notices an earlier vault of the same deployer, and not one of another deployer.
+
+## If it stops
+
+**Run the same command again, from the same folder.** It finds out what is on the chain, waits for what is on its way, and
+continues with the next contract. Each transaction has a fixed nonce, so none can count twice. Don't use the deployer
+for anything else until it is finished. If the terminal was closed, first repeat the first two lines of step 6.
 
 | Message                                                    | What to do                                                                                                                                           |
 | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | No receipt yet, may not have been sent, the node is behind | Wait a minute and run it again                                                                                                                       |
 | cast did not sign                                          | Wrong password or keystore. Run it again                                                                                                             |
+| the keystore is of another account                         | The key isn't the one of the deployer. Go back to step 3                                                                                             |
 | does not have enough ETH                                   | Send test ETH to the deployer and run it again                                                                                                       |
+| the deployer has code                                      | The account lets a contract act in its name (EIP-7702). Take that back in its wallet first                                                           |
 | started with another commit or setting                     | Use the bundle and settings it was started with                                                                                                      |
 | can't continue, or the transaction failed                  | Stop. If `attempts` in the record has no `vault`, no vault exists: keep the record under another name, and start again. If it has one, see below     |
 | the vault exists, but a check failed                       | Don't use the vault. Run it again to repeat the checks. If they fail again, keep the record and ask for a review                                     |
@@ -81,53 +248,100 @@ use the deployer for anything else until it is finished.
 
 A `version` counts as used once the transaction of its vault is signed.
 
-## 5. Check
+## Later: before each change
+
+The deployer's key signs all of these, with the same keystore. In a new terminal:
 
 ```sh
-node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --check
+cd "$HOME/galeon-bundle"
+export BASE_SEPOLIA_RPC_URL=https://sepolia.base.org
+DEPLOYER=0x1bAc61ec234B54EBAF7C293894cc2232da5E284F
+VAULT=$(node -p "require('./deployments/base-sepolia-v1.json').addresses.vault")
+cast chain-id --rpc-url "$BASE_SEPOLIA_RPC_URL"
+echo "$VAULT"
 ```
 
-It compares all code, code hashes, transactions, settings, admins and the token with the build and the record, and asks
-each verifier about a real proof and a changed one. While the network could still undo the deployment, it says "Not
-final yet". Run it again later, until it says "The deployment is final". Only then share the vault. Commit the record,
-which has public values only. The secret scan names the same two values there.
+It must print `84532` and the address of the vault. A `cast send` below asks for the password and sends at once. It must
+end with `status 1 (success)`.
 
-Anyone with the bundle and the record can check it, with `--record <file>`. After an admin has changed a
-setting, the check names it. To accept the new value, add it: `--now cap=5000000000`, once for each setting.
+**`--now`:** the check compares the vault with the first settings. Name each one that has changed since then, once for each, in
+every later `--check` and `upgrade.mjs`. For example: `--now cap=5000000000 --now maxDeposit=500000000`.
 
-## Admin calls from the Safe
+## Change a setting
 
-Make a transaction in the Safe with the vault as `to`, a value of 0, and the data from `cast`, for example:
+Amounts are in the smallest unit of USDC, so 5,000 USDC is `5000000000`. The first command only simulates:
 
 ```sh
-cast calldata "setCap(uint256)" 5000000000
-cast call <vault> "setCap(uint256)" 5000000000 --from <Safe>  # with ETH_RPC_URL set: simulates it
+cast call "$VAULT" "setCap(uint256)" 5000000000 --from "$DEPLOYER" --rpc-url "$BASE_SEPOLIA_RPC_URL"
+cast send "$VAULT" "setCap(uint256)" 5000000000 --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
+node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --check --now cap=5000000000
 ```
 
-Every signer makes the data on their own computer and compares it with what the Safe shows.
+| Setting                  | Call                                 | Name for `--now`         |
+| ------------------------ | ------------------------------------ | ------------------------ |
+| Total cap                | `setCap(uint256)`                    | `cap`                    |
+| Largest deposit          | `setMaxDeposit(uint256)`             | `maxDeposit`             |
+| Approvals publisher      | `setApprovalsPublisher(address)`     | `approvalsPublisher`     |
+| Approvals encryption key | `setApprovalsEncryptionKey(bytes32)` | `approvalsEncryptionKey` |
 
-## Rehearse an upgrade
+## Upgrade
 
-The bundle has two releases for this, 2 and 3. They change nothing but the release number. A vault that has run them
-needs a higher number for its next real release.
+The bundle has two releases to rehearse with, 2 and 3. They change nothing but the release number. A vault that has run
+them needs a higher number for its next real release, so rehearse on a copy unless you want that.
 
-1. Simulate, and then create the new code. It has no power by itself:
+1. Simulate, and then create the new code. It has no power by itself. The second command asks for its planned address:
 
    ```sh
    node upgrade.mjs --network base-sepolia --settings settings.base-sepolia.json --release 2
-   node upgrade.mjs --network base-sepolia --settings settings.base-sepolia.json --release 2 --send --account <name>
+   node upgrade.mjs --network base-sepolia --settings settings.base-sepolia.json --release 2 --send --account galeon-deployer
    ```
 
-2. It compares the new code with the build, simulates the upgrade by the Safe, and shows `to`, `value` and `data`.
-   Make that transaction in the Safe. Every signer runs the first command and compares the three lines.
-3. Run `--check` again. It must say `release 2`.
-4. Do the same with `--release 3`. The second upgrade shows that the code of the first can still be upgraded.
+2. It has compared the new code with the build and simulated the upgrade. Now make the vault run it:
 
-If it stops, run the same command again. Add `--now` as in the check if a setting has changed. On a copy, where no
-Safe can sign, anvil sends the call:
+   ```sh
+   CODE=$(node -p "require('./deployments/base-sepolia-v1.json').upgrades.at(-1).address")
+   cast send "$VAULT" "upgradeToAndCall(address,bytes)" "$CODE" 0x --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
+   node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --check
+   ```
+
+   The check must say `release 2`.
+
+If the first step stops, run the same command again. The record now also has the upgrade, so commit it again.
+
+## Hand both roles over to a Safe
+
+The Safe must exist on Base Sepolia. Read its owners and how many of them must sign, and compare them with what you expect:
 
 ```sh
-cast rpc anvil_impersonateAccount <Safe>
-cast rpc anvil_setBalance <Safe> 0xde0b6b3a7640000
-cast send <vault> <data> --unlocked --from <Safe>
+SAFE=<address of the Safe>
+cast call "$SAFE" "getOwners()(address[])" --rpc-url "$BASE_SEPOLIA_RPC_URL"
+cast call "$SAFE" "getThreshold()(uint256)" --rpc-url "$BASE_SEPOLIA_RPC_URL"
 ```
+
+1. Name the Safe for both roles. Until it accepts, the deployer keeps them, and naming the zero address takes the offer back:
+
+   ```sh
+   cast send "$VAULT" "nameSettingsAdmin(address)" "$SAFE" --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
+   cast send "$VAULT" "nameUpgradeAdmin(address)" "$SAFE" --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
+   ```
+
+2. See whether the Safe can accept, and make the data of its two transactions:
+
+   ```sh
+   cast call "$VAULT" "acceptSettingsAdmin()" --from "$SAFE" --rpc-url "$BASE_SEPOLIA_RPC_URL"
+   cast call "$VAULT" "acceptUpgradeAdmin()" --from "$SAFE" --rpc-url "$BASE_SEPOLIA_RPC_URL"
+   cast calldata "acceptSettingsAdmin()"
+   cast calldata "acceptUpgradeAdmin()"
+   ```
+
+3. In the Safe, make one transaction for each: `to` is the vault, the value is 0, and the data is what the command printed. Every
+   signer makes the data on their own computer and compares it.
+4. Check that the deployer has neither role any more:
+
+   ```sh
+   node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --check --now settingsAdmin="$SAFE" --now upgradeAdmin="$SAFE"
+   ```
+
+Between steps 1 and 3 the check fails, because an admin is waiting to accept. From then on the Safe makes each change, with
+data from `cast calldata`. For an upgrade, the deployer can still create the new code. Add both `--now` options, and
+`upgrade.mjs` shows `to`, `value` and `data` for the Safe.
