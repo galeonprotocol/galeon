@@ -2,11 +2,11 @@
 import { proveRequest } from '@galeon/wallet-core'
 import { groth16, zKey } from 'snarkjs'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { arkworks, snarkjs } from '../src/engines.js'
-import { type Artifacts, type ProvingWorker, createProver } from '../src/index.js'
-import type { EngineName, ProveMessage, ProveReply } from '../src/protocol.js'
+import { type Artifacts, createProver } from '../src/index.js'
+import type { ProveReply } from '../src/protocol.js'
 import { defaultThreads } from '../src/prover.js'
 import { ProvingSession } from '../src/session.js'
+import { local } from './local-worker.js'
 import { changed, rust, serve, sha256, steps, sums } from './files.js'
 
 const files = {
@@ -15,6 +15,7 @@ const files = {
   'sums.wasm': sums.wasm,
   'sums.zkey': sums.zkey,
   'changed.zkey': changed(steps.zkey, steps.zkey.length - 40),
+  'changed.wasm': changed(steps.wasm, steps.wasm.length - 1),
 }
 let web: Awaited<ReturnType<typeof serve>>
 let artifacts: Artifacts
@@ -35,37 +36,6 @@ beforeAll(async () => {
 afterAll(() => web.close())
 afterEach(() => void vi.unstubAllGlobals())
 
-const engines = { arkworks: arkworks(rust), snarkjs }
-type Answer = (message: ProveMessage) => Promise<ProveReply | undefined>
-
-/** A worker on this thread that runs the real session. `intercept` can act before it. */
-function local(intercept?: Answer) {
-  const used: EngineName[] = []
-  const workers: ProvingWorker[] = []
-  const createWorker = () => {
-    const session = new ProvingSession(async ({ engine }) => engines[engine])
-    let live = true
-    const worker: ProvingWorker = {
-      onmessage: null,
-      onerror: null,
-      terminate: () => void (live = false),
-      postMessage: (message) => {
-        used.push(message.engine)
-        void (async () => {
-          const data =
-            (await intercept?.(message)) ??
-            (await session.answer(message, () => {
-              if (live) worker.onmessage?.({ data: { proving: true } } as MessageEvent<ProveReply>)
-            }))
-          if (live) worker.onmessage?.({ data } as MessageEvent<ProveReply>)
-        })()
-      },
-    }
-    workers.push(worker)
-    return worker
-  }
-  return { createWorker, used, workers }
-}
 const arkworksUrl = 'https://wallet.example/prover.js'
 const isolated = () => vi.stubGlobal('crossOriginIsolated', true)
 
@@ -108,6 +78,13 @@ describe('createProver', () => {
     await expect(prover.prove('transact_1x1', steps.input)).rejects.toThrow('artifact download')
     const empty = createProver({ artifacts: {}, ...local() })
     await expect(empty.prove('deposit', steps.input)).rejects.toThrow('circuit unavailable')
+  })
+
+  it('refuses a changed witness generator, which could leak what it is given', async () => {
+    const wasm = { ...pin('steps.wasm'), url: pin('changed.wasm').url }
+    const deposit = { wasm, zkey: pin('steps.zkey') }
+    const prover = createProver({ artifacts: { deposit }, ...local() })
+    await expect(prover.prove('deposit', steps.input)).rejects.toThrow('artifact hash')
   })
 
   it('changes circuit, frees the last key and proves wallet requests with lists', async () => {
@@ -155,6 +132,87 @@ describe('createProver', () => {
   })
 })
 
+describe('load', () => {
+  const requests = () => web.seen.length
+
+  it('downloads the files once, before the first proof and for every later one', async () => {
+    const prover = createProver({ artifacts, ...local() })
+    const before = requests()
+    await Promise.all([prover.load('deposit'), prover.load('deposit')])
+    expect(requests() - before).toBe(2)
+    await expect(prover.prove('deposit', steps.input)).resolves.toHaveProperty('proof')
+    await prover.load('deposit')
+    expect(requests() - before).toBe(2)
+  })
+
+  it('lets a proof wait for a download in progress', async () => {
+    const prover = createProver({ artifacts, ...local() })
+    const before = requests()
+    const loading = prover.load('deposit')
+    await expect(prover.prove('deposit', steps.input)).resolves.toHaveProperty('proof')
+    await loading
+    expect(requests() - before).toBe(2)
+  })
+
+  it('keeps the files when the circuit changes or the worker breaks', async () => {
+    isolated()
+    const two = { ...artifacts, ragequit: { wasm: pin('sums.wasm'), zkey: pin('sums.zkey') } }
+    const breaks: ProveReply = { ok: false, code: 'engine', broken: true }
+    const setup = local(async ({ engine }) => (engine === 'arkworks' ? breaks : undefined))
+    const prover = createProver({ artifacts: two, arkworksUrl, ...setup })
+    await Promise.all([prover.load('deposit'), prover.load('ragequit')])
+    const before = requests()
+    await prover.prove('deposit', steps.input)
+    await prover.prove('ragequit', sums.input)
+    await prover.prove('deposit', steps.input)
+    expect(setup.workers).toHaveLength(2)
+    expect(requests()).toBe(before)
+  })
+
+  it('leaves the download to the proof after a failure', async () => {
+    const get = globalThis.fetch
+    const prover = createProver({ artifacts, ...local() })
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')))
+    await expect(prover.load('deposit')).rejects.toThrow('artifact download')
+    await expect(prover.prove('deposit', steps.input)).rejects.toThrow('artifact download')
+    vi.stubGlobal('fetch', get)
+    await expect(prover.prove('deposit', steps.input)).resolves.toHaveProperty('proof')
+    await expect(prover.load('deposit')).resolves.toBeUndefined()
+  })
+
+  it('refuses files that are changed or not listed', async () => {
+    const prover = createProver({ artifacts: { ragequit: artifacts.ragequit }, ...local() })
+    await expect(prover.load('ragequit')).rejects.toThrow('artifact hash')
+    await expect(prover.prove('ragequit', steps.input)).rejects.toThrow('artifact hash')
+    await expect(prover.load('deposit')).rejects.toThrow('circuit unavailable')
+  })
+
+  it('downloads again if the browser dropped the files', async () => {
+    const make = vi.spyOn(URL, 'createObjectURL')
+    const prover = createProver({ artifacts, ...local() })
+    await prover.load('deposit')
+    for (const { value } of make.mock.results) URL.revokeObjectURL(value as string)
+    const before = requests()
+    await expect(prover.prove('deposit', steps.input)).resolves.toHaveProperty('proof')
+    expect(requests() - before).toBe(2)
+    make.mockRestore()
+  })
+
+  it('stops with the prover, and lets go of the files', async () => {
+    const free = vi.spyOn(URL, 'revokeObjectURL')
+    const prover = createProver({ artifacts, ...local() })
+    await prover.load('deposit')
+    prover.close()
+    await vi.waitFor(() => expect(free).toHaveBeenCalledTimes(2))
+    await expect(prover.load('deposit')).rejects.toThrow('closed')
+    const early = createProver({ artifacts, ...local() })
+    const loading = expect(early.load('deposit')).rejects.toThrow('artifact download')
+    early.close()
+    await loading
+    free.mockRestore()
+  })
+})
+
 describe('when arkworks breaks', () => {
   const broken: ProveReply = { ok: false, code: 'engine', broken: true }
 
@@ -166,6 +224,8 @@ describe('when arkworks breaks', () => {
     await expect(prover.prove('deposit', steps.input)).resolves.toHaveProperty('proof')
     expect(setup.used).toEqual(['arkworks', 'snarkjs', 'snarkjs'])
     expect(setup.workers).toHaveLength(2)
+    // A phone has no room for the broken one, which may still hold the witness.
+    expect(setup.stopped).toEqual([setup.workers[0]])
     expect(prover.engine).toBe('snarkjs')
   })
 
@@ -197,16 +257,35 @@ describe('when arkworks breaks', () => {
     expect(setup.used).toEqual(['arkworks', 'snarkjs'])
   })
 
-  it('keeps the engine when a download is too slow', async () => {
+  it('keeps the engine when the worker goes silent before the files are here', async () => {
     isolated()
     const setup = local(() => new Promise(() => {}))
     const prover = createProver({ artifacts, arkworksUrl, timeoutMs: 1000, ...setup })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const slow = expect(prover.prove('deposit', steps.input)).rejects.toThrow('artifact download')
-    await vi.advanceTimersByTimeAsync(15 * 60_000)
+    await vi.advanceTimersByTimeAsync(60_000)
     await slow
     vi.useRealTimers()
     expect(prover.engine).toBe('arkworks')
+  })
+
+  it('waits as long as the worker says that files are arriving', async () => {
+    const setup = local(() => new Promise(() => {}))
+    const prover = createProver({ artifacts, ...setup })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let ended = false
+    const slow = prover.prove('deposit', steps.input).catch((err: unknown) => {
+      ended = true
+      return err
+    })
+    for (let i = 0; i < 40; i++) {
+      await vi.advanceTimersByTimeAsync(50_000)
+      setup.workers[0].onmessage?.({ data: { loading: true } } as MessageEvent<ProveReply>)
+    }
+    expect(ended).toBe(false)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await slow).toMatchObject({ code: 'artifact download' })
+    vi.useRealTimers()
   })
 
   it('reports an engine that cannot start', async () => {
@@ -214,6 +293,7 @@ describe('when arkworks breaks', () => {
     const message = {
       engine: 'arkworks',
       threads: 4,
+      stallMs: 1000,
       files: artifacts.deposit!,
       input: {},
     } as const
@@ -236,6 +316,7 @@ describe('close', () => {
     const waiting = expect(prover.prove('deposit', steps.input)).rejects.toThrow('closed')
     await vi.waitFor(() => expect(setup.used).toHaveLength(1))
     prover.close()
+    expect(setup.stopped).toEqual(setup.workers)
     await waiting
     await expect(prover.prove('deposit', steps.input)).rejects.toThrow('closed')
   })

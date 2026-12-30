@@ -28,6 +28,7 @@ const APPROVAL_MS = 3000
 export interface Demo {
   readonly vault: Services['vault']
   readonly prover: BrowserProver
+  readonly prepare: NonNullable<Services['prepare']>
   readonly pay: NonNullable<Services['pay']>
 }
 
@@ -45,6 +46,7 @@ export async function startDemo(manifest: Manifest, arkworksUrl: string): Promis
   return {
     vault: overConnection(vault, () => navigator.onLine),
     prover,
+    prepare: () => prover.load('transact_1x1'),
     pay: async (owner, value) => ({ approved: review(await organisation.pay(owner, value)) }),
   }
 }

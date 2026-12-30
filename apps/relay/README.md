@@ -40,7 +40,7 @@ Anything else is `{ "error": "<code>" }`:
 | `already_sent`                                                | 409                | Read the vault. This was paid for with another call, or the relay lost its record of one. If the note is still unspent or the registration isn't there, send it another way. |
 | `in_progress`                                                 | 409                | Wait. Another call for the same thing is on its way.                                                                                                                         |
 | `too_many_reverts`                                            | 409                | Read the vault. Three calls for the same thing reverted, so the relay won't pay for another. If it is still needed, send it another way.                                     |
-| `busy`, `daily_limit`                                         | 429                | Try again in a minute, or the next day (UTC).                                                                                                                                |
+| `busy`, `daily_limit`                                         | 429                | Try again in a minute, or the next day (UTC). `busy` can be about one client or about everyone.                                                                              |
 | `sponsor_refused`, `unavailable`, `internal`                  | 502, 503, 500      | Try again. It is safe to repeat the same call.                                                                                                                               |
 
 ### Codes that mean nothing was sent
@@ -115,26 +115,59 @@ the rest:
 A registration needs no money, so anyone can make many. Keep its share of the day small. The shares can't
 add up to more than the total, so a flood of registrations can't use up what withdrawals need.
 
-A valid call that is refused for the day's limit still costs a few requests at Pimlico each time, up to
-`RELAY_REQUESTS_PER_MINUTE`.
+### Metered requests
 
-Both limits on requests are shared by everyone, and one client can use them up and make the rest wait.
-The relay doesn't read addresses, so set a rate limit by address at the host.
+Pimlico counts credits for each request, and its [free plan](https://docs.pimlico.io/guides/pricing) has
+1,000,000 a month, whether or not the call is sponsored in the end. Three daily caps bound them:
+
+| Setting                 | Counts                                           | Credits each |
+| ----------------------- | ------------------------------------------------ | -----------: |
+| `quotesPerDay`          | Questions about the price of a call              |          410 |
+| `callsPerDay`           | Calls sent to the paymaster, on top of the quote |          800 |
+| `RELAY_LOOKUPS_PER_DAY` | Questions about how a call ended                 |           10 |
+
+The first two belong to each function in `RELAY_FUNCTIONS`, so one function can't use up what another one
+needs. After them the answer is `daily_limit`, for everyone, until the next day (UTC). Past the third, the
+relay reads the outcome from the chain, through the RPC node. No request to Pimlico is repeated by itself,
+so the caps count all of them except one credit for the check at each start.
+
+The values in `.env.example` add up to 31,400 credits a day, or 973,400 in 31 days. They allow 15 paid calls
+a day, so raise them for a day with more, and lower them after it. The relay checks what it can before it
+asks for a price, and remembers for 10 minutes a call that needed too much gas.
+
+### Limit by client
+
+Requests a minute are limited for everyone together, with `RELAY_REQUESTS_PER_MINUTE`. To keep one client
+from using all of them, set `RELAY_CLIENT_HEADER` to the header in which the host reports the client's
+address, and `RELAY_CLIENT_REQUESTS_PER_MINUTE` to the share of each one. Calls and lookups are counted
+apart. An IPv6 client is its /64 network. Without those settings, only the shared limit applies.
+
+This limit is for requests a minute. The daily caps are shared by everyone.
+
+The relay hashes the address with a salt that it makes at start, counts in memory, and forgets the counts
+after a minute. The address is never logged or stored. Requests without one valid address share one count, so
+don't name a header that holds a list, such as a longer `X-Forwarded-For`.
+
+Before you turn it on, check on the deployed relay that the host sets this header itself, whatever the request
+brings, and that it holds the client's address and not that of a proxy or CDN. On Railway the header is
+`X-Real-IP`. Its [documentation](https://docs.railway.com/networking/public-networking/specs-and-limits) says
+that it identifies the client's address and nothing more, so we couldn't confirm the rest from it. The shared
+limit stays either way.
 
 ## Who sees what
 
 Calls and results are public on the chain, including the vault's events. What matters is who can connect
 them to a person.
 
-| Who       | Sees                                                                                                                                                            |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Relay     | The call, when it arrived and the origin. It logs a fixed code when something fails, and nothing about the request.                                             |
-| Its host  | The person's IP address, browser headers and the time. It can match the time with a transaction.                                                                |
-| Store     | Hashes of calls and operations, when each was sent, its cost, its result and the counters. They can be matched with public transactions. Calls stay for a year. |
-| Bundler   | The whole call before it is in a block, from the relay's address. It doesn't see the person's.                                                                  |
-| Paymaster | The same as the bundler. Both are Pimlico, which can keep them with the relay's project.                                                                        |
-| RPC node  | The call when it is simulated, from the relay's address.                                                                                                        |
-| Everyone  | That the relay's account sent the call. All calls share that account, so it doesn't tell people apart.                                                          |
+| Who       | Sees                                                                                                                                                                                                                   |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Relay     | The call, when it arrived and the origin. With the limit by client, also the address, which it keeps only as a salted hash and for a minute. It logs a fixed code when something fails, and nothing about the request. |
+| Its host  | The person's IP address, browser headers and the time. It can match the time with a transaction.                                                                                                                       |
+| Store     | Hashes of calls and operations, when each was sent, its cost, its result and the counters. They can be matched with public transactions. Calls stay for a year.                                                        |
+| Bundler   | The whole call before it is in a block, from the relay's address. It doesn't see the person's.                                                                                                                         |
+| Paymaster | The same as the bundler. Both are Pimlico, which can keep them with the relay's project.                                                                                                                               |
+| RPC node  | The call when it is simulated, from the relay's address.                                                                                                                                                               |
+| Everyone  | That the relay's account sent the call. All calls share that account, so it doesn't tell people apart.                                                                                                                 |
 
 The host is the weak point: it sees who called and when. Someone who needs to hide that can use Tor or a
 VPN, or send the call to the vault another way. Turn off or shorten the host's request logs.
@@ -150,16 +183,24 @@ A maintainer creates these. [.env.example](.env.example) lists every variable.
    and no balance: Pimlico sponsors test networks for free, and the key would work on other networks too.
 3. **Sponsorship policy**, limited to Base Sepolia, with a global limit and a limit per user operation. All
    calls come from the relay's one account, so Pimlico's limit per user applies to the relay as a whole.
-4. **Limits**, set after measuring the vault's calls. Those in `.env.example` are placeholders.
+4. **Limits**, set after measuring the vault's calls. The gas and the money in `.env.example` are
+   placeholders. The daily caps fit Pimlico's free plan.
 5. **Hosting.** Either one Node process with `RELAY_STORE=memory`, or a serverless function with
    `RELAY_STORE=redis` and an [Upstash](https://upstash.com/docs/redis/features/restapi) database. In
-   memory a restart resets the day's total, so keep one process, or use Redis there too. The database must
-   not evict keys. A note whose record is lost after it was sent can stay blocked at the relay.
+   memory a restart forgets the day's counts, for money and for credits, so keep one process and deploy
+   rarely, or use Redis there too. The database must not evict keys. A note whose record is lost after it was
+   sent can stay blocked at the relay.
 6. **RPC URL** for Base Sepolia, from a node that searches events over 100 blocks. The relay checks that when
    it starts. Also the app's exact origins.
 
 On Vercel, make a project with `apps/relay` as its root folder. [vercel.json](vercel.json) has the rest.
 This hasn't been tried yet.
+
+On Railway, start it with `node apps/relay/dist/node.js` and not through a package manager, which
+[can keep the signal](https://docs.railway.com/deployments/troubleshooting/nodejs-sigterm-handling) from it.
+On `SIGTERM` the relay takes no new connections, finishes the open requests and stops, after 110 seconds at most. Railway gives it
+[no time for that by default](https://docs.railway.com/deployments/deployment-teardown), so set
+`RAILWAY_DEPLOYMENT_DRAINING_SECONDS` to 120. This hasn't been tried yet either.
 
 ## Run it
 

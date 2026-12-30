@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Someone has to pay for the calls. A person's wallet has nothing to pay with, so it hands its
 // calls to a sender, who can carry them but can't change them.
-import { ConnectionError } from '../vault/vault.js'
+import { ConnectionError, NotSent } from '../vault/vault.js'
 import { type Call, TIMEOUT_MS, hexAddress } from './rpc.js'
+
+export { NotSent }
 
 export interface Sender {
   /**
@@ -15,14 +17,6 @@ export interface Sender {
    * it is certain that nothing went out. After any other error, nobody knows.
    */
   send(call: Call): Promise<string>
-}
-
-/** The sender turned the call down. `code` says why. */
-export class NotSent extends Error {
-  override readonly name = 'NotSent'
-  constructor(readonly code: string) {
-    super(`not sent: ${code}`)
-  }
 }
 
 /**

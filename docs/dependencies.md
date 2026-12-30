@@ -8,7 +8,7 @@ development. Linked workspaces have their own rows.
 
 | Component                    | Declared         | Versions | MIT | GPL family | Unknown |
 | ---------------------------- | ---------------- | -------: | --: | ---------: | ------: |
-| `@galeon/app`                | GPL-3.0-or-later |      335 | 203 |          8 |      76 |
+| `@galeon/app`                | GPL-3.0-or-later |      336 | 203 |          8 |      76 |
 | `@galeon/circuits`           | GPL-3.0-or-later |      335 | 203 |          9 |      76 |
 | `@galeon/eslint-config`      | MIT              |      123 |  94 |          0 |       0 |
 | `@galeon/protocol-contracts` | GPL-3.0-or-later |        1 |   1 |          0 |       0 |

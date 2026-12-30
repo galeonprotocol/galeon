@@ -84,7 +84,10 @@ describe('withdrawals', () => {
     const [a, b, c] = (call.proof.proof as { pi_a: string[] }).pi_a
     const points = { ...(call.proof.proof as object), pi_a: [b, a, c] }
     const headless = { ...call, envelope: call.envelope.slice(2) }
-    const context = withdrawContext(VAULT, withdrawTerms(headless))
+    const contextOf = (c: WithdrawCall) => withdrawContext(VAULT, withdrawTerms(c))
+    const context = contextOf(headless)
+    // More money, with everything else true about it but the proof.
+    const more = { ...call, amount: 31n * USDC }
     const cases = [
       [{ ...call, destination: SHOP + 1n }, 'public signals'],
       [{ ...call, amount: 31n * USDC }, 'public signals'],
@@ -96,6 +99,10 @@ describe('withdrawals', () => {
       [{ ...call, proof: altered(call.proof, 0, MODULUS) }, 'proof'],
       [{ ...call, proof: altered(call.proof, 1) }, 'proof'],
       [{ ...call, proof: altered(call.proof, 2) }, 'old root'],
+      [{ ...call, proof: altered(call.proof, 3) }, 'old root'],
+      [{ ...call, proof: altered(call.proof, 4) }, 'old root'],
+      [{ ...call, proof: altered(call.proof, 5) }, 'public signals'],
+      [{ ...more, proof: claiming(call.proof, 7, contextOf(more)) }, 'public signals'],
       [{ ...call, proof: altered(call.proof, 6) }, 'public signals'],
       [{ ...call, proof: altered(call.proof, 7) }, 'public signals'],
       [{ ...headless, proof: claiming(call.proof, 7, context) }, 'envelope version'],
@@ -154,7 +161,7 @@ describe('a proof check that outlasts the deadline', () => {
     return { vault, approvals, organisation, ana, hold, wait, started }
   }
 
-  it('pays nothing', async () => {
+  it('pays nothing once the wallet says that it expired', async () => {
     const { vault, approvals, organisation, ana, hold, wait, started } = await slow()
     await approvals.review(await organisation.pay(ana.owner, 75n * USDC))
     const [part] = await ana.plan('all')
@@ -163,6 +170,7 @@ describe('a proof check that outlasts the deadline', () => {
     const sent = refusal(vault.withdraw(prepared.call))
     await started()
     wait(Number(prepared.call.deadline - (await vault.history()).time))
+    expect(await ana.outcome(prepared)).toBe('expired')
     release()
     expect(await sent).toBe('deadline')
     expect(vault.paidTo(SHOP)).toBe(0n)

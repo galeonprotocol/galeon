@@ -79,8 +79,15 @@ export interface AdmitEvent extends EventPosition {
   readonly leaf: bigint
 }
 
+/** A note taken out in the open by its owner. It makes no new note. */
+export interface ExitEvent extends EventPosition {
+  readonly kind: 'exit'
+  readonly nullifier: bigint
+}
+
 export type OperationEvent = DepositEvent | TransactEvent
-export type WalletEvent = KeyEvent | ReceiptEvent | DepositEvent | TransactEvent | AdmitEvent
+export type WalletEvent =
+  KeyEvent | ReceiptEvent | DepositEvent | TransactEvent | ExitEvent | AdmitEvent
 
 /** Reads finalized events of one vault, oldest first, heights `from..to` inclusive. */
 export interface EventSource {
@@ -111,10 +118,16 @@ export const isSpend = (e: WalletEvent): e is TransactEvent =>
 
 export const operations = (log: readonly WalletEvent[]): OperationEvent[] => log.filter(isOperation)
 export const spends = (log: readonly WalletEvent[]): TransactEvent[] => log.filter(isSpend)
+/** Nullifier of every spent note, in order, whether by a transaction or by a public exit. */
+export const spentNullifiers = (log: readonly WalletEvent[]): bigint[] =>
+  log.flatMap((e) => (isSpend(e) || e.kind === 'exit' ? [e.nullifier] : []))
 export const outputLeaves = (log: readonly WalletEvent[]): OutputLeaf[] =>
   operations(log).flatMap((e) => e.outputs)
 
-/** Latest key record of each owner, in order of first registration. */
+/**
+ * Latest key record of each owner, in order of first registration. Whoever pays an owner reads the
+ * viewing key from the vault.
+ */
 export function latestKeys(log: readonly WalletEvent[]): KeyEvent[] {
   const map = new Map<bigint, KeyEvent>()
   for (const e of log) if (e.kind === 'key') map.set(e.owner, e)

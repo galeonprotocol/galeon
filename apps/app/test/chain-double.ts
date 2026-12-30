@@ -42,6 +42,7 @@ function logsOf(e: WalletEvent): (VaultLog | null)[] {
     const { owner, auth, nkh, pub } = e
     return [{ kind: 'keys', keys: { owner, auth, nkh, pub } }]
   }
+  if (e.kind === 'exit') return [{ kind: 'exit', nullifier: e.nullifier }]
   if (!isOperation(e)) return [null]
   const [{ cm, leaf, time }] = e.outputs
   const note = { kind: 'note', leaf, commitment: cm, time, envelope: e.envelopes[0] } as const

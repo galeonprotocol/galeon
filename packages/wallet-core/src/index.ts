@@ -2,7 +2,7 @@
 // Prototype wallet core. The format is not final and has had no security review.
 export { WalletError } from './errors.js'
 export { MODULUS, FIELD_BYTES, NOTE_TAG, H, field } from './field.js'
-export { type VaultConfig, MAX_VERSION, vaultConfig, domain, depositId } from './config.js'
+export { type VaultConfig, vaultConfig, domain, depositId } from './config.js'
 export {
   type VaultIdentity,
   type DepositTerms,
@@ -11,6 +11,7 @@ export {
   withdrawContext,
   deliveriesHash,
   shapeWord,
+  keccak,
 } from './calls.js'
 export {
   type RegistrationTerms,

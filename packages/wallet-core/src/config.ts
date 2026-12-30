@@ -11,12 +11,9 @@ export interface VaultConfig {
   readonly vault: bigint
   /** Token address as an integer (20 bytes). */
   readonly token: bigint
-  /** Vault version. Selects the owner path and the HKDF salt. */
+  /** Vault version. With the chain and the vault, it selects the owner path and the HKDF salt. */
   readonly version: bigint
 }
-
-/** Largest version that keeps the hardened path index `1000 + version` below 2^31. */
-export const MAX_VERSION = (1n << 31n) - 1001n
 
 /** Validates a configuration and returns a frozen copy. */
 export function vaultConfig(c: VaultConfig): VaultConfig {
@@ -25,7 +22,7 @@ export function vaultConfig(c: VaultConfig): VaultConfig {
   check(isUint(c.chain, 256n) && c.chain > 0n, 'config chain')
   check(isUint(c.vault, 160n), 'config vault')
   check(isUint(c.token, 160n), 'config token')
-  check(isUint(c.version, 64n) && c.version >= 1n && c.version <= MAX_VERSION, 'config version')
+  check(isUint(c.version, 64n) && c.version >= 1n, 'config version')
   return Object.freeze({ chain: c.chain, vault: c.vault, token: c.token, version: c.version })
 }
 

@@ -44,8 +44,13 @@ export interface Receipt {
 export interface VaultHistory {
   readonly log: readonly WalletEvent[]
   readonly state: VaultState
-  /** Block time of the last block read. */
+  /** Block time now, to set deadlines with. */
   readonly time: bigint
+  /**
+   * Block time of the block `log` ends at. It is older than `time` when the app waits for settled
+   * blocks, or when a node is behind. What isn't in `log` can only have happened after it.
+   */
+  readonly asOf: bigint
 }
 
 /**
@@ -61,6 +66,20 @@ export class ConnectionError extends Error {
   ) {
     super(unanswered ? 'no answer' : 'no connection')
   }
+}
+
+/**
+ * The call went out, and the transaction that was said to carry it failed. The call itself could
+ * still land, in another transaction, until its deadline.
+ */
+export class RevertedError extends WalletError {}
+
+/**
+ * Whether `err` promises that the call never left. Only then may the app say that nothing was sent.
+ */
+export function neverSent(err: unknown): boolean {
+  if (err instanceof ConnectionError) return !err.unanswered
+  return err instanceof NotSent || (err instanceof WalletError && !(err instanceof RevertedError))
 }
 
 /** Calls the vault refuses throw a `WalletError`. Without a connection, a `ConnectionError`. */
@@ -80,6 +99,14 @@ export interface Vault {
 /** What an organisation needs besides. */
 export interface PayingVault extends Vault {
   deposit(call: DepositCall): Promise<Receipt>
+}
+
+/** The sender turned the call down, and nothing went out. `code` says why. */
+export class NotSent extends Error {
+  override readonly name = 'NotSent'
+  constructor(readonly code: string) {
+    super(`not sent: ${code}`)
+  }
 }
 
 /** Largest account address, plus one. */

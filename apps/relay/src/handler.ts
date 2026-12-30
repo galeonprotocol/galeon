@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // HTTP in and out, on the web's own Request and Response, so any host can run it.
 import type { Hex } from 'viem'
+import type { ClientLimits } from './clients'
 import { ERROR_STATUS, RelayError } from './errors'
 import type { Relay } from './relay'
 
@@ -12,6 +13,8 @@ export interface HandlerOptions {
   readonly origins: readonly string[]
   readonly vault: string
   readonly maxDataBytes: number
+  /** Without it, only the limits that everyone shares apply. */
+  readonly clients?: Pick<ClientLimits, 'check'>
   /** Receives a fixed code and the failing dependency, and nothing about the request. */
   readonly log?: (line: string) => void
 }
@@ -74,6 +77,7 @@ export function createHandler(options: HandlerOptions): Handler {
     // JSON makes browsers ask first, so another site can't post here in someone's name.
     if (!/^application\/json\s*(;|$)/i.test(request.headers.get('content-type') ?? ''))
       throw new RelayError('bad_request')
+    options.clients?.check(request.headers, pathname === '/status' ? 'status' : 'send')
     const text = await readBody(request, maxBody)
 
     if (pathname === '/status') {
