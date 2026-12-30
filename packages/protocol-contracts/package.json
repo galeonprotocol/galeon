@@ -5,7 +5,7 @@
   "license": "GPL-3.0-or-later",
   "galeonCleanRoom": true,
   "scripts": {
-    "abi:export": "node scripts/export-abi.mjs && prettier --write abi/GaleonVault.json ../vault-abi/GaleonVault.json",
+    "abi:export": "node scripts/export-abi.mjs && prettier --write abi/GaleonVault.json abi/GaleonVaultAdmin.json ../vault-abi/GaleonVault.json ../vault-abi/GaleonVaultAdmin.json",
     "abi:check": "node scripts/export-abi.mjs --check",
     "test:no-yul": "FOUNDRY_PROFILE=no-yul forge test --no-match-contract 'VaultGasTest|TreeGasTest|DeployedCodeSizeTest'",
     "local:export": "node scripts/export-bundle.mjs",

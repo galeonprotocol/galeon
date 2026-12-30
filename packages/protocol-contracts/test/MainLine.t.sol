@@ -124,6 +124,26 @@ contract MainLineTest is VaultModel {
         eq(vault.totalOwed(), 50e6, "owed");
     }
 
+    /// @dev The owner alone, without a fee or a signature. The proof doesn't cover the deadline either, so P3
+    /// works with any: none, one that has passed, the current time and one 30 minutes ahead.
+    function testTheOwnerAloneHasNoDeadline() external {
+        runTo(Id.AP1);
+        vm.warp(timeOf(Id.W1));
+        uint256[4] memory deadlines =
+            [0, block.timestamp - 1, block.timestamp, block.timestamp + 30 minutes];
+        for (uint256 i; i < deadlines.length; i++) {
+            uint256 start = vm.snapshotState();
+            ReturnCall memory c = returnCall(Id.P3);
+            c.terms.deadline = deadlines[i];
+            eq(c.signature.length + c.terms.fee, 0, "signature and fee");
+            (bool accepted,) = send(OWNER_A, encode(c));
+            require(accepted, "refused");
+            eq(usdc.balanceOf(OWNER_A), 100e6, "owner A");
+            require(vault.isSpent(c.nullifier), "not spent");
+            vm.revertToState(start);
+        }
+    }
+
     function testDepositReachesTheCap() external {
         runTo(Id.R2);
         vm.warp(timeOf(Id.D1));

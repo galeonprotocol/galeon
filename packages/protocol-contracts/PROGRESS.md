@@ -4,6 +4,7 @@
 
 - The interface of the first test vault: 33 functions, 16 events and 39 errors, with the rules in its comments. Anyone can read the addresses of the three verifiers and two hash contracts from the vault.
 - The JSON ABI for the app and the relay, checked against the interface and a reviewed list of its entries.
+- A second JSON ABI, `GaleonVaultAdmin.json`, with only what the two admins need: 21 functions, 10 events and 17 errors. The README of `packages/vault-abi` says how a Safe uses it. The app doesn't need it.
 - A test that fails when any entry of the ABI changes or an enum gets a new last member, with sample bytes that ethers also produces.
 - The two generated Poseidon contracts, with a script that makes them again and refuses any other result. They match the wallet's library on 200 inputs.
 - The state tree and the keystore tree. Their roots match the wallet's library from 1 to 33 leaves and at the last place, and one leaf more is refused.
@@ -17,6 +18,8 @@
 - Each check of an upgrade, of a caller and of a setting was removed once in a temporary copy. A test other than the gas snapshots noticed each one.
 - The three verifiers, generated from the committed keys by a script that refuses any other result. They accept one real proof each and refuse it with any signal or point altered.
 - Proof contexts, running hashes and typed signatures. They match every value of the calls the app shares.
+- What an owner signs for a public return, in the README, with an example. Its digest and signature are made with ethers and again with Foundry, and the vault's own code accepts them for the example's domain. A whole call works with the same key and fields up to the proof.
+- The owner alone, without a fee or a signature, has no deadline. A real proof works with a deadline of zero, one that has passed and one 30 minutes ahead.
 - The vault with all its operations and reads. Each check has a test that refuses, and a real proof that is accepted.
 - Two registrations, three deposits, one approval, three withdrawals and two public returns in a row with real proofs. After each one, every event, balance, root, size and running hash is compared.
 - Valid proofs that must still be refused: sent twice, changed, for another chain or vault, or while USDC misbehaves. After each refusal, every storage slot it wrote is compared.
@@ -26,7 +29,7 @@
 - Before each proof, a check that enough gas is left for the verifier. With less, the call gets `NotEnoughGas`, and the same proof works with more gas. A test measures what each verifier needs with real proofs, and fails if the vault's number is below it or far above it.
 - Real calls with many gas limits, from far too low to enough. None gets `InvalidProof`, and no refused call changes anything.
 - Tests for a USDC that blocks an address or pauses, and a chain without the BLS12-381 operations.
-- The suite with only the Yul optimizer off, `pnpm test:no-yul`: 289 of the 317 tests, all passed. It leaves out the 26 gas snapshot tests and the 2 of the 24,000 byte limit. The hash contracts and verifiers keep their stored code, which was built with the normal settings.
+- The suite with only the Yul optimizer off, `pnpm test:no-yul`: 294 of the 322 tests, all passed. It leaves out the 26 gas snapshot tests and the 2 of the 24,000 byte limit. The hash contracts and verifiers keep their stored code, which was built with the normal settings.
 - The configuration file behind `configId`, with its exact bytes. Tests compare it with the tree depths, envelope length, verification keys and signal order that the code uses. The deployment script refuses any `configId` that isn't the hash of the `config.json` it comes with.
 - Vaults with another `configId`, publisher, cap, token and deployment block. The tests fail if the vault ignores one of them.
 - The roots in the middle of both trees, the order of the stored variables, signatures with a high `s`, and the order of the checks in a public return.
@@ -48,6 +51,7 @@
 - The app and the relay don't know the new reads, events and `DepositTooLarge` yet, and don't compare the release number.
 - The vault isn't deployed to a public network. The deployer and the Safe for both admins aren't chosen yet.
 - The rehearsal doesn't sign with a Safe, and its deposits and proofs come in a later test.
+- No Safe has used the ABI of the admins yet.
 - An upgrade takes effect at once. A vault with real money needs a public wait, for example a waiting contract as the upgrade admin.
 - CI doesn't test a copy of Base Sepolia, because it needs a public network. The whole rehearsal passed on one by hand.
 - No test with the app in a browser or on a phone, or with a paymaster.

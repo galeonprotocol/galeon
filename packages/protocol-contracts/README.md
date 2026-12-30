@@ -9,42 +9,45 @@ test money only.
 The vault is one address with OpenZeppelin's `ERC1967Proxy`, and the code behind it is
 `UpgradeableGaleonVault`. `FixedGaleonVault` is the same vault without the upgrades.
 
-| Path                             | What it is                                                                                     |
-| -------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `src/IGaleonVault.sol`           | Every call, read, event and error that an app needs                                            |
-| `src/Poseidon.sol`               | How to call the hash contracts, and the field size check they need                             |
-| `src/LeanTree.sol`               | The tree that both the notes and the owners use                                                |
-| `src/VaultTrees.sol`             | The vault's trees, root records and root rules. Internal functions only                        |
-| `test/`                          | Tests, and in `test/vectors/` the values of the wallet library to match                        |
-| `abi/GaleonVault.json`           | The interface as a JSON ABI, for the app and the relay. Never edit it by hand                  |
-| `abi/entries.txt`                | The reviewed list: one readable line per entry of the ABI. Edited by hand only                 |
-| `abi/other-entries.txt`          | What else each vault has, such as the calls of the admins. Edited by hand only                 |
-| `abi/storage.txt`                | Where the vault keeps each variable. Edited by hand only                                       |
-| `test/vectors/config.json`       | What `configId` stands for: the Keccak-256 of its exact bytes. Never edit or format it         |
-| `test/VaultAbi.t.sol`            | Pins the hash of the compiler's ABI, and the bytes of a sample of each entry                   |
-| `scripts/export-abi.mjs`         | Writes the JSON ABI and its copy in `packages/vault-abi`, or checks both, with the three lists |
-| `scripts/abi-vectors.mjs`        | Makes the hashes in the ABI test with ethers, or checks them                                   |
-| `generated/poseidon.json`        | Creation code of the two hash contracts. Never edit it by hand                                 |
-| `scripts/poseidon.mjs`           | Generates that file, or checks it. `scripts/poseidon-constants.json` has its constants         |
-| `src/GaleonVault.sol`            | The vault without its creation and upgrades: operations, settings and reads                    |
-| `src/UpgradeableGaleonVault.sol` | The code behind the proxy: that vault, with upgrades and an upgrade admin                      |
-| `src/FixedGaleonVault.sol`       | That vault without upgrades and without a proxy                                                |
-| `src/Bindings.sol`               | Proof contexts, running hashes and the owner's typed signatures                                |
-| `src/Verifiers.sol`              | How to call the three verifiers                                                                |
-| `generated/verifiers.json`       | Source and creation code of the three verifiers. Never edit it by hand                         |
-| `scripts/verifiers.mjs`          | Generates that file from the keys in `packages/circuits/keys`, or checks it                    |
-| `scripts/proofs.mjs`             | Writes the real proofs as call data for the tests, or checks them                              |
-| `test/RealCalls.sol`             | The calls with real proofs, and the same calls with one value changed                          |
-| `test/VaultModel.sol`            | What the vault should hold after each call, and the comparison with it                         |
-| `test/SettingsModel.sol`         | What the settings, admins and code should be after each change                                 |
-| `test/LaterReleases.sol`         | Code to upgrade to: good releases, and each kind of bad one                                    |
-| `local/`                         | Runs the vault on a local chain, or deploys it to Base Sepolia: commands, settings and tests   |
-| `local/RehearsalReleases.sol`    | Two releases that only change the release number, to rehearse upgrades with                    |
-| `scripts/export-bundle.mjs`      | Writes `local/` with the ABIs and compiled contracts into a new folder, without source         |
-| `scripts/commit.mjs`             | The commit of a clean working tree, which the export writes into the bundle                    |
-| `snapshots/VaultGas.json`        | Gas of whole transactions. `forge test` fails if it changes                                    |
-| `snapshots/TreeGas.json`         | Gas of one insert in each tree. `forge test` fails if it changes                               |
-| `snapshots/CallSize.json`        | Bytes of each call. `forge test` fails if it changes                                           |
+| Path                                        | What it is                                                                                     |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `src/IGaleonVault.sol`                      | Every call, read, event and error that an app needs                                            |
+| `src/Poseidon.sol`                          | How to call the hash contracts, and the field size check they need                             |
+| `src/LeanTree.sol`                          | The tree that both the notes and the owners use                                                |
+| `src/VaultTrees.sol`                        | The vault's trees, root records and root rules. Internal functions only                        |
+| `test/`                                     | Tests, and in `test/vectors/` the values of the wallet library to match                        |
+| `abi/GaleonVault.json`                      | The interface as a JSON ABI, for the app and the relay. Never edit it by hand                  |
+| `abi/GaleonVaultAdmin.json`                 | What the two admins need, as a JSON ABI. Never edit it by hand                                 |
+| `abi/entries.txt`                           | The reviewed list: one readable line per entry of the ABI. Edited by hand only                 |
+| `abi/other-entries.txt`                     | What else each vault has, such as the calls of the admins. Edited by hand only                 |
+| `abi/storage.txt`                           | Where the vault keeps each variable. Edited by hand only                                       |
+| `test/vectors/config.json`                  | What `configId` stands for: the Keccak-256 of its exact bytes. Never edit or format it         |
+| `test/VaultAbi.t.sol`                       | Pins the hash of the compiler's ABI, and the bytes of a sample of each entry                   |
+| `scripts/export-abi.mjs`                    | Writes both JSON ABIs and their copies in `packages/vault-abi`, or checks them, with the lists |
+| `scripts/abi-vectors.mjs`                   | Makes the hashes in the ABI test and the example below with ethers, or checks them             |
+| `test/vectors/public-return-signature.json` | An example of what an owner signs for a public return. Its phrase is public: never for funds   |
+| `test/SignatureExample.t.sol`               | Makes that example again with Foundry, and the vault's own code accepts it                     |
+| `generated/poseidon.json`                   | Creation code of the two hash contracts. Never edit it by hand                                 |
+| `scripts/poseidon.mjs`                      | Generates that file, or checks it. `scripts/poseidon-constants.json` has its constants         |
+| `src/GaleonVault.sol`                       | The vault without its creation and upgrades: operations, settings and reads                    |
+| `src/UpgradeableGaleonVault.sol`            | The code behind the proxy: that vault, with upgrades and an upgrade admin                      |
+| `src/FixedGaleonVault.sol`                  | That vault without upgrades and without a proxy                                                |
+| `src/Bindings.sol`                          | Proof contexts, running hashes and the owner's typed signatures                                |
+| `src/Verifiers.sol`                         | How to call the three verifiers                                                                |
+| `generated/verifiers.json`                  | Source and creation code of the three verifiers. Never edit it by hand                         |
+| `scripts/verifiers.mjs`                     | Generates that file from the keys in `packages/circuits/keys`, or checks it                    |
+| `scripts/proofs.mjs`                        | Writes the real proofs as call data for the tests, or checks them                              |
+| `test/RealCalls.sol`                        | The calls with real proofs, and the same calls with one value changed                          |
+| `test/VaultModel.sol`                       | What the vault should hold after each call, and the comparison with it                         |
+| `test/SettingsModel.sol`                    | What the settings, admins and code should be after each change                                 |
+| `test/LaterReleases.sol`                    | Code to upgrade to: good releases, and each kind of bad one                                    |
+| `local/`                                    | Runs the vault on a local chain, or deploys it to Base Sepolia: commands, settings and tests   |
+| `local/RehearsalReleases.sol`               | Two releases that only change the release number, to rehearse upgrades with                    |
+| `scripts/export-bundle.mjs`                 | Writes `local/` with the ABIs and compiled contracts into a new folder, without source         |
+| `scripts/commit.mjs`                        | The commit of a clean working tree, which the export writes into the bundle                    |
+| `snapshots/VaultGas.json`                   | Gas of whole transactions. `forge test` fails if it changes                                    |
+| `snapshots/TreeGas.json`                    | Gas of one insert in each tree. `forge test` fails if it changes                               |
+| `snapshots/CallSize.json`                   | Bytes of each call. `forge test` fails if it changes                                           |
 
 It needs Foundry 1.11.0, which gets Solidity 0.8.39 by itself, and the packages of the repository
 (`pnpm install --frozen-lockfile`), because the proxy comes from `@openzeppelin/contracts` 5.6.1. From this
@@ -77,8 +80,14 @@ The same bundle can deploy to the public test network Base Sepolia, for test mon
 network. That is a separate route with stricter rules, signed with an encrypted keystore:
 [local/BASE-SEPOLIA.md](local/BASE-SEPOLIA.md). It also has a rehearsal of the whole route on a local copy.
 
-`abi:export` writes the same bytes to `packages/vault-abi`, for people who don't open this folder.
-`abi:check` fails if that copy is missing or differs by one byte. It also fails if a vault has a call, event
+`abi:export` writes two ABIs: `GaleonVault.json` for the app and the relay, and `GaleonVaultAdmin.json` for the
+two admins. The second has every call, event and error of `UpgradeableGaleonVault` that isn't in the first, except those
+that the script names as of no use to an admin, and the reads and events that show a change. It writes the same bytes to
+`packages/vault-abi`, for people who don't open this folder. The [README](../vault-abi/README.md) there says how
+to use the second one in a Safe.
+
+`abi:check` fails if one of the four files is missing, if one isn't what the compiler says, or if a copy differs
+by one byte. It also fails if a vault has a call, event
 or error that is neither in the interface nor in `abi/other-entries.txt`, or if a stored variable isn't where
 `abi/storage.txt` says. `forge test` and `abi:check` both fail if
 an entry is added or removed, or if a name, type, order, `indexed`, return type or mutability changes.
@@ -131,7 +140,7 @@ To change the ABI on purpose, edit the interface and `abi/entries.txt`, run `abi
 the new ABI.
 
 The `Test Contracts` job in CI runs `forge fmt --check`, the whole suite, `test:no-yul`, `abi:check`,
-`poseidon:check`, `verifiers:check`, the check of the ABI hashes and `local:test`, on Linux with Foundry and
+`poseidon:check`, `verifiers:check`, the check of the ABI hashes and of the signature example, and `local:test`, on Linux with Foundry and
 Solidity pinned by SHA-256. `forge test` alone says nothing if a saved gas number or file is missing, or if
 no test writes it any more. So the job deletes the saved files, measures again, and fails if the result
 isn't exactly what is committed. It tests the route for Base Sepolia on an empty local chain with a test USDC at the
@@ -279,8 +288,9 @@ So a person checks each release by hand:
 
 - Final answers come first: already spent, already used and already registered are checked before the
   deadline and the roots.
-- The calls of the admins and their errors aren't in the ABI of the app. `abi/other-entries.txt` lists them.
-  Two of those errors can also come from other calls: `WrongSetting`, only when a contract is deployed, and
+- The calls of the admins and their errors aren't in the ABI of the app. They are in `abi/GaleonVaultAdmin.json`, and
+  `abi/other-entries.txt` lists everything that the app's ABI leaves out.
+  Two of the errors in that list can also come from other calls: `WrongSetting`, only when a contract is deployed, and
   `ReentrantCall`, when a call comes from inside another operation. The call to the new code that can come with
   an upgrade is inside one too.
 - The code contract behind the proxy is no vault. It refuses every operation with `UUPSUnauthorizedCallContext`,
@@ -296,6 +306,54 @@ So a person checks each release by hand:
   from the vault (`depositVerifier`, `withdrawalVerifier`, `publicReturnVerifier`, `hash2` and `hash3`), and the token's
   address, and try a deposit, a withdrawal and a public return with a second owner before sharing the
   address.
+
+## What the owner signs for a public return
+
+| Who sends the call | Fee        | Signature             | Fee recipient and deadline                          |
+| ------------------ | ---------- | --------------------- | --------------------------------------------------- |
+| The owner          | Zero       | Not needed: send `0x` | Not checked                                         |
+| The owner          | Above zero | Needed                | Checked, and they must be the ones the owner signed |
+| Anyone else        | Any        | Needed                | Checked, and they must be the ones the owner signed |
+
+The signature is EIP-712 typed data, with this type:
+
+```
+PublicReturn(bytes32 configId,uint256 nullifier,uint256 fee,address feeRecipient,uint256 deadline)
+```
+
+| Field          | Type      | Value                                                                                  |
+| -------------- | --------- | -------------------------------------------------------------------------------------- |
+| `configId`     | `bytes32` | What `configId()` of the vault answers                                                 |
+| `nullifier`    | `uint256` | The `nullifier` of the call                                                            |
+| `fee`          | `uint256` | `terms.fee`, in the smallest unit of USDC. Below `terms.value`                         |
+| `feeRecipient` | `address` | `terms.feeRecipient`. With a fee, neither zero nor the vault. Without one, any address |
+| `deadline`     | `uint256` | `terms.deadline`, in seconds. The signature counts while the block time is below it    |
+
+The domain has these four fields and no `salt`. It is the same for a registration:
+
+| Field               | Type      | Value                                                        |
+| ------------------- | --------- | ------------------------------------------------------------ |
+| `name`              | `string`  | `Galeon`                                                     |
+| `version`           | `string`  | `1`. This isn't the `version()` of the vault                 |
+| `chainId`           | `uint256` | The chain of the vault                                       |
+| `verifyingContract` | `address` | The vault's own address, never the one of the code behind it |
+
+[`test/vectors/public-return-signature.json`](test/vectors/public-return-signature.json) is one example, with the
+digest and the signature. Its `typedData` has the form that `eth_signTypedData_v4` takes. For ethers, leave
+`EIP712Domain` out of the types. **Its recovery phrase is public, so it must never hold funds.** Its vault address
+is a placeholder and its `configId` is the one of this vault.
+
+- The signature is `r`, `s` and `v` in 65 bytes, with `v` 27 or 28 and the low `s`. Any other gets
+  `InvalidSignature`. It must come from the key of `terms.owner`. The message doesn't name the owner.
+- The commitment, the value, the label and the keystore root aren't signed. The proof covers them, with the
+  nullifier and the owner. It doesn't cover the fee, its recipient or the deadline: only the signature does.
+- If `signature` isn't empty, the vault checks it and the deadline, also when the owner sends the call and when
+  the fee is zero.
+- A signature has no nonce. It stays good until its deadline or until the note is spent.
+- **The owner alone, without a fee or a signature, gets neither its fee recipient nor its deadline checked.** The
+  deadline can be zero or in the past. It only has to be below `r`, like every number. The event
+  `PublicReturn` still repeats the fee recipient of the call, so ignore it when the fee is zero.
+- With an empty signature, any other sender gets `CallerNotOwner`, and an owner with a fee gets `FeeNotSigned`.
 
 ## Limits of this test vault
 
