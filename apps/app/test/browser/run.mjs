@@ -7,6 +7,7 @@ import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { build, preview } from 'vite'
+import { APP_HEADERS } from '../../scripts/lib/hosting.ts'
 import { keyFile } from '../../scripts/lib/keys.ts'
 import { en } from '../../src/ui/texts/en.ts'
 import { es } from '../../src/ui/texts/es.ts'
@@ -28,11 +29,18 @@ process.chdir(root)
 const dist = mkdtempSync(join(tmpdir(), 'galeon-app-'))
 const config = (outDir, ...plugins) => ({
   ...{ mode: 'browser-test', logLevel: 'error', plugins: [testNetwork(), ...plugins] },
-  ...{ build: { outDir, emptyOutDir: true }, preview: { port: 0, strictPort: false } },
+  ...{
+    build: { outDir, emptyOutDir: true },
+    preview: { port: 0, strictPort: false, headers: APP_HEADERS },
+  },
 })
 const portOf = (server) => server.httpServer.address().port
 await build(config(dist))
 const server = await preview(config(dist))
+const first = await fetch(`http://localhost:${portOf(server)}/`)
+for (const [name, value] of Object.entries(APP_HEADERS)) {
+  assert.equal(first.headers.get(name), value)
+}
 
 /** The same app with a higher limit, so that the 75 USDC of the test payment count as small. */
 const small = mkdtempSync(join(tmpdir(), 'galeon-app-'))

@@ -4,6 +4,7 @@
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { type ViteDevServer, defineConfig } from 'vite'
+import { ISOLATION } from './scripts/lib/hosting.ts'
 import { keyFile, pinnedHash } from './scripts/lib/keys.ts'
 import { needsVault, onlyAppCode } from './scripts/lib/published-build.ts'
 import { deployment } from './src/chain/deployment.ts'
@@ -15,10 +16,6 @@ function required(path: string, how: string): string {
   if (!existsSync(here(path))) throw new Error(`${path} is missing. Run ${how} first.`)
   return here(path)
 }
-
-// The prover's threads need an isolated page. This header isolates it without asking anything
-// of other sites. Browsers that don't know it use the slower prover.
-const headers = { 'Document-Isolation-Policy': 'isolate-and-credentialless' }
 
 /**
  * Copies the files of both ways out to where the app is served from, and returns their hashes for
@@ -94,7 +91,7 @@ const approvals = {
 }
 
 export default defineConfig(({ isPreview, mode }) => {
-  const server = { host: '127.0.0.1', port: 4173, strictPort: true, headers }
+  const server = { host: '127.0.0.1', port: 4173, strictPort: true, headers: ISOLATION }
   if (isPreview) return { preview: server, plugins: [approvals] }
   const wasm = required('../../packages/prover/wasm/threads', '@galeon/prover build:wasm')
   // Bundlers break the prover's threads, so its files are served as they are.

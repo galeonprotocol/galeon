@@ -23,11 +23,13 @@
 - The encoding of the test vault, in `src/chain/galeon-vault.ts`, from the ABI in `packages/vault-abi`. Tested against viem and the shared vectors, valid and altered, and in the whole flow against a double with the same ABI.
 - New payments and new wallets stop when the vault runs a release that the app doesn't know. Reading and withdrawing go on.
 - A script for the organisation's side of a test network.
+- The folder for the host, with its headers, the app and the list of approvals. Tested in Chrome on a local server that applies those headers. Not tried on Vercel.
+- One command writes a deployed vault into `src/chain/deployment.ts`, from the public record of its deployment.
 - A CI job with the published test keys of `packages/circuits`, the ones the vault verifies with.
 
 ## Not done
 
-- The whole flow passed in Chrome against the contract, on a local copy of Base Sepolia. It has to be repeated on the public network, and no automated test runs the contract's own code. `src/chain/deployment.ts` is empty until the test vault has an address, so the app can't be built for publishing.
+- The whole flow passed in Chrome against the contract, on a local copy of Base Sepolia. It has to be repeated on the public network, and no automated test runs the contract's own code. Until `src/chain/deployment.ts` has the test vault, the app can't be built for publishing. The [launch guide](../../docs/launch-test-network.md) has the steps.
 - The vault's `paused` and `switchedOff` flags aren't read. The first vault never sets them.
 - A public return through the relay. The person's address needs ETH, which people don't have.
 - Moving money out of the person's own address. The app can't, so what a public return puts there is lost when the page closes.
@@ -35,7 +37,7 @@
 - The app doesn't say so when the approvals list is missing. The money shows as waiting.
 - A withdrawal of several payments goes to one address, so those transfers can be linked.
 - Nothing has run against a deployed relay, or against the real one from a browser.
-- A first read asks for the logs one piece after another. With 2,000 blocks in each, that is some 22 requests for each day since the vault was deployed on Base, so in time it won't fit in the two minutes a read has. The next read carries on, but the app says meanwhile that there is no connection.
+- A first read asks for the logs one piece after another. With 10,000 blocks in each, that is some 4 or 5 requests for each day since the vault was deployed on Base, so in time it won't fit in the two minutes a read has. The next read carries on, but the app says meanwhile that there is no connection.
 - Every refresh opens all the envelopes again.
 - An address written all in one case has no checksum, so only its length is checked.
 - The app can't tell whether an address belongs to another wallet of the same person. It only knows its own and the ones used since the page opened.
@@ -50,5 +52,5 @@
 
 - Try the design with recipients, and with TalkBack on the reference phone.
 - Keys with a public setup record, [#92](https://github.com/galeonprotocol/galeon/issues/92). The test keys are a download that expires after 90 days.
-- The address of the test vault, then the whole flow on a test network, [#27](https://github.com/galeonprotocol/galeon/issues/27).
+- The whole flow on the public test network, with the first test vault, [#27](https://github.com/galeonprotocol/galeon/issues/27).
 - Restore, receive links and the testnet.

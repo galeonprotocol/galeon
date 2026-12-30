@@ -7,3 +7,6 @@ public/fonts/
 
 # The approvals made on the test network in use.
 approvals.json*
+
+# What goes to the host, made by scripts/hosting.ts.
+hosting/
