@@ -4,7 +4,7 @@ Wallet logic for the 2027 Galeon vault: keys from a seed phrase, notes, encrypte
 
 > **Prototype.** The note and envelope format is not final and may change without a migration path. This code has had no security review. The Poseidon constants for BLS12-381 have not been reviewed. Do not use it with real funds.
 
-It is a TypeScript port of the note format script in `research/2027/note-format`, moved to the BLS12-381 scalar field. It has no contract ABI, no RPC client and no prover. `test/vectors/calls.mjs` writes independent values for the contexts, running hashes and signature with Foundry's `cast`.
+It is a TypeScript port of the note format script in `research/2027/note-format`, moved to the BLS12-381 scalar field. Its keys differ from that script's, which don't depend on the chain or the vault address. It has no contract ABI, no RPC client and no prover. `test/vectors/calls.mjs` writes independent values for the contexts, running hashes and signature with Foundry's `cast`. `test/vectors/keys.py` does the same for the keys, with Python's standard library and `cast`.
 
 ## Use
 
@@ -35,8 +35,22 @@ Chain, vault, token and version are always passed in. Nothing is global.
 
 ## Derivation
 
-- Owner key: BIP-32 path `m/44'/60'/(1000 + version)'/0/index`.
-- Application key: HKDF-SHA256 of the BIP-39 seed with salt `GALEON/PPv2/` followed by the version as 8 bytes, and info `galeon-app-v1`.
+Everything is big-endian. The seed is the BIP-39 seed of the phrase with an empty passphrase, and `r` is the order of the BLS12-381 scalar field.
+
+- Deployment: the chain (32 bytes), the vault address (20) and the vault version (8). Every key depends on it, so one phrase has other keys and another address in every vault, and nobody can tell from them that it is the same person.
+- Owner key: BIP-32 path `m/44'/60'/a'/b'/c'/d'/0/index`. The four steps are the first four 32-bit words of the SHA-256 of `Galeon/owner/1` and the deployment, each without its lowest bit.
+- Application key: 32 bytes of HKDF-SHA256 of the seed, with salt `GALEON/PPv2/` followed by the deployment, and info `galeon-app-v1`.
+- Branches: HKDF-SHA256 of the application key, with the owner index as salt (4 bytes), and as info the branch's name, a zero byte and its arguments.
+
+| Branch                  | Arguments                                               | Bytes, and what they become                             |
+| ----------------------- | ------------------------------------------------------- | ------------------------------------------------------- |
+| `NK`, nullifying key    | None                                                    | 48, reduced modulo `r`                                  |
+| `RK`, revocation key    | Rotation (8 bytes)                                      | 48, reduced modulo `r`                                  |
+| `VIEW`, viewing key     | Zero (4 bytes)                                          | 32, the input of HPKE's DeriveKeyPair for DHKEM(X25519) |
+| Note secrets (`SELF` …) | Chain (32 bytes), vault (20), then integers of 32 bytes | 48, reduced modulo `r`                                  |
+
+In `test/vectors/keys.json`, `secret` is the `SELF` secret with one integer, 0.
+
 - Owner indexes 0 to 3, revocation rotations 0 to 15 and grant programs 0 to 15.
 - Secret keys stay in private fields. They are left out of JSON, structured clones and console output. The seed and phrase are not kept.
 
