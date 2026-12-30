@@ -1,6 +1,6 @@
 import { AUDIENCE } from '@/content/landing'
 import { DisplayTitle } from './display-title'
-import { keepWhole, Phrased } from './phrased'
+import { keepWhole } from './keep-whole'
 import { SectionLabel } from './section-label'
 
 /** Programmes, organisations, people: anyone on the receiving end. */
@@ -13,14 +13,12 @@ export function Audiences() {
         <ul className="aud">
           {AUDIENCE.items.map(([name, text]) => (
             <li key={name}>
-              <h3>{name}</h3>
+              <h3>{keepWhole(name)}</h3>
               <p>{keepWhole(text)}</p>
             </li>
           ))}
         </ul>
-        <p className="devs">
-          <Phrased text={AUDIENCE.developers} />
-        </p>
+        <p className="devs">{keepWhole(AUDIENCE.developers)}</p>
       </div>
     </section>
   )

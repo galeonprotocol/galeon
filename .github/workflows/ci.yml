@@ -326,6 +326,8 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @galeon/site --fail-if-no-match test
+      - run: pnpm --filter @galeon/site --fail-if-no-match build
+      - run: pnpm --filter @galeon/site --fail-if-no-match test:lines
 
   gate:
     name: CI gate
