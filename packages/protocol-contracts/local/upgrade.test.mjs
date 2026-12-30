@@ -6,12 +6,16 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 
-import { createdAddress, rpc, same, send } from './chain.mjs'
+import { createdAddress, rpc, same, send, word } from './chain.mjs'
+import { vaultCode } from './deploy.mjs'
 import { readRecord, recordPath } from './record.mjs'
 import { rehearse } from './rehearse.mjs'
 import { changedSettings, checkBaseSepolia } from './sepolia.mjs'
 import { drop, startCopy, startProxy, TIMES } from './test-copy.mjs'
 import { prepareUpgrade, upgradeCall } from './upgrade.mjs'
+
+/** Where a proxy keeps the address of its code, from ERC-1967. */
+const SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc'
 
 let copy
 before(async () => {
@@ -123,6 +127,73 @@ test('another release takes the place of one that never arrived', async () => {
   const record = readRecord(path)
   assert.equal((await checkBaseSepolia({ ...options, record })).release, 3)
   assert.equal(record.upgrades.length, 1)
+})
+
+test('after a retry it shows the release that it checked, which is not the last in the record', async () => {
+  const { options, run, text } = await copy.newDeployment()
+  await run()
+  const upgrade = (release) => prepareUpgrade({ ...options, release })
+  const second = await upgrade(2)
+  const third = await upgrade(3)
+  text.length = 0
+  assert.equal(await upgrade(2), second)
+  assert.match(text.join('\n'), new RegExp(`^The new code is at ${second}, compared with`, 'm'))
+  assert.equal(text.join('\n').includes(third), false)
+  assert.equal(readRecord(recordPath(options.folder, true, 1)).upgrades.at(-1).address, third)
+})
+
+test('the check compares the running code with the release that the vault reports', async () => {
+  const { options, run, deployer } = await copy.newDeployment()
+  const record = await run()
+  const { settings, bundle } = options
+  const { vault } = record.addresses
+  const check = (upgrades) => checkBaseSepolia({ ...options, record: { ...record, upgrades } })
+  /** Makes the vault run this code, at the address of the deployer's next contract. */
+  const start = async (build, end = '') => {
+    const nonce = await copy.count(deployer)
+    const address = createdAddress(deployer, nonce)
+    const at = { ...record.addresses, vaultCode: address }
+    await rpc(copy.url, 'anvil_setCode', address, vaultCode(build, settings, at) + end)
+    await rpc(copy.url, 'anvil_setStorageAt', vault, SLOT, '0x' + word(address))
+    return { address, nonce, attempts: [] }
+  }
+  // Other code that says it is release 1. No number in the record can hide it.
+  const changed = await start(bundle.contracts.vaultCode, '00')
+  await assert.rejects(check([]), /The vault runs other code/)
+  for (const release of [1, 2, 3]) {
+    const expected = /Other code than the local build: release 1$/
+    await assert.rejects(check([{ release, ...changed }]), expected, `recorded as ${release}`)
+  }
+  // The right code of release 2, under another number.
+  const second = await start(bundle.releases[2])
+  for (const release of [1, 3]) {
+    const expected = /The record has another release for the code of the vault, which is 2$/
+    await assert.rejects(check([{ release, ...second }]), expected, `recorded as ${release}`)
+  }
+})
+
+test('the check compares every upgrade in the record with the chain and the bundle', async () => {
+  const { options, run } = await copy.newDeployment()
+  await run()
+  await prepareUpgrade({ ...options, release: 2 })
+  await prepareUpgrade({ ...options, release: 3 })
+  const record = readRecord(recordPath(options.folder, true, 1))
+  const check = (upgrades) => checkBaseSepolia({ ...options, record: { ...record, upgrades } })
+  assert.equal((await check(record.upgrades)).release, 1)
+  const [second, third] = record.upgrades
+  for (const [change, expected] of [
+    [{ address: third.address }, /The record has another address for release 2$/],
+    [{ nonce: third.nonce }, /The record has another address for release 2$/],
+    [{ release: 1 }, /Other code than the local build: release 1$/],
+    [{ release: 3 }, /Other code than the local build: release 3$/],
+    [{ release: 4 }, /contracts.json has no code for release 4$/],
+    [{ attempts: third.attempts }, /The record has another transaction: release 2$/],
+  ]) {
+    await assert.rejects(check([{ ...second, ...change }, third]), expected, JSON.stringify(change))
+  }
+  // A transaction that never arrived left no code.
+  const lost = { ...second, nonce: 50, address: createdAddress(record.deployer, 50) }
+  assert.equal((await check([lost, third])).release, 1)
 })
 
 test('only settings that an admin can change are accepted with --now', () => {

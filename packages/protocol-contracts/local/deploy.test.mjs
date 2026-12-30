@@ -356,7 +356,7 @@ test('the check notices changed code, and any setting that differs', async () =>
     const found = await rpc(URL_, 'eth_getCode', address, 'latest')
     const last = found.endsWith('00') ? '01' : '00'
     await rpc(URL_, 'anvil_setCode', address, found.slice(0, -2) + last)
-    const expected = new RegExp('local build: ' + name + '$')
+    const expected = name === 'vault' ? /local build: vault$/ : /local build: release 1$/
     await assert.rejects(checkRecord(URL_, settings, contracts, record), expected)
     await rpc(URL_, 'anvil_setCode', address, found)
   }
