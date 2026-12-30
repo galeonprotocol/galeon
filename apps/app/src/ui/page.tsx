@@ -8,7 +8,7 @@ import { Engraving } from './engraving.js'
 import { Icon } from './icons.js'
 import { Button, Text } from './parts.js'
 import { Phrases } from './phrases.js'
-import type { Texts } from './texts/index.js'
+import { plain, type Texts } from './texts/index.js'
 
 interface SheetProps {
   readonly title: string
@@ -43,12 +43,15 @@ function Sheet({ title, body, main, closed, more, children }: SheetProps) {
   )
 }
 
-export type Topic = Exclude<keyof Texts['help'], 'title' | 'close' | 'questions' | 'site'>
+export type Topic = Exclude<
+  keyof Texts['help'],
+  'title' | 'close' | 'questions' | 'site' | 'newTab'
+>
 const SITE = 'https://www.galeonprotocol.org'
 
 /** What this screen needs first, then short answers that open on demand. */
 function Help({ topic, closed }: { topic: Topic; closed: () => void }) {
-  const { title, close, questions, site, ...topics } = useUi().texts.help
+  const { title, close, questions, site, newTab, ...topics } = useUi().texts.help
   const more = (
     <div class="questions">
       {questions.map(({ question, answer }) => (
@@ -60,7 +63,12 @@ function Help({ topic, closed }: { topic: Topic; closed: () => void }) {
         </details>
       ))}
       {/* In its own tab, because leaving this page deletes the wallet. */}
-      <a href={SITE} target="_blank" rel="noopener noreferrer">
+      <a
+        href={SITE}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`${plain(site)}, ${newTab}`}
+      >
         <Phrases text={site} />
         <Icon name="outside" />
       </a>
@@ -89,6 +97,7 @@ function Dock({ topic, back, canExit }: DockProps) {
   const { texts, language, setLanguage } = useUi()
   const [open, setOpen] = useState<'help' | 'exit'>()
   const closed = () => setOpen(undefined)
+  const other = language === 'es' ? 'en' : 'es'
   return (
     <>
       <nav class="dock" aria-label={texts.dock.label}>
@@ -102,7 +111,7 @@ function Dock({ topic, back, canExit }: DockProps) {
           <Icon name="help" />
           {texts.dock.help}
         </button>
-        <button type="button" onClick={() => setLanguage(language === 'es' ? 'en' : 'es')}>
+        <button type="button" lang={other} onClick={() => setLanguage(other)}>
           <Icon name="language" />
           {texts.dock.otherLanguage}
         </button>
@@ -151,13 +160,19 @@ export function Page({ app, look, title, topic, step, filled, ...rest }: PagePro
   }, [title, language])
   return (
     <div class={`page ${look}`} data-step={step}>
-      <p class="notice">
+      <p class="notice" id="notice">
         <Phrases text={app.simulated ? texts.simulated : texts.testNetwork} />
       </p>
       <div class="body">
         <main>
           <Engraving filled={filled} />
-          <h1 ref={heading} tabIndex={-1} class={rest.quietTitle ? 'unseen' : undefined}>
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            class={rest.quietTitle ? 'unseen' : undefined}
+            // The first thing a screen reader says is also that the money isn't real.
+            aria-describedby={look === 'start' ? 'notice' : undefined}
+          >
             <Phrases text={title} />
           </h1>
           {rest.children}
