@@ -4,9 +4,12 @@
 // What happens when a deployment stops, when the node is slow or behind, and when it gives a changed answer
 // after sending. Everything on a local chain. Run it with `pnpm local:test`.
 import assert from 'node:assert/strict'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 
 import { createdAddress, rpc, same } from './chain.mjs'
+import { readBundle } from './deploy.mjs'
 import { isFinished, readRecord, recordPath } from './record.mjs'
 import { drop, startCopy, startProxy } from './test-copy.mjs'
 
@@ -96,6 +99,16 @@ test('a stop before the vault leaves no vault, and other settings or code cannot
   }
   const later = { ...bundle, commit: 'c1'.repeat(20) }
   await assert.rejects(run({ bundle: later }), /started with another commit/)
+
+  // Another contracts.json that names the same commit, and is right in itself.
+  const folder = join(copy.work, 'other-bundle')
+  mkdirSync(folder)
+  const file = JSON.parse(readFileSync(join(copy.bundleFolder, 'contracts.json'), 'utf8'))
+  const { vaultCode, vault } = file.contracts
+  const swapped = { ...file, contracts: { ...file.contracts, vaultCode: vault, vault: vaultCode } }
+  writeFileSync(join(folder, 'contracts.json'), JSON.stringify(swapped))
+  const other = { ...bundle, sha256: readBundle(folder).sha256 }
+  await assert.rejects(run({ bundle: other }), /started with another bundleSha256/)
 
   // Another transaction with the nonce of the vault ends it for good.
   await rpc(copy.url, 'anvil_setNonce', deployer, '0x7')

@@ -29,6 +29,7 @@ import {
   planFrom,
   readBundle,
   recordOf,
+  sha256,
   simulate,
 } from './deploy.mjs'
 import {
@@ -95,7 +96,7 @@ async function finish({ node, plan, contracts, path, record, receipts, say }) {
  */
 export async function deployToBaseSepolia(options) {
   const { node, copy, settings, bundle, folder = here, send, sign, confirm, say, times } = options
-  const { contracts, commit } = bundle
+  const { contracts, commit, sha256: bundleSha256 } = bundle
   checkBaseSepoliaSettings(settings)
   if (!commit) throw new Error('Refused: contracts.json names no commit. Export it without changes')
   const path = recordPath(folder, copy, settings.version)
@@ -111,7 +112,7 @@ export async function deployToBaseSepolia(options) {
 
   let receipts = {}
   if (record) {
-    requireSamePlan(record, { plan, copy, commit })
+    requireSamePlan(record, { plan, copy, commit, bundleSha256 })
     receipts = await settle(node, plan, record.attempts, times)
   } else {
     await requireNoOtherVault(node, settings, contracts, start, tag)
@@ -149,7 +150,7 @@ export async function deployToBaseSepolia(options) {
       'Refused: the deployer has sent something in the meantime. Nothing was sent now'
     )
   }
-  record ??= createRecord(path, { plan, copy, commit })
+  record ??= createRecord(path, { plan, copy, commit, bundleSha256 })
   for (const step of steps) {
     // The vault comes last. Without it the others are only code that belongs to nobody.
     if (step.name === 'vault') await compareDone(node, plan, contracts, receipts)
@@ -181,9 +182,11 @@ export async function checkBaseSepolia({ node, copy, settings, bundle, record, n
   }
   const { isFinal, missing } = await finality(node, record)
   const tag = hex(Number(await rpc(node, 'eth_blockNumber')))
-  const { contracts, releases } = bundle
+  const { contracts, releases, commit } = bundle
   const running = await checkRecord(node, settings, contracts, record, { now, releases, tag })
-  say(`Built from commit ${record.commit}`)
+  // The code was compared with this bundle. Nothing on the chain shows the commit that the record names.
+  say(`Compared with the build of commit ${commit}`)
+  if (record.commit !== commit) say(`The record names another commit: ${record.commit}`)
   say(
     `Checked at block ${Number(tag)}: vault ${record.addresses.vault}, release ${running.release}`
   )
@@ -231,10 +234,16 @@ export async function openCommand(values) {
   const standIn = values['stand-in']
   if (standIn && !values.copy)
     throw new Error('Refused: --stand-in is only for a copy, with --copy')
-  const file = JSON.parse(readFileSync(values.settings, 'utf8'))
+  const bytes = readFileSync(values.settings)
+  const file = JSON.parse(bytes.toString('utf8'))
   const settings = checkBaseSepoliaSettings(standIn ? withStandIn(file, standIn) : file)
   const sign = values.send ? castSigner(keystoreOptions(values)) : undefined
   const bundle = readBundle()
+  if (sha256(bytes) !== bundle.settingsSha256) {
+    throw new Error(
+      'Refused: the settings file is not the one of the commit in contracts.json. Change it in the repository, and export again'
+    )
+  }
   const { copy, send } = values
   const node = await openBaseSepolia(process.env[RPC_VARIABLE], copy)
   return { node, copy, send, settings, bundle, sign, confirm: confirmOnTerminal, say: console.log }

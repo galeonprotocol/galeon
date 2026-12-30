@@ -4,7 +4,8 @@
 // The route for Base Sepolia on a local chain that looks like it: what it does, and what it refuses before
 // anything is sent. `resume.test.mjs` has what happens after that. Run it with `pnpm local:test`.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 
@@ -183,6 +184,20 @@ test('the check compares the record, and says whether the deployment is final', 
   ]) {
     await assert.rejects(check(change), expected)
   }
+  // The record and the settings agree on a deployer that sent nothing.
+  const settings = { ...options.settings, deployer: OTHER }
+  const another = /Another account than the deployer in the record created hash2/
+  await assert.rejects(check({ deployer: OTHER }, { settings }), another)
+
+  // It names the commit of the build that it compared, and a record that names another one.
+  text.length = 0
+  await check()
+  assert.equal(text[0], 'Compared with the build of commit ' + options.bundle.commit)
+  assert.equal(text.join('\n').includes('another commit'), false)
+  const commit = 'c1'.repeat(20)
+  await check({ commit })
+  assert.ok(text.includes('The record names another commit: ' + commit))
+
   const { hash } = await rpc(copy.url, 'eth_getBlockByNumber', '0x1', false)
   const earlier = { deploymentBlock: 1, deploymentBlockHash: hash }
   await assert.rejects(check(earlier), /vault deploymentBlock/)
@@ -313,6 +328,24 @@ test('it refuses a keystore of another account, and one that does not open', asy
   await assert.rejects(deployment.run({ sign: missing }), /cast did not sign. Nothing was sent/)
   assert.equal(await copy.count(deployment.deployer), 0)
   assert.deepEqual(readRecord(pathOf(deployment)).attempts, {})
+})
+
+test('the commands only take the settings file of their bundle', () => {
+  const { BASE_SEPOLIA_RPC_URL: _, ...env } = process.env
+  const right = join(copy.bundleFolder, 'settings.base-sepolia.json')
+  const changed = join(copy.work, 'changed.json')
+  const file = JSON.parse(readFileSync(right, 'utf8'))
+  writeFileSync(changed, JSON.stringify({ ...file, version: 2 }, null, 2) + '\n')
+  for (const [command, ...more] of [['deploy.mjs'], ['upgrade.mjs', '--release', '2']]) {
+    const run = (settings) => {
+      const args = ['--network', 'base-sepolia', '--settings', settings, ...more]
+      return spawnSync('node', [join(copy.bundleFolder, command), ...args], {
+        ...{ env, encoding: 'utf8' },
+      }).stderr
+    }
+    assert.match(run(changed), /settings file is not the one of the commit in contracts.json/)
+    assert.match(run(right), /^Set BASE_SEPOLIA_RPC_URL/) // the next thing that is missing
+  }
 })
 
 test('a copy behind https is refused as Base Sepolia', async () => {

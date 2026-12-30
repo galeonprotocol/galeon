@@ -50,18 +50,22 @@ export const RELEASE = 1
 /** Where a proxy keeps the address of its code, from ERC-1967. */
 const IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc'
 
+export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
+
 /**
  * What contracts.json has: the compiled contracts, later releases for a rehearsal, and the commit they come
  * from, which is null for a build with uncommitted changes. The hashes in the file must be those of its
- * code, so a damaged file is refused. They can't show that someone changed both.
+ * code, so a damaged file is refused. They can't show that someone changed both. `sha256` is the hash of the
+ * whole file.
  */
 export function readBundle(folder = here) {
-  const bundle = JSON.parse(readFileSync(join(folder, 'contracts.json'), 'utf8'))
+  const file = readFileSync(join(folder, 'contracts.json'))
+  const bundle = { ...JSON.parse(file.toString('utf8')), sha256: sha256(file) }
   const releases = Object.entries(bundle.releases ?? {})
   for (const [name, contract] of [...Object.entries(bundle.contracts), ...releases]) {
     const bytes = Buffer.from(contract.creationCode.slice(2), 'hex')
     if (
-      createHash('sha256').update(bytes).digest('hex') !== contract.creationCodeSha256 ||
+      sha256(bytes) !== contract.creationCodeSha256 ||
       keccak(contract.creationCode) !== contract.creationCodeKeccak256 ||
       keccak(contract.runtimeCode) !== contract.runtimeCodeKeccak256
     ) {
@@ -366,7 +370,7 @@ async function runningCode(url, record, tag) {
   return { release: found.release, address: found.address }
 }
 
-/** Each transaction in the record created its contract, and the vault's is in the recorded block. */
+/** The deployer in the record sent each transaction, it created its contract, and the vault's is in the recorded block. */
 async function compareTransactions(url, record) {
   for (const name of Object.keys(record.addresses)) {
     if (name === 'token' && !record.tokenIsTest) continue
@@ -374,6 +378,9 @@ async function compareTransactions(url, record) {
     const receipt = hash && (await rpc(url, 'eth_getTransactionReceipt', hash))
     if (receipt?.status !== '0x1' || !same(receipt.contractAddress, record.addresses[name])) {
       throw new Error('The record has another transaction: ' + name)
+    }
+    if (!same(receipt.from, record.deployer)) {
+      throw new Error('Another account than the deployer in the record created ' + name)
     }
     if (name === 'vault' && Number(receipt.blockNumber) !== record.deploymentBlock) {
       throw new Error('The record has another deploymentBlock')

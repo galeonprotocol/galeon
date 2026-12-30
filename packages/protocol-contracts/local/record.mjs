@@ -47,8 +47,8 @@ export function saveRecord(path, record) {
   renameSync(path + '.new', path)
 }
 
-/** The first version of the record, with the plan. It fails if one exists. */
-export function createRecord(path, { plan, copy, commit }) {
+/** The first version of the record, with the plan. It fails if one exists. `bundleSha256` is of contracts.json. */
+export function createRecord(path, { plan, copy, commit, bundleSha256 }) {
   const { settings, at, steps } = plan
   const { token: _, ...rest } = settings
   const record = {
@@ -56,6 +56,7 @@ export function createRecord(path, { plan, copy, commit }) {
     network: networkOf(copy),
     status: UNFINISHED,
     commit,
+    bundleSha256,
     ...rest,
     firstNonce: steps[0].nonce,
     addresses: at,
@@ -75,9 +76,9 @@ export function addAttempt(path, name, hash) {
 }
 
 /** Refuses to continue a deployment with anything that differs from its start. */
-export function requireSamePlan(record, { plan, copy, commit }) {
+export function requireSamePlan(record, { plan, copy, commit, bundleSha256 }) {
   const { token, ...rest } = plan.settings
-  const planned = { network: networkOf(copy), commit, ...rest }
+  const planned = { network: networkOf(copy), commit, bundleSha256, ...rest }
   for (const [name, value] of Object.entries(planned)) {
     if (!same(record[name], value)) {
       throw new Error(`Refused: the deployment in the record was started with another ${name}`)

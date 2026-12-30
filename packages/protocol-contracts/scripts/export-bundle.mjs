@@ -228,6 +228,9 @@ const write = (name, value) =>
 write('contracts.json', {
   about: 'Test assets only. Not audited. Made by scripts/export-bundle.mjs. Never edit it by hand.',
   commit,
+  settingsSha256: createHash('sha256')
+    .update(readFileSync(join(root, 'local/settings.base-sepolia.json')))
+    .digest('hex'),
   compiler: `Solidity ${COMPILER.version}, EVM version ${COMPILER.evmVersion}, optimizer on with ${COMPILER.optimizer.runs} runs`,
   contracts,
   releases: {
