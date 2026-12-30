@@ -32,5 +32,5 @@ const start: StartEngine = async ({ engine, arkworksUrl, threads }) => {
 
 const session = new ProvingSession(start)
 self.onmessage = async ({ data }: MessageEvent<ProveMessage>) => {
-  self.postMessage(await session.answer(data, () => self.postMessage({ proving: true })))
+  self.postMessage(await session.answer(data, (news) => self.postMessage(news)))
 }

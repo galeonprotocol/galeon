@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "warning": "Throwaway test keys. Whoever made them could forge proofs. Test assets only.",
+  "curve": "bls12381",
+  "proofSystem": "groth16",
+  "scalarField": "52435875175126190479447740508185965837690552500527637822603658699938581184513",
+  "hash": {
+    "name": "poseidon",
+    "sbox": 5,
+    "fullRounds": 8,
+    "partialRounds": 56,
+    "inputs": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "constantsSha256": "f4b8198026f44b93c45e05c59e78cf26b31633d65a3a4ae57cb4fd0d8d90c71d"
+  },
+  "shapes": {
+    "deposit": {
+      "signals": [
+        "outputCommitment",
+        "tokenId",
+        "value",
+        "context"
+      ],
+      "r1csSha256": "7a713e453900fc34e1de8ee8e4c5dd63469825d49a887724efb5e1d97763056f",
+      "wasmSha256": "8f8016a03a4e4803daf9383497622c6ab18484e07767dbb17ac6238c9f6da56a",
+      "zkeySha256": "6e5d3aed6a2a587a8de95b5833a327419c83ac389cee9b7cef3da69f77065e87",
+      "verificationKeySha256": "5730944435fc432743bab33bf3e07a54643aeb4d261a3700ce0a7e20c8aed8e1"
+    },
+    "transact_1x1": {
+      "signals": [
+        "nullifierHashes[0]",
+        "outputCommitments[0]",
+        "stateRoot",
+        "keystoreRoot",
+        "associationSetRoot",
+        "amountOut",
+        "tokenIdOut",
+        "context"
+      ],
+      "r1csSha256": "f3a5fdd79453d46bb15301d01a2180f23870b99886d1197068893d25abc385d1",
+      "wasmSha256": "2e7f5c15b4a8d1f82c491f478c7a214f2ff934b3a69aeac72ba9bd891b7c58a3",
+      "zkeySha256": "5d879f44593512ffef3921550356fba5eb9964db26128b8e2c05f109d1b822d9",
+      "verificationKeySha256": "c04720a62a6f4aac97b24b5533f95fe99ae61b230ec6097a75cb072bbba7fdc3"
+    },
+    "publicReturn": {
+      "signals": [
+        "nullifierHash",
+        "commitment",
+        "keystoreRoot",
+        "ownerAddress",
+        "value",
+        "tokenId",
+        "label"
+      ],
+      "r1csSha256": "33a612b1bdd0af8079fce2adf753304eeace509d5c1604c66edea7b80de6cb72",
+      "wasmSha256": "75d68d8f2731b636548feda6616e709ebfd52e6adeba82323cd62e0a72181f2b",
+      "zkeySha256": "e2b2332190a88f16a89aa06321e6dbe6248d682a63c864375a606b31ff7d0d2f",
+      "verificationKeySha256": "1103f65f6b8d890fa5a88270390e233bd133e2eb53f0ee6182712f8b6f7501c3"
+    }
+  },
+  "trees": {
+    "noteLeafTag": "19400509802338060149895130573397111920411781817193903632279402873440380504273",
+    "state": {
+      "kind": "LeanIMT",
+      "maxDepth": 22,
+      "maxLeaves": 4194304
+    },
+    "keystore": {
+      "kind": "LeanIMT",
+      "maxDepth": 18,
+      "maxLeaves": 262144
+    },
+    "approvedLabels": {
+      "kind": "LeanIMT",
+      "maxDepth": 18,
+      "maxLeaves": 262144
+    }
+  },
+  "envelope": {
+    "version": 2,
+    "kem": 1,
+    "bytes": 314
+  }
+}

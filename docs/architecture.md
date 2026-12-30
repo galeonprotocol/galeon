@@ -11,6 +11,7 @@ galeon/
 ├── apps/
 │   ├── site/                # Public site (exists)
 │   ├── app/                 # Recipient wallet (exists, simulated vault)
+│   ├── relay/               # Sends calls with the gas sponsored (exists)
 │   └── dashboard/           # Organization dashboard (planned)
 ├── packages/
 │   ├── wallet-core/         # Wallet logic (exists)
@@ -18,6 +19,7 @@ galeon/
 │   ├── circuits/            # Proof circuits and test keys (exists)
 │   ├── prover/              # Rust/WebAssembly prover (exists)
 │   ├── protocol-contracts/  # Contracts, separate authorship (exists)
+│   ├── vault-abi/           # Generated ABI of the test vault (exists)
 │   ├── eslint-config/       # Shared lint rules (exists)
 │   └── 0xbow/               # Upstream reference, uninitialized
 ├── research/2027/           # Feasibility runs
@@ -35,6 +37,14 @@ galeon/
   sit behind separate interfaces, so a contract or a new design replaces one part.
 - **`apps/dashboard`** will be the tool organizations use to send payouts and
   look after the accounts they manage for recipients.
+- **`apps/relay`** sends people's registrations and withdrawals to the first test
+  vault on Base Sepolia, so nobody needs ETH. Each call goes as an ERC-4337 user
+  operation from one relay account, and Pimlico's paymaster pays the gas. It
+  can't change a withdrawal, because the vault binds the amount and destination
+  into the proof. Anyone may send a call to the vault, so the relay is a
+  convenience and people can go around it. Its
+  [README](../apps/relay/README.md) says what the relay, the bundler and the
+  paymaster can each see.
 
 ### Rules for the MVP
 
@@ -82,6 +92,8 @@ reworking it:
 - **`packages/protocol-contracts`** is the contract workspace. Only the
   designated contract author writes code there, in an isolated checkout, as
   [CONTRIBUTING.md](../CONTRIBUTING.md) describes. Other work doesn't open it.
+- **`packages/vault-abi`** is the ABI of the first test vault, for the app and
+  the relay. The contract workspace generates it, so nobody edits it by hand.
 - **`packages/0xbow`** is the upstream submodule, kept for reference and left
   uninitialized. Nothing builds from it, and the new contracts are not derived
   from it.

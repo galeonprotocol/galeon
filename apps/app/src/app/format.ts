@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Reads what people type, and writes amounts and addresses the way they are shown.
+import { keccak } from '@galeon/wallet-core'
 import { ADDRESS_LIMIT } from '../vault/vault.js'
 
 /** USDC has six decimals. */
@@ -22,9 +23,22 @@ export function formatAmount(value: bigint): string {
   return decimals ? `${whole},${decimals.padEnd(2, '0')}` : whole
 }
 
+/** ERC-55: the capitals of an address say whether a character was mistyped. */
+function hasGoodCapitals(digits: string): boolean {
+  const lower = digits.toLowerCase()
+  // Many places write addresses in one case, and those carry no check.
+  if (digits === lower || digits === digits.toUpperCase()) return true
+  const hash = keccak(new TextEncoder().encode(lower))
+  return [...lower].every((digit, i) => {
+    const high = ((hash[i >> 1] >> (i % 2 ? 0 : 4)) & 15) > 7
+    return digits[i] === (high ? digit.toUpperCase() : digit)
+  })
+}
+
 export function parseAddress(text: string): bigint | undefined {
-  if (!/^0x[0-9a-f]{40}$/i.test(text.trim())) return undefined
-  const address = BigInt(text.trim())
+  const digits = /^0x([0-9a-f]{40})$/i.exec(text.trim())?.[1]
+  if (!digits || !hasGoodCapitals(digits)) return undefined
+  const address = BigInt(`0x${digits}`)
   return address > 0n ? address : undefined
 }
 

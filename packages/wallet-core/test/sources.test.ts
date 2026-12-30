@@ -5,6 +5,7 @@ import {
   type WalletEvent,
   MemoryEventSource,
   Trees,
+  reconcile,
   restore,
   snapshot,
   vaultStateOf,
@@ -87,6 +88,7 @@ describe('compare all deposit fields across sources', () => {
         {
           at: { height: dep.height, tx: dep.tx, index: dep.index, slot: 0 },
           reason: 'sources disagree',
+          mine: true,
         },
       ])
       expect(wallet.notes).toEqual(s.original.slice(1))
@@ -102,5 +104,26 @@ describe('compare all deposit fields across sources', () => {
     expect(wallet.setAside.map((x) => x.at.tx)).toEqual([log[second].tx])
     expect(wallet.notes).toEqual([s.original[0], ...s.original.slice(2)])
     expect(wallet.summary.balance).toBe(400_000n)
+  })
+})
+
+describe('compare registered keys across sources', () => {
+  const both = (primary: readonly WalletEvent[], mirror: readonly WalletEvent[]) =>
+    reconcile(CONFIG, primary, mirror, checkpoint, { finalState: vaultStateOf(Trees.of(log), log) })
+  const other = 'ab'.repeat(32)
+
+  it('disputes nothing when they agree', async () => {
+    expect((await both(log, structuredClone(log))).disputed.size).toBe(0)
+  })
+
+  it('disputes a viewing key only one source reports, whichever it is', async () => {
+    // Someone else's key, reported differently by the two sources.
+    const { owner } = s.others[0]
+    const i = log.findIndex((e) => e.kind === 'key' && e.owner === owner)
+    const name = `${log[i].tx}:${log[i].index}`
+    const bent = edit(i, { pub: other })
+    expect([...(await both(log, bent)).disputed]).toEqual([name])
+    expect([...(await both(bent, log)).disputed]).toEqual([name])
+    expect([...(await both(log, edit(i, { owner: 5n }))).disputed]).toEqual([name])
   })
 })

@@ -49,12 +49,15 @@ export interface DepositEvent extends EventPosition {
   readonly funder: bigint
   readonly token: bigint
   readonly value: bigint
-  readonly context: bigint
+  readonly context?: bigint
   readonly outputs: readonly OutputLeaf[]
   readonly envelopes: readonly string[]
   readonly aspEnvelope: string
-  /** Public signals of the deposit proof, as decimal strings. */
-  readonly publicSignals: readonly string[]
+  /**
+   * Public signals of the proof, as decimal strings, with its `context`. Both are missing when
+   * the event was read from a vault, whose events don't repeat them: it checked the proof.
+   */
+  readonly publicSignals?: readonly string[]
 }
 
 export type TransactShape = 'transact_1x1' | 'transact_1x5'
@@ -63,10 +66,11 @@ export interface TransactEvent extends EventPosition {
   readonly kind: TransactShape
   readonly nullifier: bigint
   readonly amountOut: bigint
-  readonly context: bigint
+  readonly context?: bigint
   readonly outputs: readonly OutputLeaf[]
   readonly envelopes: readonly string[]
-  readonly publicSignals: readonly string[]
+  /** As in a deposit. */
+  readonly publicSignals?: readonly string[]
 }
 
 /** A label admitted to the association set. `leaf` is `H(label)`. */
@@ -75,8 +79,15 @@ export interface AdmitEvent extends EventPosition {
   readonly leaf: bigint
 }
 
+/** A note taken out in the open by its owner. It makes no new note. */
+export interface ExitEvent extends EventPosition {
+  readonly kind: 'exit'
+  readonly nullifier: bigint
+}
+
 export type OperationEvent = DepositEvent | TransactEvent
-export type WalletEvent = KeyEvent | ReceiptEvent | DepositEvent | TransactEvent | AdmitEvent
+export type WalletEvent =
+  KeyEvent | ReceiptEvent | DepositEvent | TransactEvent | ExitEvent | AdmitEvent
 
 /** Reads finalized events of one vault, oldest first, heights `from..to` inclusive. */
 export interface EventSource {
@@ -107,10 +118,16 @@ export const isSpend = (e: WalletEvent): e is TransactEvent =>
 
 export const operations = (log: readonly WalletEvent[]): OperationEvent[] => log.filter(isOperation)
 export const spends = (log: readonly WalletEvent[]): TransactEvent[] => log.filter(isSpend)
+/** Nullifier of every spent note, in order, whether by a transaction or by a public exit. */
+export const spentNullifiers = (log: readonly WalletEvent[]): bigint[] =>
+  log.flatMap((e) => (isSpend(e) || e.kind === 'exit' ? [e.nullifier] : []))
 export const outputLeaves = (log: readonly WalletEvent[]): OutputLeaf[] =>
   operations(log).flatMap((e) => e.outputs)
 
-/** Latest key record of each owner, in order of first registration. */
+/**
+ * Latest key record of each owner, in order of first registration. Whoever pays an owner reads the
+ * viewing key from the vault.
+ */
 export function latestKeys(log: readonly WalletEvent[]): KeyEvent[] {
   const map = new Map<bigint, KeyEvent>()
   for (const e of log) if (e.kind === 'key') map.set(e.owner, e)

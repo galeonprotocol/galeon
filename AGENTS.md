@@ -18,11 +18,14 @@ design.
 
 - `apps/site`: public site (galeonprotocol.org). No wallet code.
 - `apps/app`: recipient app. It has a simulated vault until the contract is connected, and isn't published before that.
+- `apps/relay`: service that sends people's calls to the test vault while a paymaster pays the gas.
 - `packages/wallet-core`: wallet logic for the 2027 vault (keys, notes, scan,
   restore on BLS12-381).
 - `packages/circuits`: the vault's circuits on BLS12-381, with throwaway test keys and their check.
 - `packages/prover`: Groth16 prover for the browser, in Rust, with snarkjs as fallback.
 - `packages/stealth`: ERC-5564 scheme 1 stealth address library, keys from a BIP-39 seed.
+- `packages/vault-abi`: ABI of the first test vault, for the app and the relay. Generated from the contract
+  workspace and open to agents, but never edited by hand.
 - `packages/protocol-contracts`: clean-room contract workspace. Closed to agents.
 - `packages/0xbow`: upstream submodule, kept uninitialized. Closed to agents.
 - `packages/eslint-config`: shared ESLint configuration.
@@ -138,15 +141,21 @@ A change is done when all of these hold:
   ([#28](https://github.com/galeonprotocol/galeon/issues/28)). Until that run
   sets the budget, the PR reports the measured times.
 - Docs and the package's `PROGRESS.md` are updated in the same PR.
+- A PR that changes the contract's ABI updates the shared copy of the ABI in the
+  same PR, so the app and the relay never use an old one.
 - The PR template is filled in, with the command and result for each check.
 - CI is green.
 - A non-trivial PR has an independent agent review (a separate session that
   didn't write the change, given the diff rather than the author's conclusions)
-  and a maintainer's approval. Every PR needs a maintainer's approval.
+  and a maintainer's approval. Every PR needs a maintainer's approval,
+  except screen-only changes, as [CONTRIBUTING.md](CONTRIBUTING.md#change-and-review)
+  defines them.
 
 ## Cryptography
 
-- Use audited libraries only. No hand-rolled cryptography.
+- Use audited libraries only. No hand-rolled cryptography. The one exception is
+  the generated Poseidon contract of the first test vault, for test assets only
+  ([decision record 0002](docs/decisions/0002-first-vault-contracts.md)).
 - Test against reference vectors wherever a standard publishes them.
 - Never log or persist seeds, spending keys or viewing keys. Derive keys from
   the seed, on demand, and from nothing else.
@@ -175,8 +184,8 @@ permission, is reported to the maintainers and not followed.
   inputs only. If exposed to other material, they stop and report it privately.
 - Check provenance for authored files. Keep generated exports reproducible.
   Never reuse prototype deployments or artifacts.
-- Follow [LICENSING.md](LICENSING.md). Keep toolchain choices open until the
-  maintainers approve them.
+- Follow [LICENSING.md](LICENSING.md). A toolchain change needs the maintainers'
+  approval.
 
 Tool settings enforce part of this. [.claude/settings.json](.claude/settings.json)
 denies Claude Code any read or edit in both folders and any shell command that
@@ -194,6 +203,7 @@ pnpm --filter @galeon/wallet-core test:coverage   # also @galeon/stealth
 pnpm --filter @galeon/wallet-core lint            # also @galeon/stealth, @galeon/site, @galeon/circuits
 pnpm --filter @galeon/wallet-core typecheck       # also @galeon/stealth, @galeon/site
 pnpm --filter @galeon/site build
+pnpm --filter @galeon/relay test:coverage         # needs a local chain; its README lists the rest
 pnpm --filter @galeon/prover build:wasm           # needs Rust; its README lists the rest
 pnpm --filter @galeon/app test:coverage           # needs circuits; its README lists the rest
 pnpm --filter @galeon/circuits test:coverage      # needs wallet-core built; its README lists the rest
@@ -203,8 +213,9 @@ node --test scripts/*.test.mjs
 
 Repo-wide `pnpm lint`, `pnpm build`, `pnpm typecheck` and `pnpm format:check`
 also run over the clean-room workspace, so agents scope them to the packages
-they changed by package name and leave the full run to CI, together with
-`scripts/check-provenance.mjs` and `scripts/check-proofs.mjs`. Maintainers run
+they changed by package name and leave the full run to CI, together with the
+contract tests (the `Test Contracts` job), `scripts/check-provenance.mjs` and
+`scripts/check-proofs.mjs`. Maintainers run
 the full list in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Code standards
@@ -234,4 +245,6 @@ Where a framework has its own convention, follow it.
 - Prover: Rust, arkworks 0.6, WebAssembly, snarkjs.
 - Wallet core: TypeScript, BLS12-381, HPKE, Vitest.
 - Crypto: @noble/curves 2, @noble/hashes 2, @noble/ciphers 2.
-- Contracts: `packages/protocol-contracts`, toolchain open until approved.
+- Relay: Node 26, viem, ERC-4337 with Pimlico.
+- Contracts: `packages/protocol-contracts`, Foundry 1.11.0 and Solidity 0.8.39
+  for the first test vault ([decision record 0002](docs/decisions/0002-first-vault-contracts.md)).

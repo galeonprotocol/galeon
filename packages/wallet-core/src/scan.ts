@@ -10,7 +10,7 @@ import {
   lineageReasonOf,
 } from './envelope.js'
 import { WalletError, check } from './errors.js'
-import { type OperationEvent, type WalletEvent, operations, spends } from './events.js'
+import { type OperationEvent, type WalletEvent, operations, spentNullifiers } from './events.js'
 import type { WalletKeys } from './keys.js'
 import { H } from './field.js'
 import { type Note, NO_SOURCE, nullifier, precommitment, sameSource } from './notes.js'
@@ -47,12 +47,24 @@ export interface FoundNote {
    * a transfer from another owner, or a deposit none of the wallet's accounts funded.
    */
   readonly received: boolean
+  /**
+   * True if it came out of spending another of the wallet's notes in the same event. The note's
+   * own `parent` proves nothing, because whoever pays writes it.
+   */
+  readonly change: boolean
+  /** Value of the note its change chain starts from: its own, unless it is change. */
+  readonly startValue: bigint
 }
 
 /** An envelope the wallet can't use. The reason is a fixed code and holds no contents. */
 export interface SetAsideEnvelope {
   readonly at: EnvelopeAt
   readonly reason: string
+  /**
+   * True if it opened with this wallet's key, so someone meant it for this person. Otherwise
+   * nobody can say who it was for.
+   */
+  readonly mine: boolean
 }
 
 export interface ScanResult {
@@ -210,9 +222,15 @@ export async function scan(
   for (const { e, slot, job } of pending) {
     const at = { height: e.height, tx: e.tx, index: e.index, slot }
     const out = typeof job === 'number' ? settle(() => classify(cx, e, slot, opened[job])) : job
-    if (out.kind === 'set aside') setAside.push({ at, reason: out.reason })
+    const mine = typeof job === 'number'
+    if (out.kind === 'set aside') setAside.push({ at, reason: out.reason, mine })
     if (out.kind !== 'note') continue
     const cm = e.outputs[slot].cm
+    // Both have the same nullifier, so the second can never be spent and must not count.
+    if (byCommitment.has(cm)) {
+      setAside.push({ at, reason: 'repeated note', mine })
+      continue
+    }
     const f = { note: out.note, commitment: cm, at, ...linked(out, e, byCommitment, nk) }
     found.push(f)
     byCommitment.set(cm, f)
@@ -229,18 +247,22 @@ function linked(
   e: OperationEvent,
   byCommitment: ReadonlyMap<bigint, FoundNote>,
   nk: bigint
-): Pick<FoundNote, 'provenance' | 'received'> {
+): Omit<FoundNote, 'note' | 'commitment' | 'at'> {
   const { note, provenance, received } = out
-  if (note.parent === 0n) return { provenance, received }
+  const start = { change: false, startValue: note.value }
+  if (note.parent === 0n) return { provenance, received, ...start }
   const parent = byCommitment.get(note.parent)
   const spendsParent = e.kind !== 'deposit' && e.nullifier === nullifier(nk, note.parent)
-  const chained = parent && spendsParent ? parent.received : true
-  if (!provenance.verified) return { provenance, received: chained }
-  if (!parent || !spendsParent) return { provenance: unverified('parent'), received: chained }
-  if (!sameSource(note.source, parent.note.source)) {
-    return { provenance: unverified('source'), received: chained }
+  if (!parent || !spendsParent) {
+    const reason = provenance.verified ? unverified('parent') : provenance
+    return { provenance: reason, received: true, ...start }
   }
-  return { provenance: parent.provenance, received: chained }
+  const chain = { received: parent.received, change: true, startValue: parent.startValue }
+  if (!provenance.verified) return { provenance, ...chain }
+  if (!sameSource(note.source, parent.note.source)) {
+    return { provenance: unverified('source'), ...chain }
+  }
+  return { provenance: parent.provenance, ...chain }
 }
 
 const unverified = (reason: string): Provenance => ({ verified: false, reason })
@@ -282,7 +304,7 @@ export function summarize(
   log: readonly WalletEvent[],
   found: readonly FoundNote[]
 ): WalletSummary {
-  const published = new Set(spends(log).map((e) => e.nullifier))
+  const published = new Set(spentNullifiers(log))
   const nk = keys.nk
   const rows = found.map(({ note, commitment, provenance }) => {
     const nf = nullifier(nk, commitment)

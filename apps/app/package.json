@@ -9,6 +9,8 @@
   },
   "scripts": {
     "circuits": "node scripts/circuits.mjs",
+    "fonts": "node scripts/fonts.mjs",
+    "organisation": "tsx scripts/organisation.ts",
     "dev:demo": "vite",
     "build:demo": "vite build",
     "preview": "vite preview",
@@ -19,6 +21,7 @@
     "clean": "rm -rf dist public coverage"
   },
   "dependencies": {
+    "@fontsource/atkinson-hyperlegible-next": "6.0.0",
     "@galeon/prover": "workspace:*",
     "@galeon/wallet-core": "workspace:*",
     "@scure/bip39": "2.5.0",
@@ -29,7 +32,9 @@
     "@galeon/eslint-config": "workspace:*",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.1.2",
+    "micro-eth-signer": "0.21.0",
     "playwright-core": "1.66.1",
+    "tsx": "4.23.16",
     "typescript": "6.0.3",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
