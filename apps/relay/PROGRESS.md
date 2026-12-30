@@ -12,16 +12,18 @@
 - Open requests finish when the host stops the relay.
 - End-to-end tests with the real EntryPoint, Pimlico's bundler and its paymaster contract on a local chain.
 
+- Every setting for Railway and for the first test vault, and a second set of limits for a demo day. Tests start the relay with both.
+
 ## Not done
 
-- Not deployed. The settings a maintainer creates are in the [README](README.md#settings-to-create).
+- Not deployed. The [launch guide](../../docs/launch-test-network.md) has the steps, and the README [every variable](README.md#every-variable-for-the-test-vault).
 - Not run against Pimlico's service. The test for it needs a key, so it is skipped by default.
-- Not run on Railway. Its client header has to be [checked there](README.md#limit-by-client) before the limit by client is turned on.
+- Not run on Railway. Its client header has to be [checked there](README.md#check-the-header-first) before the limit by client is turned on.
 - Not run on Vercel. `vercel.json` and `api/relay.js` follow its documentation.
-- The vault's ABI is in `packages/vault-abi`, but the relay hasn't been run with it or measured the gas of the vault's calls, so the limits in `.env.example` are placeholders.
+- The relay sent the vault's calls on a local copy of Base Sepolia, paid from a test account. Their gas through Pimlico isn't measured, so the gas and money limits are placeholders.
 - No security review.
 
 ## Next
 
-- Configure the vault's functions once its ABI is published, then measure their gas and set the limits.
-- Connect the recipient app.
+- Deploy it, measure the gas of the vault's calls and set the limits.
+- Keep the records in a database before testers outside the team use it.

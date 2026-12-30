@@ -3,9 +3,9 @@
 Sends people's registrations and withdrawals to the first test vault on Base Sepolia, while a
 paymaster pays the gas. People never need ETH.
 
-It is for test networks only, hasn't been deployed and has had no security review. The vault's
-contract is written but not deployed. Its functions come from configuration, and the tests use a
-neutral published contract.
+It is for test networks only and has had no security review. The vault's functions come from
+configuration, and the tests use a neutral published contract. The [launch guide](../../docs/launch-test-network.md)
+puts it online with the app.
 
 Anyone may send a withdrawal to the vault, because its proof fixes the amount and the destination.
 The relay therefore can't change either. It can refuse a call, and then someone else can send it.
@@ -128,16 +128,57 @@ Pimlico counts credits for each request, and its [free plan](https://docs.pimlic
 
 The functions of the first test vault, with these caps, are in
 [`relay-functions.json`](../../packages/vault-abi/relay-functions.json). `RELAY_FUNCTIONS` takes it on one
-line.
+line, as the [table](#every-variable-for-the-test-vault) shows.
 
 The first two belong to each function in `RELAY_FUNCTIONS`, so one function can't use up what another one
 needs. After them the answer is `daily_limit`, for everyone, until the next day (UTC). Past the third, the
 relay reads the outcome from the chain, through the RPC node. No request to Pimlico is repeated by itself,
 so the caps count all of them except one credit for the check at each start.
 
-The values in `.env.example` add up to 31,400 credits a day, or 973,400 in 31 days. They allow 15 paid calls
-a day, so raise them for a day with more, and lower them after it. The relay checks what it can before it
-asks for a price, and remembers for 10 minutes a call that needed too much gas.
+The usual values add up to 31,400 credits a day, or 973,400 in 31 days. They allow 6 registrations, 6 private
+withdrawals and 3 public returns a day. The relay checks what it can before it asks for a price, and remembers
+for 10 minutes a call that needed too much gas.
+
+### A demo day
+
+[`settings/demo-day.json`](settings/demo-day.json) has a second set, for a day on which up to 40 people try the
+app. It changes four variables and allows 40 registrations, 40 private withdrawals and the same 3 public returns:
+
+|                             |  Usual | Demo day |
+| --------------------------- | -----: | -------: |
+| Quotes a day, at 410        |     40 |      108 |
+| Paid calls a day, at 800    |     15 |       83 |
+| Lookups a day, at 10        |    300 |    1,000 |
+| **Credits a day, at most**  | 31,400 |  120,680 |
+| `RELAY_ETH_PER_DAY`         |   0.01 |    0.045 |
+| `RELAY_REQUESTS_PER_MINUTE` |     60 |      120 |
+
+A person who creates a wallet and withdraws once uses one registration and one withdrawal. A second withdrawal,
+or one that spends two payments, uses another.
+
+**It fits the free plan only if the other days are quiet.** With every cap used up every day, a month of 31 days
+with one demo day would need 1,062,680 credits, which is 62,680 too many. So have one demo day a month at most,
+and look at Pimlico's dashboard first: there should be 120,680 credits left for the day and 31,400 for each day
+that remains. If they run out, Pimlico refuses and the relay answers `sponsor_refused`, but nothing is charged,
+because the project has no card.
+
+To turn it on, set these four variables in the host to what the commands print, and deploy once:
+
+```bash
+jq -c .RELAY_FUNCTIONS apps/relay/settings/demo-day.json
+jq -r 'del(.RELAY_FUNCTIONS) | to_entries[] | "\(.key)=\(.value)"' apps/relay/settings/demo-day.json
+```
+
+Pimlico's policy has its own limits, so check that they allow the day's total too. **To go back**, set the same
+four variables to the values of the [table](#every-variable-for-the-test-vault) and deploy again. Do it on the same
+day, or the higher limits stay.
+
+Each deployment restarts the relay, and in memory it then forgets what the day has used. Turning the set on and
+off on one day can therefore cost up to 183,480 credits: the usual caps, the demo's and the usual ones again. Do
+both when nobody is in the middle of a withdrawal.
+
+These numbers come from the caps. How many calls the bundler takes at once from one account hasn't been
+measured, so try it with a few people first.
 
 ### Limit by client
 
@@ -152,11 +193,45 @@ The relay hashes the address with a salt that it makes at start, counts in memor
 after a minute. The address is never logged or stored. Requests without one valid address share one count, so
 don't name a header that holds a list, such as a longer `X-Forwarded-For`.
 
-Before you turn it on, check on the deployed relay that the host sets this header itself, whatever the request
-brings, and that it holds the client's address and not that of a proxy or CDN. On Railway the header is
-`X-Real-IP`. Its [documentation](https://docs.railway.com/networking/public-networking/specs-and-limits) says
-that it identifies the client's address and nothing more, so we couldn't confirm the rest from it. The shared
-limit stays either way.
+On a demo day many phones may share one Wi-Fi network, and then they count as one client. Leave the limit off
+that day, or make the share as large as `RELAY_REQUESTS_PER_MINUTE`.
+
+#### Check the header first
+
+Railway [documents](https://docs.railway.com/networking/public-networking/specs-and-limits) `X-Real-IP` as the
+client's address and says no more. Before you set `RELAY_CLIENT_HEADER`, check that Railway writes it itself,
+whatever the request brings. The relay can't show it, because it never logs a header, so ask a small service that
+sends back what it receives:
+
+1. In the relay's Railway project, add a service from the Docker image `node:26-alpine`. Give it this start
+   command and a generated domain:
+
+   ```bash
+   node -e "require('http').createServer((q,s)=>s.end(JSON.stringify(q.headers,null,1)+'\n')).listen(process.env.PORT)"
+   ```
+
+2. From a computer, ask for your own address, then ask the service twice. The second time, pretend to be someone
+   else:
+
+   ```bash
+   curl -4 https://checkip.amazonaws.com
+   ```
+
+   ```bash
+   curl -4 https://<the service's domain>
+   ```
+
+   ```bash
+   curl -4 -H 'X-Real-IP: 203.0.113.7' https://<the service's domain>
+   ```
+
+3. Open the service's address on a phone that uses mobile data.
+4. Delete the service.
+
+`x-real-ip` is right if both answers to the computer have the computer's own address, `203.0.113.7` never shows,
+and the phone gets a different one. Then set `RELAY_CLIENT_HEADER` to `x-real-ip` and
+`RELAY_CLIENT_REQUESTS_PER_MINUTE` to 20. If any of that fails, or the value is a list, leave both unset. The
+shared limit stays either way.
 
 ## Who sees what
 
@@ -192,19 +267,79 @@ A maintainer creates these. [.env.example](.env.example) lists every variable.
 5. **Hosting.** Either one Node process with `RELAY_STORE=memory`, or a serverless function with
    `RELAY_STORE=redis` and an [Upstash](https://upstash.com/docs/redis/features/restapi) database. In
    memory a restart forgets the day's counts, for money and for credits, so keep one process and deploy
-   rarely, or use Redis there too. The database must not evict keys. A note whose record is lost after it was
+   rarely, or use Redis there too. The first test vault uses one process [on Railway](#on-railway). The database must not evict keys. A note whose record is lost after it was
    sent can stay blocked at the relay.
 6. **RPC URL** for Base Sepolia, from a node that searches events over 100 blocks. The relay checks that when
    it starts. Also the app's exact origins.
 
-On Vercel, make a project with `apps/relay` as its root folder. [vercel.json](vercel.json) has the rest.
-This hasn't been tried yet.
+### On Railway
 
-On Railway, start it with `node apps/relay/dist/node.js` and not through a package manager, which
-[can keep the signal](https://docs.railway.com/deployments/troubleshooting/nodejs-sigterm-handling) from it.
-On `SIGTERM` the relay takes no new connections, finishes the open requests and stops, after 110 seconds at most. Railway gives it
-[no time for that by default](https://docs.railway.com/deployments/deployment-teardown), so set
-`RAILWAY_DEPLOYMENT_DRAINING_SECONDS` to 120. This hasn't been tried yet either.
+The relay is one service, built from the root of this repository, because its lockfile is there. These go in the
+service's settings. There is no file for them here: Railway
+[stopped taking `railway.json`](https://docs.railway.com/config-as-code) for new services, and its replacement
+needs one more dependency.
+
+| Setting        | Value                               | Why                                                                  |
+| -------------- | ----------------------------------- | -------------------------------------------------------------------- |
+| Root directory | `/`                                 | The lockfile and the workspace are there                             |
+| Builder        | Railpack                            | It takes Node 26 and pnpm from `package.json`                        |
+| Build command  | `pnpm --filter @galeon/relay build` | Builds only the relay                                                |
+| Start command  | `node apps/relay/dist/node.js`      | Not a package manager, which [can keep the stop signal][signal]      |
+| Watch paths    | `/apps/relay/**`                    | Other changes would restart it, and it would forget the day's counts |
+| Healthcheck    | TCP                                 | The relay opens its port only if every setting is right              |
+| Replicas       | 1                                   | The records are in its memory                                        |
+| Serverless     | Off                                 | Sleeping would lose the records too                                  |
+| Restart policy | On failure                          |                                                                      |
+
+[signal]: https://docs.railway.com/deployments/troubleshooting/nodejs-sigterm-handling
+
+With the healthcheck, a deployment with a missing or wrong setting fails and the one before it stays. An HTTP
+healthcheck wouldn't pass, because the relay answers 403 to any request without the app's origin.
+
+On `SIGTERM` the relay takes no new connections, finishes the open requests and stops, after 110 seconds at most.
+Railway gives it [no time for that by default](https://docs.railway.com/deployments/deployment-teardown), so the
+table below has a variable for it.
+
+This hasn't been tried on Railway yet. The same build and start commands ran on Linux from a new clone, with Node 26.
+
+### Every variable for the test vault
+
+The file names are from the root of the repository. A maintainer pastes the secrets into Railway, and
+[seals](https://docs.railway.com/variables#sealed-variables) them there so that nobody can read them back.
+
+| Variable                               | Value, or where to find it                                                                             |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `RELAY_CHAIN_ID`                       | `84532`                                                                                                |
+| `RELAY_RPC_URL`                        | `https://base-sepolia-rpc.publicnode.com`                                                              |
+| `RELAY_VAULT_ADDRESS`                  | `addresses.vault` in the public deployment record, and not `vaultCode`                                 |
+| `RELAY_VAULT_ABI`                      | What `jq -c . packages/vault-abi/GaleonVault.json` prints                                              |
+| `RELAY_FUNCTIONS`                      | What `jq -c . packages/vault-abi/relay-functions.json` prints                                          |
+| `RELAY_ORIGINS`                        | `https://app.galeonprotocol.org`                                                                       |
+| `RELAY_PRIVATE_KEY`                    | **Secret.** A new key that nothing else uses, from `echo "0x$(openssl rand -hex 32)"`. It needs no ETH |
+| `RELAY_SENDER`                         | `pimlico`                                                                                              |
+| `PIMLICO_API_KEY`                      | **Secret.** Pimlico's dashboard, under API keys                                                        |
+| `PIMLICO_POLICY_ID`                    | Pimlico's dashboard, under sponsorship policies. It starts with `sp_`. Keep it private too             |
+| `RELAY_STORE`                          | `memory`                                                                                               |
+| `RELAY_REDIS_URL`, `RELAY_REDIS_TOKEN` | Leave out                                                                                              |
+| `RELAY_MAX_GAS`                        | `8000000`                                                                                              |
+| `RELAY_ETH_PER_DAY`                    | `0.01`                                                                                                 |
+| `RELAY_REQUESTS_PER_MINUTE`            | `60`                                                                                                   |
+| `RELAY_LOOKUPS_PER_DAY`                | `300`                                                                                                  |
+| `RELAY_MAX_DATA_BYTES`                 | `8192`                                                                                                 |
+| `RELAY_WAIT_SECONDS`                   | `25`                                                                                                   |
+| `RELAY_CLIENT_HEADER`                  | Leave out until [its check](#check-the-header-first) passes. Then `x-real-ip`                          |
+| `RELAY_CLIENT_REQUESTS_PER_MINUTE`     | Leave out, or `20` together with the header                                                            |
+| `RAILPACK_NODE_VERSION`                | `26`. `package.json` would also allow a later version                                                  |
+| `PORT`                                 | Leave out. Railway sets it                                                                             |
+| `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`  | `120`                                                                                                  |
+
+The gas and money limits haven't been measured with the vault's calls through Pimlico. If the relay answers
+`too_much_gas` to a normal call, raise `RELAY_MAX_GAS`.
+
+### On Vercel
+
+Make a project with `apps/relay` as its root folder, and use Redis. [vercel.json](vercel.json) has the rest. This
+hasn't been tried, and the first test vault doesn't use it.
 
 ## Run it
 
