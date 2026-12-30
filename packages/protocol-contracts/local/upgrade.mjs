@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util'
 
 import { createdAddress, hex, rpc, same, word } from './chain.mjs'
 import { fixedWords, vaultCode } from './deploy.mjs'
-import { nextNonce, readMoney, requireNothingPending } from './network.mjs'
+import { nextNonce, readMoney, requireNothingPending, settledReceipt } from './network.mjs'
 import { readRecord, recordPath, saveRecord } from './record.mjs'
 import { requireMoney, showMoney } from './screen.mjs'
 import { changedSettings, checkBaseSepolia, openCommand, OPTIONS } from './sepolia.mjs'
@@ -55,6 +55,18 @@ async function simulateUpgrade(node, { settings, record, build, address, release
   }
 }
 
+/**
+ * Whether none of these transactions can create its code any more: a final block has used their nonce, for one that
+ * failed or for something else. Then the code needs a new nonce.
+ */
+async function isOver(node, deployer, { nonce, attempts }) {
+  if ((await nextNonce(node, deployer, 'finalized')) <= nonce) return false
+  for (const hash of attempts) {
+    if ((await settledReceipt(node, hash))?.status === '0x1') return false
+  }
+  return true
+}
+
 function showTransaction(say, admin, vault, build, address) {
   say(`Transaction for the upgrade admin, ${admin}:`)
   say('  to     ' + vault)
@@ -86,7 +98,7 @@ export async function prepareUpgrade(options) {
   }
 
   const earlier = record.upgrades?.find((upgrade) => upgrade.release === release)
-  if (earlier) {
+  if (earlier && !(await isOver(node, deployer, earlier))) {
     const plan = planAt(earlier.nonce)
     const receipts = await settle(node, plan, { vaultCode: earlier.attempts }, times)
     if (receipts.vaultCode) return ready(plan.address)
@@ -117,7 +129,7 @@ export async function prepareUpgrade(options) {
   const attempts = earlier?.nonce === step.nonce ? [...earlier.attempts] : []
   const keep = (hash) => {
     attempts.push(hash)
-    // Code of another release with this nonce never arrived, and would have the same address.
+    // Code of another release with this nonce hasn't arrived, and would have the same address.
     const others = (record.upgrades ?? []).filter(
       (upgrade) => upgrade.release !== release && upgrade.nonce !== step.nonce
     )

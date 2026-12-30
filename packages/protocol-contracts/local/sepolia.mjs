@@ -180,16 +180,21 @@ export async function checkBaseSepolia({ node, copy, settings, bundle, record, n
   if (record.network !== (copy ? 'copy-of-base-sepolia' : 'base-sepolia')) {
     throw new Error('The record is for another network: ' + record.network)
   }
-  const { isFinal, missing } = await finality(node, record)
-  const tag = hex(Number(await rpc(node, 'eth_blockNumber')))
+  const { isFinal, missing, latest } = await finality(node, record)
+  const tag = hex(latest)
   const { contracts, releases, commit } = bundle
   const running = await checkRecord(node, settings, contracts, record, { now, releases, tag })
   // The code was compared with this bundle. Nothing on the chain shows the commit that the record names.
   say(`Compared with the build of commit ${commit}`)
   if (record.commit !== commit) say(`The record names another commit: ${record.commit}`)
+  for (const { release, address } of running.notCompared) {
+    say(
+      `Not compared: release ${release} at ${address}. The vault doesn't run it, and none of its transactions is on the chain`
+    )
+  }
   const kind = releases?.[running.release]?.isRehearsal ? ', only for a rehearsal' : ''
   say(
-    `Checked at block ${Number(tag)}: vault ${record.addresses.vault}, release ${running.release}${kind}`
+    `Checked at block ${latest}: vault ${record.addresses.vault}, release ${running.release}${kind}`
   )
   say(
     isFinal
