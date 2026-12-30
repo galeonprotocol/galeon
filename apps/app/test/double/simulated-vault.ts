@@ -5,6 +5,7 @@ import {
   type AdmitEvent,
   type DepositEvent,
   type EventPosition,
+  type ExitEvent,
   type KeyEvent,
   type Proof,
   type RegistrationTerms,
@@ -28,6 +29,7 @@ import {
   type DepositCall,
   type PayingVault,
   type Receipt,
+  type ReturnCall,
   type SignKeys,
   type SignedRegistration,
   type VaultHistory,
@@ -84,6 +86,11 @@ export class SimulatedVault implements PayingVault {
 
   async viewingKey(owner: bigint): Promise<string | undefined> {
     return latestKeys(this.#log).find((k) => k.owner === owner)?.pub
+  }
+
+  /** Nobody has any here. */
+  async ether(): Promise<bigint> {
+    return 0n
   }
 
   payeeKey(owner: bigint): Promise<string | undefined> {
@@ -190,6 +197,29 @@ export class SimulatedVault implements PayingVault {
         call.deadline
       )
       this.#paid.set(destination, this.paidTo(destination) + amount)
+      return receipt
+    })
+  }
+
+  publicReturn({ terms, ...call }: ReturnCall): Promise<Receipt> {
+    return this.#inOrder(async () => {
+      const { owner, value, commitment, label, keystoreRoot } = terms
+      const [nullifier, ...rest] = signalsOf(call.proof)
+      require(!spentNullifiers(this.#log).includes(nullifier), 'spent')
+      require(this.#inTime(terms), 'deadline')
+      require(terms.fee === 0n && terms.feeRecipient === 0n, 'fee')
+      const said = [commitment, keystoreRoot, owner, value, this.identity.token, label]
+      require(call.nullifier === nullifier && same(rest, said), 'public signals')
+      require(!this.#isNew(commitment), 'note')
+      // Any keystore the vault ever had will do.
+      const log = this.#log
+      const known = log.flatMap((e, i) =>
+        e.kind === 'key' ? [rootOf(Trees.of(log.slice(0, i + 1)).keystore)] : []
+      )
+      require(known.includes(keystoreRoot), 'old root')
+      require(await this.#verify('ragequit', call.proof), 'proof')
+      const receipt = this.#emit<ExitEvent>({ kind: 'exit', nullifier }, terms.deadline)
+      this.#paid.set(owner, this.paidTo(owner) + value)
       return receipt
     })
   }

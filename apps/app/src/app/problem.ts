@@ -22,6 +22,8 @@ export type Problem =
   | 'balance'
   /** Enough money, but part of it isn't approved yet. */
   | 'waiting'
+  /** Enough money, but part of it went out in public and isn't confirmed. */
+  | 'returning'
   /** No connection, and nothing was sent. */
   | 'offline'
   /** Sent, and nobody knows whether it went through. */
@@ -38,6 +40,12 @@ export type Problem =
   | 'spent'
   /** Whoever sends the calls turned this one down. */
   | 'sender'
+  /** A public return, and the person's own address has nothing to pay the network with. */
+  | 'no gas'
+  /** A public return got into a block and failed there, so it cost gas. */
+  | 'refused'
+  /** The network asks more than the app lets a public return cost. */
+  | 'high price'
   /** The wallet couldn't be registered, or nobody knows whether it was. */
   | 'create'
   /** The vault runs code that this app wasn't made for, so nobody new can join. */
@@ -49,6 +57,7 @@ const REASONS: Readonly<Record<string, Problem>> = {
   balance: 'balance',
   destination: 'address',
   'waiting for approval': 'waiting',
+  returning: 'returning',
   'only small payments': 'only small',
   'needs small payments': 'needs small',
   spent: 'spent',
@@ -62,7 +71,10 @@ const REASONS: Readonly<Record<string, Problem>> = {
 
 export function problemOf(err: unknown): Problem {
   if (err instanceof ConnectionError) return err.unanswered ? 'unknown' : 'offline'
-  if (err instanceof NotSent) return 'sender'
+  if (err instanceof NotSent) {
+    const { code } = err
+    return code === 'no gas' || code === 'high price' || code === 'offline' ? code : 'sender'
+  }
   if (err instanceof WalletError) return REASONS[err.reason] ?? 'failed'
   if (err instanceof ProverError) return REASONS[err.code] ?? 'failed'
   return 'failed'

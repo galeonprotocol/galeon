@@ -124,8 +124,8 @@ it('says that the service reached its limit for the day, until it takes the call
   app.openWithdraw()
   await app.withdraw({ amount: 'all', destination: formatAddress(SHOP) })
   // An earlier copy could still land, so it doesn't say that nothing went out.
-  const stopped = { name: 'stopped', problem: 'unknown', sent: 0n, amount: USDC }
-  expect(app.state.screen).toEqual({ ...stopped, limited: true })
+  const none = { sent: 0n, amount: USDC, inPublic: false }
+  expect(app.state.screen).toEqual({ name: 'stopped', problem: 'unknown', ...none, limited: true })
   left = 1
   await app.retry()
   expect(app.state.screen).toMatchObject({ name: 'done', amount: USDC })

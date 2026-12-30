@@ -10,11 +10,11 @@ import { relaySender } from './sender.js'
 
 export function connect(
   deployment: Deployment | undefined,
-  transact_1x1: CircuitFiles,
+  circuits: Readonly<Record<'transact_1x1' | 'ragequit', CircuitFiles>>,
   arkworksUrl: string
 ): Services & { readonly prover: BrowserProver } {
   const { network, binding } = deployed(deployment)
-  const prover = createProver({ arkworksUrl, artifacts: { transact_1x1 } })
+  const prover = createProver({ arkworksUrl, artifacts: circuits })
   return {
     vault: new ChainVault({
       network,

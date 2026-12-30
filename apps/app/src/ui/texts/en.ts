@@ -18,7 +18,7 @@ export const en: Texts = {
   },
   exit: {
     title: 'Exit and lose | this wallet?',
-    body: 'This page deletes the keys. | The test money stays on the network, | and nobody can take it out again.',
+    body: 'This page deletes the keys. The test money stays on the network, | and nobody can take it out again.',
     stay: 'Stay',
     leave: 'Exit and delete',
   },
@@ -30,6 +30,8 @@ export const en: Texts = {
     withdraw:
       'An address is like | an account number. If you use a new one each time, | it is harder to tell | that the withdrawals are yours.',
     wait: 'Your phone prepares the withdrawal | itself, so it takes | a few seconds. The keys to your money | never leave it.',
+    return:
+      'The check confirms | that the payment can be withdrawn | in private. If you don’t want to wait for it, | you can still take your money out, | but everyone will see, | forever, | that it was yours.',
     questions: [
       {
         question: 'Who can see | my money?',
@@ -63,7 +65,8 @@ export const en: Texts = {
     covered: 'Balance hidden',
     empty: 'No money | has arrived yet',
     emptyHint: 'When a payment arrives, | you will see it here.',
-    reviewing: 'A payment arrived. We are checking it.',
+    reviewing: 'We are checking your payment, | so it can go out in private.',
+    returning: 'A withdrawal without privacy | is not confirmed yet.',
     ready: 'You can withdraw | your money now.',
     partReady: 'Part of it | is still being checked.',
     withdraw: 'Withdraw',
@@ -102,6 +105,24 @@ export const en: Texts = {
     final: 'A withdrawal | cannot be returned.',
     submit: (amount) => `Withdraw ${amount} USDC`,
   },
+  return: {
+    open: 'Withdraw without privacy',
+    title: (amount) => `Withdraw ${amount} USDC | without privacy`,
+    choose: 'Choose the payment',
+    waiting: 'Being checked',
+    checked: 'Checked',
+    returning: 'Sent, not confirmed',
+    unknown: 'The connection dropped | while sending it.',
+    again:
+      'If it did not arrive, | you can try again. It can only go out once, | and always to your address. For now | it cannot go out | with privacy.',
+    yours: 'Your address',
+    warning: 'Everyone will see forever | who paid you, how much | and your address.',
+    changeWarning:
+      'Everyone will see forever | the amount, your address | and that the withdrawal | it was left from | was yours. They can work out | who paid you.',
+    stays: 'You can’t move it later. Close the page | and it is lost.',
+    needs: 'To send it, your address | needs a little test ETH.',
+    done: 'The money is | in your address, | where everyone can see it. This test | cannot move it, | and when you close the page it is lost.',
+  },
   wait: {
     create: 'Creating | your wallet',
     prepare: 'Preparing | your withdrawal',
@@ -132,6 +153,8 @@ export const en: Texts = {
       'The service that sends withdrawals | has reached its limit for today. Don’t make another withdrawal | or close this page.',
     unchecked: 'We could not check | that the network still has them on record.',
     restUnknown: 'We still have to find out | what happened to the rest.',
+    keepOpen:
+      'Finding out can take | about an hour. If you close the page, | you lose this wallet.',
     retry: 'Try again',
     check: 'Check now',
   },
@@ -145,6 +168,9 @@ export const en: Texts = {
     'vault address': 'That address | is the system’s, not a person’s. Use another one.',
     balance: 'You don’t have that much money. Type a smaller amount.',
     waiting: 'Part of your money | is still being checked. Wait | or withdraw less.',
+    returning:
+      'Part of your money | may have gone out without privacy | and is not confirmed yet. Withdraw less.',
+    'high price': 'Sending it | costs too much right now. Try later.',
     offline: 'You are offline.',
     unknown:
       'The connection dropped | while sending it. Don’t withdraw again: | first we check this one.',
@@ -154,6 +180,10 @@ export const en: Texts = {
     file: 'A file of the app | arrived damaged | and we did not use it.',
     spent: 'That money already left | this wallet. Check your balance.',
     sender: 'The service | that sends withdrawals | is not available. Try later.',
+    refused:
+      'The network refused it, | and that cost a little | of your test ETH. Your money | is still in your balance.',
+    'no gas':
+      'It needs test ETH | to pay for sending. Ask for a little | for this address | and try again.',
     create: 'The wallet | could not be created. Try again.',
     update:
       'The system changed | and this app is not | up to date yet. For now, | no wallets can be created. Try later.',

@@ -19,6 +19,13 @@ export {
   registrationSigner,
   signRegistration,
 } from './registration.js'
+export {
+  type PublicReturnTerms,
+  type OwnerCall,
+  type SignedCall,
+  publicReturnTerms,
+  signOwnerCall,
+} from './public-return.js'
 export { type Language, phraseLanguage } from './phrase.js'
 export {
   type Registration,

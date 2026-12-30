@@ -228,6 +228,17 @@ export const galeonVault: VaultBinding = {
       approvalsRecord: toBytes(aspEnvelope),
       proof: proofBytes(proof),
     }),
+  encodePublicReturn: ({ nullifier, terms, proof }) =>
+    encode('publicReturn', {
+      nullifier,
+      terms: {
+        ...terms,
+        owner: hexAddress(terms.owner),
+        feeRecipient: hexAddress(terms.feeRecipient),
+      },
+      signature: new Uint8Array(),
+      proof: proofBytes(proof),
+    }),
   encodeApprovals: ({ root, size }) => encode('publishApprovals', { root, size: BigInt(size) }),
   decodeLog: ({ topics, data }) => {
     const found = byTopic.get(topics[0])

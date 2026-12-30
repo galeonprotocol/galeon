@@ -19,7 +19,7 @@ export const es = {
   },
   exit: {
     title: '¿Salir y perder | esta billetera?',
-    body: 'Esta página borra las claves. | El dinero de prueba queda en la red, | y nadie puede volver a sacarlo.',
+    body: 'Esta página borra las claves. El dinero de prueba queda en la red, | y nadie puede volver a sacarlo.',
     stay: 'Quedarme',
     leave: 'Salir y borrar',
   },
@@ -31,6 +31,8 @@ export const es = {
     withdraw:
       'Una dirección es como | un número de cuenta. Si usa una nueva cada vez, | es más difícil saber | que los retiros son suyos.',
     wait: 'Su teléfono prepara el retiro | él mismo, y por eso tarda | unos segundos. Las claves de su dinero | nunca salen de él.',
+    return:
+      'La revisión confirma | que el pago se puede retirar | en privado. Si no quiere esperarla, | puede sacar su dinero igual, | pero todos verán, | para siempre, | que era suyo.',
     questions: [
       {
         question: '¿Quién puede ver | mi dinero?',
@@ -64,7 +66,8 @@ export const es = {
     covered: 'Saldo tapado',
     empty: 'Todavía no | le ha llegado dinero',
     emptyHint: 'Cuando llegue un pago, | lo verá aquí.',
-    reviewing: 'Le llegó un pago. Lo estamos revisando.',
+    reviewing: 'Estamos revisando su pago | para que lo retire en privado.',
+    returning: 'Falta confirmar | un retiro sin privacidad.',
     ready: 'Ya puede retirar | su dinero.',
     partReady: 'Una parte | todavía está en revisión.',
     withdraw: 'Retirar',
@@ -104,6 +107,24 @@ export const es = {
     final: 'Un retiro | no se puede devolver.',
     submit: (amount: string) => `Retirar ${amount} USDC`,
   },
+  return: {
+    open: 'Retirar sin privacidad',
+    title: (amount: string) => `Retirar ${amount} USDC | sin privacidad`,
+    choose: 'Elija el pago',
+    waiting: 'En revisión',
+    checked: 'Ya revisado',
+    returning: 'Enviado, sin confirmar',
+    unknown: 'Se cortó la conexión | al enviarlo.',
+    again:
+      'Si no llegó, | puede intentarlo otra vez. Solo puede salir una vez, | y siempre a su dirección. Por ahora | no puede salir | con privacidad.',
+    yours: 'Su dirección',
+    warning: 'Todos verán para siempre | quién le pagó, cuánto | y su dirección.',
+    changeWarning:
+      'Todos verán para siempre | el monto, su dirección | y que fue suyo el retiro | del que sobró. Pueden deducir | quién le pagó.',
+    stays: 'Luego no podrá moverlo. Al cerrar la página, | se pierde.',
+    needs: 'Para enviarlo, su dirección | necesita un poco de ETH de prueba.',
+    done: 'El dinero está | en su dirección, | a la vista de todos. Esta prueba | no puede moverlo, | y al cerrar la página se pierde.',
+  },
   wait: {
     create: 'Creando | su billetera',
     prepare: 'Preparando | su retiro',
@@ -134,6 +155,8 @@ export const es = {
       'El servicio que envía los retiros | llegó a su límite de hoy. No haga otro retiro | ni cierre esta página.',
     unchecked: 'No pudimos revisar | que sigan registrados en la red.',
     restUnknown: 'Falta averiguar | qué pasó con el resto.',
+    keepOpen:
+      'Averiguarlo puede tardar | cerca de una hora. Si cierra la página, | pierde esta billetera.',
     retry: 'Intentar otra vez',
     check: 'Revisar ahora',
   },
@@ -148,6 +171,9 @@ export const es = {
     'vault address': 'Esa dirección | es del sistema, no de una persona. Use otra.',
     balance: 'No tiene tanto dinero. Escriba un monto menor.',
     waiting: 'Una parte de su dinero | todavía está en revisión. Espere | o retire menos.',
+    returning:
+      'Una parte de su dinero | quizá salió sin privacidad | y falta confirmarla. Retire menos.',
+    'high price': 'Enviarlo | cuesta demasiado ahora. Intente más tarde.',
     offline: 'Se quedó sin internet.',
     unknown: 'Se cortó la conexión | al enviarlo. No haga otro retiro: | primero revisamos este.',
     expired: 'El retiro | no alcanzó a salir a tiempo.',
@@ -156,6 +182,10 @@ export const es = {
     file: 'Un archivo de la aplicación | llegó dañado | y no lo usamos.',
     spent: 'Ese dinero ya salió | de esta billetera. Revise su saldo.',
     sender: 'El servicio | que envía los retiros | no está disponible. Intente más tarde.',
+    refused:
+      'La red rechazó el envío, | que gastó un poco | de su ETH de prueba. Su dinero | sigue en su saldo.',
+    'no gas':
+      'Falta ETH de prueba | para pagar el envío. Pida un poco | para esta dirección | e intente otra vez.',
     create: 'No se pudo crear | la billetera. Intente otra vez.',
     update:
       'El sistema cambió | y esta aplicación todavía no | está al día. Por ahora | no se pueden crear billeteras. Intente más tarde.',

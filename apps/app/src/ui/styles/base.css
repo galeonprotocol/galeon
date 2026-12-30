@@ -73,6 +73,10 @@ h2 {
   letter-spacing: -0.03em;
   word-spacing: 0.09em;
 }
+/* With very large text, a long word still fits the narrowest phone. */
+h1 {
+  font-size: min(2.125rem, 18.5vw);
+}
 :is(h1, h2):focus {
   outline: 0;
 }

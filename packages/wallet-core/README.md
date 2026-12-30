@@ -31,6 +31,7 @@ Chain, vault, token and version are always passed in. Nothing is global.
 | `history`, `trees`      | Replay of finalized events, the keystore, association set and state trees, snapshots, saved restore progress     |
 | `scan`, `restore`       | Note discovery, balance and spent set, owner and rotation recovery, two-source restore                           |
 | `calls`, `registration` | What a deposit or withdrawal proof binds to, and the owner's signature that registers keys (EIP-712)             |
+| `public-return`         | The terms of a public return, and the owner's signature on a transaction to the vault                            |
 | `circuits`, `prover`    | Inputs and expected public signals for `deposit`, `transact_1x1` and `ragequit`; the `Prover` interface          |
 
 ## Derivation

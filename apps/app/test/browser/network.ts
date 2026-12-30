@@ -9,6 +9,7 @@ import { verificationKey } from '../../scripts/lib/keys.js'
 import { ApprovalService, Organisation } from '../../scripts/lib/organisation.js'
 import { deployed } from '../../src/chain/deployment.js'
 import { CallRefused } from '../../src/chain/rpc.js'
+import { withAccounts } from '../double/accounts.js'
 import { chainOver } from '../double/chain.js'
 import { SimulatedVault } from '../double/simulated-vault.js'
 import { groth16Verifier } from '../double/verifier.js'
@@ -19,6 +20,7 @@ const { identity } = deployed(testDeployment).network
 const verify = groth16Verifier({
   deposit: verificationKey('deposit'),
   transact_1x1: verificationKey('transact_1x1'),
+  ragequit: verificationKey('ragequit'),
 })
 
 async function open() {
@@ -26,6 +28,7 @@ async function open() {
   const connected = chain.connect({ sender: chain.as(PAYER) })
   const approvals = await ApprovalService.start(connected, chain.approve, [PAYER])
   const organisation = new Organisation(connected, nodeProver, approvals, PAYER)
+  const accounts = withAccounts(chain, identity.chain)
   const sent = new Map<string, Promise<object>>()
   /** Like the relay, it gives a repeated call its first answer. */
   const send = (to: string, data: string) => {
@@ -39,7 +42,7 @@ async function open() {
     const worked = (receipt as { status: string }).status === '0x1'
     return { status: worked ? 'done' : 'reverted', id: transaction, transaction }
   }
-  return { chain, approvals, organisation, send }
+  return { chain, accounts, approvals, organisation, send }
 }
 const networks = new Map<string, ReturnType<typeof open>>()
 const networkAt = (host: string) => {
@@ -55,15 +58,21 @@ export async function pay(host: string, address: string, value: bigint) {
   return () => approvals.review(tx)
 }
 
+/** Gives the account at `address` some ETH on the network of `host`. */
+export async function fund(host: string, address: string) {
+  const { accounts } = await networkAt(host)
+  accounts.fund(BigInt(address))
+}
+
 async function answer(req: IncomingMessage) {
-  const { chain, send } = await networkAt(req.headers.host ?? '')
+  const { chain, accounts, send } = await networkAt(req.headers.host ?? '')
   if (req.url === '/approvals.json') return { leaves: chain.leaves.map(String) }
   let text = ''
   for await (const chunk of req) text += chunk
   const body = JSON.parse(text)
   if (req.url === '/relay/') return send(body.to, body.data)
   try {
-    return { result: await chain.transport(body.method, body.params) }
+    return { result: await accounts.transport(body.method, body.params) }
   } catch (err) {
     return { error: err instanceof CallRefused ? { data: err.data } : { code: -32000 } }
   }

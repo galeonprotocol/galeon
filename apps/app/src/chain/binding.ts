@@ -2,7 +2,7 @@
 // How the vault contract's calls, events and errors look to the app. `galeon-vault.ts` implements
 // `VaultBinding` from the exported ABI; nothing else in the app knows how they are encoded.
 import type { Proof, Registration, RegistrationTerms, WithdrawTerms } from '@galeon/wallet-core'
-import type { DepositCall } from '../vault/vault.js'
+import type { DepositCall, ReturnCall } from '../vault/vault.js'
 import type { RawLog } from './rpc.js'
 
 export interface TreeSummary {
@@ -95,6 +95,7 @@ const PARTS: Parts<VaultBinding> = {
   encodeRegister: 'function',
   encodeWithdraw: 'function',
   encodeDeposit: 'function',
+  encodePublicReturn: 'function',
   encodeApprovals: 'function',
   decodeLog: 'function',
   reason: 'function',
@@ -130,6 +131,8 @@ export interface VaultBinding {
   encodeRegister(args: RegisterArgs): string
   encodeWithdraw(args: WithdrawArgs): string
   encodeDeposit(args: DepositCall): string
+  /** Without a signature: the vault takes it only from the owner's own account. */
+  encodePublicReturn(args: ReturnCall): string
   /** The root of the approved payments and how many there are. */
   encodeApprovals(approved: TreeSummary): string
   /** `undefined` for an event the app has no use for. */

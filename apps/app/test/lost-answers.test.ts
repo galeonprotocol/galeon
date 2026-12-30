@@ -448,7 +448,7 @@ describe('a read that is behind', () => {
     vault.luck = { ...CALM, fate: () => fates.shift() ?? 'lands' }
     const kept = vi.spyOn(WalletSession.prototype, 'kept').mockRejectedValueOnce(new Error('down'))
     await app.withdraw({ ...THIRTY, amount: 'all' })
-    const stopped = { name: 'stopped', problem: 'offline', sent: 30n * USDC }
+    const stopped = { name: 'stopped', problem: 'offline', sent: 30n * USDC, inPublic: false }
     expect(app.state.screen).toMatchObject({ ...stopped, unchecked: true })
     kept.mockRestore()
     fates.push('unsent')
@@ -464,8 +464,8 @@ describe('a read that is behind', () => {
     const kept = vi.spyOn(WalletSession.prototype, 'kept').mockRejectedValue(new Error('down'))
     await app.withdraw({ ...THIRTY, amount: 'all' })
     kept.mockRestore()
-    const stopped = { name: 'stopped', problem: 'offline', sent: 0n, amount: 60n * USDC }
-    expect(app.state.screen).toEqual(stopped)
+    const nothing = { sent: 0n, amount: 60n * USDC, inPublic: false }
+    expect(app.state.screen).toEqual({ name: 'stopped', problem: 'offline', ...nothing })
   })
 
   it('does not say done when the last look fails', async () => {

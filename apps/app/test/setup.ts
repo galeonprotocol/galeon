@@ -6,7 +6,7 @@ import { verificationKey } from '../scripts/lib/keys.js'
 import { overConnection } from './double/connection.js'
 import { ApprovalService, Organisation } from '../scripts/lib/organisation.js'
 import { SimulatedVault } from './double/simulated-vault.js'
-import { ConnectionError, type Vault } from '../src/vault/vault.js'
+import { ConnectionError, type Receipt, type Vault } from '../src/vault/vault.js'
 import { groth16Verifier } from './double/verifier.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
 import { prover } from './prover.js'
@@ -27,6 +27,7 @@ export const SHOP = 0x5409n
 export const verify = groth16Verifier({
   deposit: verificationKey('deposit'),
   transact_1x1: verificationKey('transact_1x1'),
+  ragequit: verificationKey('ragequit'),
 })
 
 export async function world() {
@@ -47,24 +48,27 @@ export async function world() {
 export type World = Awaited<ReturnType<typeof world>>
 
 /**
- * A connection to `vault` that a test can cut. `cutAfter('withdraw')` lets the next withdrawal
+ * A connection to `vault` that a test can cut. `cutAfter` lets the next call that takes money out
  * reach the vault and loses the answer; `cutBefore` loses the call on its way there.
  */
 export function line(vault: SimulatedVault) {
   let online = true
   let cut: 'before' | 'after' | 'answer' | undefined
+  async function sending(send: () => Promise<Receipt>): Promise<Receipt> {
+    if (cut === 'before' || cut === 'after') online = false
+    if (cut === 'before') throw new Error('never arrived')
+    const receipt = await send()
+    if (cut === 'answer') throw new ConnectionError()
+    return receipt
+  }
   const far: Vault = {
     identity: vault.identity,
     history: () => vault.history(),
     register: (owner, sign) => vault.register(owner, sign),
     viewingKey: (owner) => vault.viewingKey(owner),
-    async withdraw(call) {
-      if (cut === 'before' || cut === 'after') online = false
-      if (cut === 'before') throw new Error('never arrived')
-      const receipt = await vault.withdraw(call)
-      if (cut === 'answer') throw new ConnectionError()
-      return receipt
-    },
+    ether: () => vault.ether(),
+    withdraw: (call) => sending(() => vault.withdraw(call)),
+    publicReturn: (call) => sending(() => vault.publicReturn(call)),
   }
   return {
     vault: overConnection(far, () => online),
@@ -80,14 +84,14 @@ export function line(vault: SimulatedVault) {
   }
 }
 
-/** Counts the withdrawals proved, and can run something while the next one is being made. */
+/** Counts the proofs that take money out, and can run something while the next one is being made. */
 export function watched() {
   let during: (() => Promise<unknown>) | undefined
   const seen = { proofs: 0 }
   const watching: Prover = {
     async prove(circuit, input) {
       const proof = await prover.prove(circuit, input)
-      if (circuit !== 'transact_1x1') return proof
+      if (circuit === 'deposit') return proof
       seen.proofs++
       await during?.()
       return proof

@@ -11,7 +11,7 @@ import { keyFile } from '../../scripts/lib/keys.ts'
 import { en } from '../../src/ui/texts/en.ts'
 import { es } from '../../src/ui/texts/es.ts'
 import { testDeployment } from './deployment.ts'
-import { pay, testNetwork } from './network.ts'
+import { fund, pay, testNetwork } from './network.ts'
 import { screenReader } from './screen-reader.mjs'
 
 /** The texts as people read them, without the marks for line breaks. */
@@ -155,12 +155,14 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
     await tap(t.withdraw.submit(amount))
   }
   /** Pays the address on the screen. Returns what approves the payment. */
-  const paid = async () => {
+  const paid = async (value = 75_000_000n) => {
     const address = await page.getByText(/^0x[0-9a-f]{40}$/).textContent()
-    return pay(host, address, 75_000_000n)
+    return pay(host, address, value)
   }
+  const funded = async () => fund(host, await page.getByText(WHOLE).textContent())
   return {
     context,
+    funded,
     page,
     messages,
     screen,
@@ -187,7 +189,7 @@ async function receive({ page, screen, tap, balance, paid, t }) {
   await screen(t.home.title)
   const approve = await paid()
   await page.getByText(t.home.reviewing.split('. ')[0]).waitFor()
-  assert.equal(await page.getByRole('button', { name: t.home.withdraw }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: t.home.withdraw, exact: true }).count(), 0)
   await approve()
   await page.getByText(t.home.ready).waitFor()
   assert.equal(await page.getByText(t.usdc('75')).count(), 0, 'the balance starts covered')
@@ -570,6 +572,8 @@ async function lostAnswer() {
   await tap(texts.stopped.check)
   await app.alert(texts.problems.unknown.split('. ')[0])
   await screen(texts.stopped.unknownTitle)
+  // There is no way back from here, so it says how long it can take and what closing the page costs.
+  for (const part of texts.stopped.keepOpen.split('. ')) await page.getByText(part).waitFor()
   for (const name of [texts.back, texts.dock.exit, texts.dock.back]) {
     assert.equal(await page.getByRole('button', { name, exact: true }).count(), 0, name)
   }
@@ -577,6 +581,143 @@ async function lostAnswer() {
   await tap(texts.stopped.check)
   await screen(texts.done.title)
   await page.getByText(texts.usdc('0'), { exact: true }).waitFor()
+  await context.close()
+}
+
+/** A payment that nobody approved, taken back in the open. The files for it come only then. */
+async function inPublic() {
+  const app = await open(undefined, undefined, { viewport: { width: 320, height: 568 } })
+  const { page, screen, tap, messages, context } = app
+  const files = []
+  page.on('request', (r) => r.url().includes('/ragequit.') && files.push(r.url()))
+  await screen(texts.start.title)
+  await tap(texts.start.create)
+  await screen(texts.home.title)
+  await page.getByText(texts.home.empty).waitFor()
+  assert.equal(await page.getByRole('button', { name: texts.return.open }).count(), 0)
+  await app.paid()
+  await tap(texts.return.open)
+  await screen(texts.return.title('75'))
+  // Before anything can be confirmed, it says who will see it and that the money stays there.
+  await app.inView(page.locator('.warnings'), 'what it gives up')
+  await page.locator('.warnings').getByText(texts.return.warning).waitFor()
+  await page.locator('.warnings').getByText(texts.return.stays.split('. ')[1]).waitFor()
+  await app.inView(page.getByText(texts.return.needs), 'the line about ETH')
+  await app.inView(page.getByRole('button', { name: texts.return.open }), 'the button')
+  assert.deepEqual(files, [])
+  await tap(texts.return.open)
+  await screen(texts.stopped.title)
+  await app.alert(texts.problems['no gas'])
+  await page.getByText(texts.stopped.nothingSent.split('. ')[0]).waitFor()
+  // The whole address to send the ETH to is right there, also on the narrowest phone.
+  await page.getByText(texts.return.yours, { exact: true }).waitFor()
+  await app.inView(page.locator('.fund'), 'the address that needs ETH')
+  assert.equal(await page.getByRole('button', { name: texts.return.open }).count(), 0)
+  await tap(texts.back)
+  await screen(texts.home.title)
+  await app.funded()
+  await tap(texts.return.open)
+  await screen(texts.return.title('75'))
+  await page.getByText(texts.return.needs).waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: texts.return.open }).dblclick()
+  await screen(texts.done.title)
+  await page.getByText(texts.return.done).waitFor()
+  await page.getByText(texts.usdc('0'), { exact: true }).waitFor()
+  assert.equal(new Set(files).size, files.length, 'the files are downloaded once')
+  assert.equal(files.length, 2)
+  // With several payments, choosing one comes before what it gives up.
+  await tap(texts.done.close)
+  await app.paid()
+  await app.paid(20_000_000n)
+  await app.balance('95')
+  await tap(texts.return.open)
+  await screen(texts.return.choose)
+  assert.equal(await page.getByRole('radio').count(), 2)
+  const twenty = page.locator('.option', { hasText: texts.usdc('20') }).getByRole('radio')
+  await twenty.check()
+  // The button that sends it comes up in the same place, and the second tap must miss it.
+  await page.getByRole('button', { name: texts.withdraw.nextWith('20') }).dblclick()
+  await page.waitForTimeout(300)
+  await screen(texts.return.title('20'))
+  await tap(texts.dock.back)
+  await screen(texts.return.choose)
+  assert.equal(await twenty.isChecked(), true)
+  await tap(texts.dock.back)
+  await screen(texts.home.title)
+  // With very large text the button comes after the warnings, so nobody confirms without them.
+  await page.evaluate(() => (globalThis.document.documentElement.style.fontSize = '32px'))
+  await tap(texts.return.open)
+  await twenty.check()
+  await tap(texts.withdraw.nextWith('20'))
+  await screen(texts.return.title('20'))
+  const [warnings, button] = await page.evaluate(() =>
+    ['.warnings', '.actions'].map((x) => {
+      const { top, bottom } = globalThis.document.querySelector(x).getBoundingClientRect()
+      return { top, bottom }
+    })
+  )
+  assert.ok(button.top >= warnings.bottom, 'the button covers the warnings')
+  await page.evaluate(() => (globalThis.document.documentElement.style.fontSize = ''))
+  // The one that was chosen goes out, and not the first of the list.
+  await tap(texts.return.open)
+  await screen(texts.done.title)
+  await page.locator('.amount', { hasText: texts.usdc('20') }).waitFor()
+  await page.locator('.row', { hasText: texts.withdraw.left + texts.usdc('75') }).waitFor()
+  assert.deepEqual(messages, [])
+  await context.close()
+}
+
+/** The service turns the private withdrawal down. What was left of an earlier one goes out in public, and the answer is lost. */
+async function leftover() {
+  const app = await open()
+  const { page, screen, tap, context } = app
+  await receive(app)
+  await tap(texts.home.withdraw)
+  await page.getByLabel(texts.withdraw.part).check()
+  await page.getByLabel(texts.withdraw.amount).fill('30')
+  await app.review('30')
+  await tap(texts.withdraw.submit('30'))
+  await screen(texts.done.title)
+  await tap(texts.done.close)
+  await app.balance('45')
+  await app.funded()
+  await page.route('**/test/relay/', (route) =>
+    route.fulfill({ json: { error: 'call_not_allowed' } })
+  )
+  await app.withdrawAll('45')
+  await screen(texts.stopped.title)
+  await tap(texts.return.open)
+  await screen(texts.return.title('45'))
+  // It also shows whose the earlier withdrawal was, so the warning is another one.
+  for (const part of texts.return.changeWarning.split('. ')) {
+    await page.locator('.warnings').getByText(part).waitFor()
+  }
+  let held
+  await page.route('**/test/rpc', (route) => {
+    const body = route.request().postData()
+    if (!body?.includes('eth_sendRawTransaction')) return route.continue()
+    held = body
+    return route.abort()
+  })
+  await tap(texts.return.open)
+  await screen(texts.stopped.unknownTitle)
+  await app.alert(texts.return.unknown)
+  for (const part of texts.return.again.split('. ')) await page.getByText(part).waitFor()
+  assert.equal(await page.getByText(texts.stopped.nothingSent.split('. ')[0]).count(), 0)
+  assert.equal(await page.getByText(texts.stopped.keepOpen.split('. ')[0]).count(), 0)
+  await tap(texts.back)
+  await page.getByText(texts.home.returning).waitFor()
+  assert.equal(
+    await page.getByRole('button', { name: texts.home.withdraw, exact: true }).count(),
+    0
+  )
+  await page.unroute('**/test/rpc')
+  // It was only late. Home doesn't just show the money as gone, because closing the page loses it.
+  await page.evaluate((body) => globalThis.fetch('/test/rpc', { method: 'POST', body }), held)
+  await screen(texts.done.title)
+  await page.getByText(texts.return.done).waitFor()
+  await tap(texts.done.close)
+  await page.getByText(texts.home.empty).waitFor()
   await context.close()
 }
 
@@ -679,6 +820,8 @@ const scenarios = [
   partSent,
   smallPayments,
   inEnglish,
+  inPublic,
+  leftover,
   lostAnswer,
   otherLanguage,
   largeText,

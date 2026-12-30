@@ -16,13 +16,16 @@ import {
   type DepositCall,
   type PayingVault,
   type Receipt,
+  type ReturnCall,
   RevertedError,
   type SignKeys,
+  type SignOwnerCall,
   type VaultHistory,
   type WithdrawCall,
   withdrawTerms,
 } from '../vault/vault.js'
 import { LIMITS } from '../vault/limits.js'
+import { Account } from './account.js'
 import { type ReadApprovals, approvalSummary } from './approvals.js'
 import type { OwnerRecord, Summary, TreeSummary, VaultBinding } from './binding.js'
 import { type PlacedLog, approvalEvents, walletEvents } from './events.js'
@@ -68,6 +71,8 @@ interface Blocks {
 
 /** Seconds the owner's signature stays valid. */
 const SIGNATURE_TIME = 1800n
+/** Most a public return may cost the person, in wei: 0.005 ETH. */
+const MOST_GAS_COST = 5n * 10n ** 15n
 /** Requests for logs after which a long read keeps what it has. */
 const PAGES_KEPT = 20
 
@@ -109,6 +114,20 @@ export class ChainVault implements PayingVault {
     return this.#send(this.#options.binding.encodeWithdraw(args), false)
   }
 
+  /**
+   * From the owner's own account, which has to have what the gas costs. Nobody else can send this
+   * call, so it is tried at the node first.
+   */
+  async publicReturn(call: ReturnCall, sign: SignOwnerCall): Promise<Receipt> {
+    const { rpc, binding } = this.#options
+    const { chain, vault } = this.identity
+    const account = { address: call.terms.owner, sign, chain, transport: rpc.transport }
+    const own = new Account({ ...account, after: 'latest', most: MOST_GAS_COST })
+    const data = binding.encodePublicReturn(call)
+    await this.#try({ to: vault, data, from: own.address })
+    return this.#send(data, false, own)
+  }
+
   async deposit(call: DepositCall): Promise<Receipt> {
     await this.checkRelease()
     return this.#send(this.#options.binding.encodeDeposit(call))
@@ -120,6 +139,10 @@ export class ChainVault implements PayingVault {
 
   async viewingKey(owner: bigint): Promise<string | undefined> {
     return (await this.ownerRecord(owner)).keys?.pub.toLowerCase()
+  }
+
+  ether(account: bigint): Promise<bigint> {
+    return this.#options.rpc.balance(account)
   }
 
   async payeeKey(owner: bigint): Promise<string | undefined> {
@@ -293,10 +316,10 @@ export class ChainVault implements PayingVault {
    * It is tried from the sender's account, because the vault takes some calls from one account only.
    * Once it is sent, no receipt means nobody knows: it can still land until its deadline.
    */
-  async #send(data: string, first = true): Promise<Receipt> {
-    const call = { to: this.identity.vault, data, from: this.#options.sender.address }
+  async #send(data: string, first = true, sender = this.#options.sender): Promise<Receipt> {
+    const call = { to: this.identity.vault, data, from: sender.address }
     if (first) await this.#try(call)
-    const tx = await this.#options.sender.send(call).catch(async (err: unknown) => {
+    const tx = await sender.send(call).catch(async (err: unknown) => {
       if (err instanceof NotSent || err instanceof DailyLimitError) throw err
       if (err instanceof CallReverted) {
         // The node has to reach that block before it can say why.

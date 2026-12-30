@@ -3,7 +3,7 @@
 // so they can be replaced without touching this file.
 import type { Prover } from '@galeon/wallet-core'
 import { LIMITS, type Limits, withLimits } from '../vault/limits.js'
-import type { Vault } from '../vault/vault.js'
+import { RevertedError, type Vault } from '../vault/vault.js'
 import { WalletSession, type WalletView, newPhrase } from '../wallet/wallet-session.js'
 import { SMALL_PAYMENT } from '../wallet/settings.js'
 import { type Progress, Withdrawal } from '../wallet/withdrawal.js'
@@ -26,6 +26,13 @@ export type Screen =
   | { readonly name: 'home'; readonly problem?: Problem }
   /** What the person sees stays as it was when they opened the form. */
   | ({ readonly name: 'withdraw'; readonly problem?: Problem } & Offer)
+  /** The payments that can be taken back in the open, for the person to choose one. */
+  | {
+      readonly name: 'return'
+      readonly notes: WalletView['notes']
+      /** The person's address is known to have some ETH. */
+      readonly funded?: boolean
+    }
   | { readonly name: 'wait'; readonly task: 'create' | Task }
   /** The withdrawal stopped. `sent` of `amount` went out before that. */
   | {
@@ -33,12 +40,21 @@ export type Screen =
       readonly problem: Problem
       readonly sent: bigint
       readonly amount: bigint
+      /** It was a public return. */
+      readonly inPublic: boolean
+      /** A public return that went out before may still land. */
+      readonly mayLand?: boolean
       /** The app couldn't look again whether the chain still has what was sent. */
       readonly unchecked?: boolean
       /** The service that sends the calls reached its limit for the day. */
       readonly limited?: boolean
     }
-  | { readonly name: 'done'; readonly amount: bigint; readonly destination: bigint }
+  | {
+      readonly name: 'done'
+      readonly amount: bigint
+      readonly destination: bigint
+      readonly inPublic: boolean
+    }
 
 export interface AppState {
   readonly screen: Screen
@@ -62,6 +78,14 @@ export interface Services {
   prepare?(): Promise<void>
 }
 
+/** Problems of a private withdrawal that trying again may not solve. Nothing is on its way. */
+const NO_WAY_OUT: ReadonlySet<Problem> = new Set([
+  ...(['expired', 'changed', 'download', 'file', 'sender', 'failed'] as const),
+])
+/** Whether a withdrawal that stopped can give way to a public return. */
+export const canReturnInstead = (screen: Screen): boolean =>
+  screen.name === 'stopped' && !screen.inPublic && NO_WAY_OUT.has(screen.problem)
+
 const EMPTY: WalletView = {
   balance: 0n,
   available: 0n,
@@ -69,6 +93,7 @@ const EMPTY: WalletView = {
   payments: [],
   setAside: 0,
   notes: [],
+  returned: [],
 }
 
 const offerOf = ({ available, small }: WalletView): Offer => ({ all: available - small, small })
@@ -85,7 +110,16 @@ export class App {
   #shown = 0
   /** The first read that is new enough to say the balance is up to date. */
   #newEnough = 0
-  #withdrawal: { readonly run: Withdrawal; readonly destination: bigint } | undefined
+  /** Public returns the person was told about. */
+  readonly #told = new Set<bigint>()
+  #withdrawal:
+    | {
+        readonly run: Withdrawal
+        readonly destination: bigint
+        /** The note of a public return. */
+        readonly note?: bigint
+      }
+    | undefined
 
   constructor(
     services: Services,
@@ -134,11 +168,14 @@ export class App {
     }
   }
 
-  /** Goes home, except while something is running or an answer is missing. */
+  /**
+   * Goes home, except while something is running or an answer is missing. A public return can wait
+   * for its answer there, because the vault takes it once and only this person gets the money.
+   */
   async home(): Promise<void> {
     const { screen } = this.#state
     if (!this.#session || screen.name === 'wait') return
-    if (screen.name === 'stopped' && screen.problem === 'unknown') return
+    if (screen.name === 'stopped' && screen.problem === 'unknown' && !screen.inPublic) return
     this.#withdrawal = undefined
     this.#outdate()
     this.#show({ name: 'home' })
@@ -197,6 +234,53 @@ export class App {
     await this.#run()
   }
 
+  /**
+   * Offers to take a payment back in the open: from home, one that isn't approved, and after a
+   * private withdrawal that can't go on, any of them.
+   */
+  async openReturn(): Promise<void> {
+    const session = this.#session
+    const { screen, wallet, outdated } = this.#state
+    if (!session) return
+    if (screen.name === 'home' && !screen.problem && !outdated) {
+      const notes = wallet.notes.filter((n) => !n.approved)
+      if (notes.length) await this.#offer(session, notes)
+    } else if (canReturnInstead(screen)) {
+      // Part of the money may be gone, so it is read again before anything is offered.
+      this.#show({ name: 'wait', task: { step: 'check', part: 1, parts: 1 } })
+      this.#withdrawal = undefined
+      this.#outdate()
+      const problem = await this.#refresh(session).then(() => undefined, problemOf)
+      if (this.#tell()) return
+      const { notes } = this.#state.wallet
+      if (problem || !notes.length) this.#show({ name: 'home', problem })
+      else await this.#offer(session, notes)
+    }
+  }
+
+  /** The screen says that ETH is needed until it is known that there is some. */
+  async #offer(session: WalletSession, notes: WalletView['notes']): Promise<void> {
+    this.#show({ name: 'return', notes })
+    const ether = await this.#services.vault.ether(session.owner).catch(() => 0n)
+    const { screen } = this.#state
+    // Only on the screen it was read for.
+    if (ether > 0n && screen.name === 'return' && screen.notes === notes)
+      this.#show({ ...screen, funded: true })
+  }
+
+  /** Takes one of the payments on the screen to the person's own address, for all to see. */
+  async returnInPublic(nullifier: bigint): Promise<void> {
+    const session = this.#session
+    const { screen } = this.#state
+    if (!session || screen.name !== 'return') return
+    const chosen = screen.notes.find((n) => n.nullifier === nullifier)
+    if (!chosen) return
+    this.#show({ name: 'wait', task: { step: 'prepare', part: 1, parts: 1 } })
+    const run = Withdrawal.publicReturn(session, { nullifier, amount: chosen.note.value })
+    this.#withdrawal = { run, destination: session.owner, note: nullifier }
+    await this.#run()
+  }
+
   /** Why money can't go to this address, if it can't. The zero address isn't one either. */
   destinationProblem(text: string): Problem | undefined {
     const destination = parseAddress(text)
@@ -229,22 +313,38 @@ export class App {
 
   async #run(): Promise<void> {
     if (!this.#withdrawal || !this.#session) return
-    const { run, destination } = this.#withdrawal
+    const { run, destination, note } = this.#withdrawal
+    const inPublic = note !== undefined
+    const session = this.#session
     const { amount } = run
     this.#outdate()
     try {
       await run.run((task) => this.#show({ name: 'wait', task }))
     } catch (err) {
+      const refused = inPublic && err instanceof RevertedError
+      const why = refused ? 'refused' : problemOf(err)
+      // No service sends a public return.
+      const problem = inPublic && why === 'sender' ? 'failed' : why
+      if (inPublic && problem === 'spent') {
+        // An earlier send of it may be what spent it.
+        await this.#refresh(session).catch(() => {})
+        if (this.#tell(note)) return
+      }
+      const mayLand = inPublic && session.returning(note)
       const { sent, unchecked } = run
-      const problem = problemOf(err)
       const limited = run.limited && problem === 'unknown'
-      const more = { ...(unchecked && { unchecked }), ...(limited && { limited }) }
-      return this.#show({ name: 'stopped', problem, sent, amount, ...more })
+      const more = {
+        ...(mayLand && { mayLand }),
+        ...(unchecked && { unchecked }),
+        ...(limited && { limited }),
+      }
+      return this.#show({ name: 'stopped', problem, sent, amount, inPublic, ...more })
     }
     this.#withdrawal = undefined
+    if (inPublic) this.#told.add(note)
     // A read from before this moment may still count the money that just left.
     this.#outdate()
-    this.#show({ name: 'done', amount, destination })
+    this.#show({ name: 'done', amount, destination, inPublic })
     // The money is out. If this fails, going home reads the balance again.
     await this.#refresh(this.#session).catch(() => {})
   }
@@ -256,6 +356,27 @@ export class App {
     if (turn < this.#shown) return
     this.#shown = turn
     this.#set({ wallet, outdated: this.#state.outdated && turn < this.#newEnough })
+    // The chain can drop one, and then it isn't at the person's address any more.
+    for (const note of this.#told)
+      if (!wallet.returned.some((r) => r.nullifier === note)) this.#told.delete(note)
+    if (this.#state.screen.name === 'home') this.#tell()
+  }
+
+  /**
+   * Shows that a public return arrived whose answer was lost: `note`, or any the person doesn't know
+   * about. Closing the page loses that money, so home can't just show it as gone.
+   */
+  #tell(note?: bigint): boolean {
+    const { returned } = this.#state.wallet
+    const news = returned.find(
+      ({ nullifier }) => !this.#told.has(nullifier) && (note ?? nullifier) === nullifier
+    )
+    if (!news || !this.#session) return false
+    this.#told.add(news.nullifier)
+    this.#withdrawal = undefined
+    const { amount } = news
+    this.#show({ name: 'done', amount, destination: this.#session.owner, inPublic: true })
+    return true
   }
 
   /** From here on, only a read that starts later counts. */

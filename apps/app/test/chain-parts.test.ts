@@ -79,13 +79,16 @@ describe('the network file', () => {
     const get = vi.fn((_url: string) => Promise.reject(new TypeError('offline')))
     vi.stubGlobal('fetch', get)
     const pinned = (url: string) => ({ url, sha256: '' })
-    const files = { wasm: pinned('https://app.example/a'), zkey: pinned('https://app.example/b') }
+    const own = { wasm: pinned('https://app.example/a'), zkey: pinned('https://app.example/b') }
+    // The files of a public return are only downloaded if someone makes one.
+    const other = { wasm: pinned('https://app.example/c'), zkey: pinned('https://app.example/d') }
+    const files = { transact_1x1: own, ragequit: other }
     const services = connect({ network: file, binding: galeonVault }, files, '/prover.js')
     expect(services.vault.identity.chain).toBe(84532n)
     expect(get).not.toHaveBeenCalled()
     await expect(services.prepare?.()).rejects.toThrow('artifact download')
     // One file after the other, and each is tried twice.
-    expect(get.mock.calls.map(([url]) => url)).toEqual([files.wasm.url, files.wasm.url])
+    expect(get.mock.calls.map(([url]) => url)).toEqual([own.wasm.url, own.wasm.url])
     vi.unstubAllGlobals()
   })
 })
