@@ -135,17 +135,17 @@ Change a setting. Without `--now` the last command would say that the cap is wro
 
 ```sh
 VAULT=$(node -p "require('./deployments/copy-of-base-sepolia-v1.json').addresses.vault")
-cast send "$VAULT" "setCap(uint256)" 5000000000 --account galeon-rehearsal --rpc-url "$BASE_SEPOLIA_RPC_URL"
+cast send "$VAULT" "setCap(uint256)" 5000000000 --chain 84532 --account galeon-rehearsal --rpc-url "$BASE_SEPOLIA_RPC_URL"
 node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --copy --stand-in "$STAND_IN" --check --now cap=5000000000
 ```
 
-Upgrade to release 2. The first command asks for the planned address of the new code. Then do the same four commands with
-`--release 3`:
+Upgrade to release 2. The first command asks for the planned address of the new code, and at the end says "The new code is at"
+and the address that it has checked. Put that one in the second command. Then do the same four commands with `--release 3`:
 
 ```sh
 node upgrade.mjs --network base-sepolia --settings settings.base-sepolia.json --copy --stand-in "$STAND_IN" --now cap=5000000000 --release 2 --send --account galeon-rehearsal
-CODE=$(node -p "require('./deployments/copy-of-base-sepolia-v1.json').upgrades.at(-1).address")
-cast send "$VAULT" "upgradeToAndCall(address,bytes)" "$CODE" 0x --account galeon-rehearsal --rpc-url "$BASE_SEPOLIA_RPC_URL"
+CODE=<address of the new code>
+cast send "$VAULT" "upgradeToAndCall(address,bytes)" "$CODE" 0x --chain 84532 --account galeon-rehearsal --rpc-url "$BASE_SEPOLIA_RPC_URL"
 node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --copy --stand-in "$STAND_IN" --check --now cap=5000000000
 ```
 
@@ -271,6 +271,10 @@ script notices an earlier vault of the same deployer, and not one of another dep
 continues with the next contract. Each transaction has a fixed nonce, so none can count twice. Don't use the deployer
 for anything else until it is finished. If the terminal was closed, first repeat the first two lines of step 6.
 
+**If a transaction gets stuck,** wait a few minutes and run the same command again. A script waits for the transaction that
+it sent, or sends the step again with the same nonce. Send nothing by hand from the deployer's account until it is done, also
+no cancellation or faster copy from a wallet. That would use the nonce, and then this deployment can't continue.
+
 **Continue on the same day.** To compare the contracts that exist already, the script reads the block they came in, and
 some nodes drop old blocks. If a node says that it doesn't have that state, use another one.
 
@@ -293,6 +297,23 @@ some nodes drop old blocks. If a node says that it doesn't have that state, use 
 
 A `version` counts as used once the transaction of its vault is signed.
 
+## Which bundle to use
+
+| Step                                         | Bundle                                                                         |
+| -------------------------------------------- | ------------------------------------------------------------------------------ |
+| Deploy, until it says "Deployed and checked" | The one it was started with. Another commit or `contracts.json` is refused     |
+| Check, change a setting, upgrade, hand over  | That one, or a newer one with the same contracts and settings, with the record |
+
+To go on with a newer bundle, export it into `galeon-bundle-new` as in step 2, and copy the finished record once:
+
+```sh
+mkdir "$HOME/galeon-bundle-new/deployments"
+cp "$HOME/galeon-bundle/deployments/base-sepolia-v1.json" "$HOME/galeon-bundle-new/deployments/"
+```
+
+**From then on use only the new folder,** also in the commands below, because only its record gets the later upgrades. The
+check then says "The record names another commit", which is right: it compares the vault with the build of the newer bundle.
+
 ## Later: before each change
 
 The deployer's key signs all of these, with the same keystore. In a new terminal:
@@ -307,7 +328,11 @@ echo "$VAULT"
 ```
 
 It must print `84532` and the address of the vault. A `cast send` below asks for the password and sends at once. Its
-answer must have `status 1 (success)`.
+answer must have `status 1 (success)`. With `--chain 84532`, `cast` refuses a node of another chain.
+
+**If a `cast send` gets stuck,** wait a few minutes and run the `--check` of that section. If it shows the change, go on. If
+not, run the same `cast send` again, and send nothing else from that account. It uses the same nonce until one of the two
+arrives, so only one counts. "Already imported" or "underpriced" means that the first is still on its way.
 
 **`--now`:** the check compares the vault with the first settings. Name each one that has changed since then, once for each, in
 every later `--check` and `upgrade.mjs`. For example: `--now cap=5000000000 --now maxDeposit=500000000`.
@@ -318,7 +343,7 @@ Amounts are in the smallest unit of USDC, so 5,000 USDC is `5000000000`. The fir
 
 ```sh
 cast call "$VAULT" "setCap(uint256)" 5000000000 --from "$DEPLOYER" --rpc-url "$BASE_SEPOLIA_RPC_URL"
-cast send "$VAULT" "setCap(uint256)" 5000000000 --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
+cast send "$VAULT" "setCap(uint256)" 5000000000 --chain 84532 --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
 node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --check --now cap=5000000000
 ```
 
@@ -341,11 +366,12 @@ them needs a higher number for its next real release, so rehearse on a copy unle
    node upgrade.mjs --network base-sepolia --settings settings.base-sepolia.json --release 2 --send --account galeon-deployer
    ```
 
-2. It has compared the new code with the build and simulated the upgrade. Now make the vault run it:
+2. It has compared the new code with the build and simulated the upgrade. Now make the vault run it. In the first command,
+   put the address that it showed after "The new code is at". Don't take one from the record, which can have several:
 
    ```sh
-   CODE=$(node -p "require('./deployments/base-sepolia-v1.json').upgrades.at(-1).address")
-   cast send "$VAULT" "upgradeToAndCall(address,bytes)" "$CODE" 0x --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
+   CODE=<address of the new code>
+   cast send "$VAULT" "upgradeToAndCall(address,bytes)" "$CODE" 0x --chain 84532 --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
    node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --check
    ```
 
@@ -371,8 +397,8 @@ owner you don't know, it is the wrong address, and nobody might control the vaul
 1. Name the Safe for both roles. Until it accepts, the deployer keeps them, and naming the zero address takes the offer back:
 
    ```sh
-   cast send "$VAULT" "nameSettingsAdmin(address)" "$SAFE" --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
-   cast send "$VAULT" "nameUpgradeAdmin(address)" "$SAFE" --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
+   cast send "$VAULT" "nameSettingsAdmin(address)" "$SAFE" --chain 84532 --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
+   cast send "$VAULT" "nameUpgradeAdmin(address)" "$SAFE" --chain 84532 --account galeon-deployer --rpc-url "$BASE_SEPOLIA_RPC_URL"
    ```
 
 2. See whether the Safe can accept, and make the data of its two transactions:
