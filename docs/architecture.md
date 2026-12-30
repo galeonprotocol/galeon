@@ -107,22 +107,27 @@ and the work plan. The operators and the order below are our current intention a
 can change. None of these parts is online yet.
 
 The vault holds the money and the phone holds the keys, so the relay, the approval
-service and the node are never given a way to spend it. This depends on the app
-being genuine: whoever serves its code could change what it does.
+service and the node are never given a way to spend it. This depends on two things:
 
-| Part                   | What it does                                                                               | Who runs it                                              | When                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------ |
-| Vault                  | Holds the USDC and the record of notes, spent notes and registered keys                    | The network                                              | First test vault                                             |
-| App                    | Static files. It keeps the keys, makes the proofs and rebuilds the balance                 | Galeon, and anyone who publishes a copy                  | First test vault                                             |
-| Relay                  | Sends a person's call and has the gas paid                                                 | Galeon at first, then at least two operators             | First test vault                                             |
-| Bundler and paymaster  | Put the relay's calls on chain and pay the gas. They see each call before it is in a block | Pimlico                                                  | First test vault                                             |
-| Node provider          | Gives the app and the relay the vault's state and events                                   | An outside company                                       | First test vault                                             |
-| Approvals list         | The ordered approvals behind the vault's approved root, as one file on the app's site      | The organization's script writes it, and Galeon hosts it | First test vault                                             |
-| Relay database         | Remembers paid calls across restarts, so the relay can run as several copies               | The relay's operator                                     | Before testers outside the team                              |
-| History service        | Serves the vault's public events in small files, so the app reads them faster              | Anyone                                                   | The indexer and snapshots in record 0001's work plan         |
-| Approval service       | Reviews deposits and publishes approvals in groups. It replaces the single file            | An operator other than the relay's                       | Before a pilot                                               |
-| Organization dashboard | Prepares payouts and keeps the names of the people paid                                    | The organization, in an installation of its own          | Before a pilot. Record 0001 cuts it first if time runs short |
-| Second node provider   | Gives the app a second answer to compare with the first                                    | Another company                                          | Before real funds                                            |
+- **The app is genuine.** Whoever serves its code could change what it does.
+- **Whoever can upgrade the vault is honest.** The first test vault and the first
+  small release can be upgraded, and whoever holds that role could take the money or
+  block exits. Later vaults are meant to have no such role.
+  [Record 0003](decisions/0003-settings-and-upgrades.md) explains why.
+
+| Part                   | What it does                                                                               | Who runs it                                                                                                | When                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Vault                  | Holds the USDC and the record of notes, spent notes and registered keys                    | The network. On the first test vault, one group of Galeon signers will hold the settings and upgrade roles | First test vault                                             |
+| App                    | Static files. It keeps the keys, makes the proofs and rebuilds the balance                 | Galeon, and anyone who publishes a copy                                                                    | First test vault                                             |
+| Relay                  | Sends a person's call and has the gas paid                                                 | Galeon at first, then at least two operators                                                               | First test vault                                             |
+| Bundler and paymaster  | Put the relay's calls on chain and pay the gas. They see each call before it is in a block | Pimlico                                                                                                    | First test vault                                             |
+| Node provider          | Gives the app and the relay the vault's state and events                                   | An outside company                                                                                         | First test vault                                             |
+| Approvals list         | The ordered approvals behind the vault's approved root, as one file on the app's site      | The organization's script writes it, and Galeon hosts it                                                   | First test vault                                             |
+| Relay database         | Remembers paid calls across restarts, so the relay can run as several copies               | The relay's operator                                                                                       | Before testers outside the team                              |
+| History service        | Serves the vault's public events in small files, so the app reads them faster              | Anyone                                                                                                     | The indexer and snapshots in record 0001's work plan         |
+| Approval service       | Reviews deposits and publishes approvals in groups. It replaces the single file            | An operator other than the relay's                                                                         | Before a pilot                                               |
+| Organization dashboard | Prepares payouts and keeps the names of the people paid                                    | The organization, in an installation of its own                                                            | Before a pilot. Record 0001 cuts it first if time runs short |
+| Second node provider   | Gives the app a second answer to compare with the first                                    | Another company                                                                                            | Before real funds                                            |
 
 ### Rules for the services
 
