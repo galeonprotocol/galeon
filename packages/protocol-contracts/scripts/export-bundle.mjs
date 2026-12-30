@@ -234,8 +234,8 @@ write('contracts.json', {
   compiler: `Solidity ${COMPILER.version}, EVM version ${COMPILER.evmVersion}, optimizer on with ${COMPILER.optimizer.runs} runs`,
   contracts,
   releases: {
-    2: release(artifact('RehearsalReleases', 'RehearsalRelease2')),
-    3: release(artifact('RehearsalReleases', 'RehearsalRelease3')),
+    2: { isRehearsal: true, ...release(artifact('RehearsalReleases', 'RehearsalRelease2')) },
+    3: { isRehearsal: true, ...release(artifact('RehearsalReleases', 'RehearsalRelease3')) },
   },
 })
 write('GaleonVault.abi.json', readJson('abi/GaleonVault.json'))

@@ -75,6 +75,7 @@ export async function prepareUpgrade(options) {
   if (release <= running.release) {
     throw new Error(`Refused: the vault already runs release ${running.release}`)
   }
+  if (build.isRehearsal) say(`Release ${release} is only for a rehearsal. It changes nothing else`)
   const { deployer } = settings
   const admins = { ...settings, ...now }
   const planAt = (nonce) => {
@@ -116,7 +117,10 @@ export async function prepareUpgrade(options) {
   const attempts = earlier?.nonce === step.nonce ? [...earlier.attempts] : []
   const keep = (hash) => {
     attempts.push(hash)
-    const others = (record.upgrades ?? []).filter((upgrade) => upgrade.release !== release)
+    // Code of another release with this nonce never arrived, and would have the same address.
+    const others = (record.upgrades ?? []).filter(
+      (upgrade) => upgrade.release !== release && upgrade.nonce !== step.nonce
+    )
     const entry = { release, address: plan.address, nonce: step.nonce, attempts }
     record.upgrades = [...others, entry]
     saveRecord(path, record)

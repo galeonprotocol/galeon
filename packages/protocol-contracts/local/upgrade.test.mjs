@@ -26,7 +26,11 @@ test('the whole rehearsal: deploy, change a setting, upgrade twice, hand over, c
   const vault = await rehearse({ url, folder, times: TIMES, say: (line) => text.push(line) })
   const shown = text.join('\n')
   assert.match(shown, /the check refuses it: Wrong answer: vault cap/)
-  assert.match(shown, new RegExp(`vault ${vault}, release 3\nThe deployment is final`))
+  assert.match(
+    shown,
+    new RegExp(`vault ${vault}, release 3, only for a rehearsal\nThe deployment is final`)
+  )
+  assert.match(shown, /^Release 2 is only for a rehearsal/m)
   const record = readRecord(recordPath(folder, true, 1))
   assert.deepEqual(
     record.upgrades.map(({ release }) => release),
@@ -98,6 +102,27 @@ test('the new code is created once, and only the admin makes the vault run it', 
   const { releases, ...rest } = options.bundle
   await assert.rejects(check({ ...rest, releases: {} }), /no code for release 2/)
   await assert.rejects(check({ ...rest, releases: { 2: releases[3] } }), /local build: release 2/)
+})
+
+test('another release takes the place of one that never arrived', async () => {
+  const { options, run, deployer, safe } = await copy.newDeployment({ hasSafe: true })
+  const { addresses } = await run()
+  const path = recordPath(options.folder, true, 1)
+  const planned = createdAddress(deployer, 7)
+  const proxy = await startProxy(copy.url, ({ method }, forward) => {
+    if (method === 'eth_sendRawTransaction') throw drop()
+    return forward()
+  })
+  const lost = prepareUpgrade({ ...options, node: await proxy.open(), release: 2 })
+  await assert.rejects(lost, /may not have been sent/).finally(proxy.stop)
+  assert.equal(readRecord(path).upgrades[0].address, planned)
+
+  assert.equal(await prepareUpgrade({ ...options, release: 3 }), planned)
+  const data = upgradeCall(options.bundle.contracts.vaultCode, planned)
+  await send(copy.url, { from: safe, to: addresses.vault, data, gas: '0x2dc6c0' })
+  const record = readRecord(path)
+  assert.equal((await checkBaseSepolia({ ...options, record })).release, 3)
+  assert.equal(record.upgrades.length, 1)
 })
 
 test('only settings that an admin can change are accepted with --now', () => {
