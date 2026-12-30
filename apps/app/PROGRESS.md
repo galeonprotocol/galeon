@@ -34,7 +34,7 @@
 - A public return through the relay. The person's address needs ETH, which people don't have.
 - Moving money out of the person's own address. The app can't, so what a public return puts there is lost when the page closes.
 - Restore.
-- The app doesn't say so when the approvals list is missing. The money shows as waiting.
+- The app doesn't say so when the approvals list is missing or behind the vault. Everyone's money shows as waiting, so it also happens for a moment after each `approve`, until the new list is online.
 - A withdrawal of several payments goes to one address, so those transfers can be linked.
 - Nothing has run against a deployed relay, or against the real one from a browser.
 - A first read asks for the logs one piece after another. With 10,000 blocks in each, that is some 4 or 5 requests for each day since the vault was deployed on Base, so in time it won't fit in the two minutes a read has. The next read carries on, but the app says meanwhile that there is no connection.

@@ -155,6 +155,20 @@ describe('an endpoint that lies or fails', () => {
     list = undefined
     expect(await ana.view()).toMatchObject({ available: USDC })
   })
+
+  it('shows all money as waiting while the list is one approval behind the vault', async () => {
+    const { chain, pay } = await network()
+    let online: readonly bigint[] = []
+    const connected = chain.connect({ approvals: async () => online })
+    const ana = await WalletSession.create(connected, prover, newPhrase())
+    await pay(ana.owner, USDC)
+    online = [...chain.leaves]
+    expect(await ana.view()).toMatchObject({ balance: USDC, available: USDC })
+    await pay(ana.owner, USDC)
+    expect(await ana.view()).toMatchObject({ balance: 2n * USDC, available: 0n })
+    online = [...chain.leaves]
+    expect(await ana.view()).toMatchObject({ balance: 2n * USDC, available: 2n * USDC })
+  })
 })
 
 describe('a public exit', () => {

@@ -30,7 +30,7 @@ These scripts are `build:demo` and `dev:demo`, and there is no `test`, because t
 `src/chain/deployment.ts` is the only file that says which vault the app uses. This fills it in, from the public record of the vault's deployment and the relay's address, and sends nothing:
 
 ```bash
-pnpm --filter @galeon/app vault:use <record.json> https://<the relay's domain>
+pnpm --filter @galeon/app vault:use <record.json> https://<relay-domain>
 ```
 
 It takes only a `finished` record of release 1 on `base-sepolia`, with these values:
@@ -119,7 +119,7 @@ It writes `apps/app/hosting/app`, with the headers in `vercel.json`, and sends n
 vercel deploy --prod --cwd apps/app/hosting/app
 ```
 
-After every `approve`, put the new list in the folder and publish it again. This replaces only the list, so the app online stays the one that was tested. Until then the app shows that money as waiting.
+After every `approve`, put the new list in the folder and publish it again. This replaces only the list, so the app online stays the one that was tested. Do it at once: until the new list is online, the app can't match it with the vault, and **everyone's** approved money shows as waiting, not only the new payment.
 
 ```bash
 pnpm --filter @galeon/app host:approvals

@@ -170,8 +170,10 @@ jq -r 'del(.RELAY_FUNCTIONS) | to_entries[] | "\(.key)=\(.value)"' apps/relay/se
 ```
 
 Pimlico's policy has its own limits, so check that they allow the day's total too. **To go back**, set the same
-four variables to the values of the [table](#every-variable-for-the-test-vault) and deploy again. Do it on the same
-day, or the higher limits stay.
+four variables to the values of the [table](#every-variable-for-the-test-vault) and deploy again.
+
+The relay's day starts at 00:00 UTC, which is still the afternoon or evening before in the Americas. Turn the set on
+and off within one UTC day. If it stays on across midnight, its caps can be used twice: 241,360 credits and 0.09 ETH.
 
 Each deployment restarts the relay, and in memory it then forgets what the day has used. Turning the set on and
 off on one day can therefore cost up to 183,480 credits: the usual caps, the demo's and the usual ones again. Do
@@ -218,11 +220,11 @@ sends back what it receives:
    ```
 
    ```bash
-   curl -4 https://<the service's domain>
+   curl -4 https://<service-domain>
    ```
 
    ```bash
-   curl -4 -H 'X-Real-IP: 203.0.113.7' https://<the service's domain>
+   curl -4 -H 'X-Real-IP: 203.0.113.7' https://<service-domain>
    ```
 
 3. Open the service's address on a phone that uses mobile data.
@@ -267,8 +269,8 @@ A maintainer creates these. [.env.example](.env.example) lists every variable.
 5. **Hosting.** Either one Node process with `RELAY_STORE=memory`, or a serverless function with
    `RELAY_STORE=redis` and an [Upstash](https://upstash.com/docs/redis/features/restapi) database. In
    memory a restart forgets the day's counts, for money and for credits, so keep one process and deploy
-   rarely, or use Redis there too. The first test vault uses one process [on Railway](#on-railway). The database must not evict keys. A note whose record is lost after it was
-   sent can stay blocked at the relay.
+   rarely, or use Redis there too. The first test vault uses one process [on Railway](#on-railway). The
+   database must not evict keys. A note whose record is lost after it was sent can stay blocked at the relay.
 6. **RPC URL** for Base Sepolia, from a node that searches events over 100 blocks. The relay checks that when
    it starts. Also the app's exact origins.
 

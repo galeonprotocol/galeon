@@ -31,7 +31,7 @@ Galeon gives users financial privacy without sacrificing compliance — whether 
 
 ![Galeon 2027 architecture: the wallet on the phone holds every key and builds proofs; open-source relayer, ASP service and indexer run off-chain; the vault, keystore, payout adapter and governance run on Base.](docs/architecture-2027.svg)
 
-This is the 2027 design. Of its new contracts, only the [first test vault](./packages/protocol-contracts) is written. It is for test money only. Nothing in the design is deployed or audited. The 2025 prototype, kept at the tag [`mantle-legacy-v1`](https://github.com/galeonprotocol/galeon/releases/tag/mantle-legacy-v1), differs from it.
+This is the 2027 design. Of its new contracts, only the [first test vault](./packages/protocol-contracts) is written. It is on a test network, for test money only. Nothing in the design is audited. The 2025 prototype, kept at the tag [`mantle-legacy-v1`](https://github.com/galeonprotocol/galeon/releases/tag/mantle-legacy-v1), differs from it.
 
 - **On the phone:** one recovery phrase derives every key. Notes, history and proofs never leave the device.
 - **Off-chain services:** the relayer, the association set provider (ASP) service and the indexer are open source and self-hostable, and rebuild their state from public chain data. None of them holds user keys or note data.
