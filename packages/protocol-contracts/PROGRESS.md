@@ -35,9 +35,9 @@
 - The roots in the middle of both trees, the order of the stored variables, signatures with a high `s`, and the order of the checks in a public return.
 - The limits of this test vault, listed in the README.
 - A deployment script for local chains. It simulates by default, sends only to anvil on 127.0.0.1, and compares the code of every contract, every setting, both admins and the token with what they should be. It asks each verifier about its real proof and about one with a changed signal, so a chain without the BLS12-381 operations is refused. It records the vault, its code, the release number, every transaction and the hash of every contract's code, and its check compares them with the chain.
-- A separate route for Base Sepolia, the only public network it can deploy to. It refuses public test accounts, wrong checksums, roles that exclude each other and admins without code, simulates, and sends after the operator types the planned address. `cast` signs with an encrypted keystore. The record exists before the first transaction, and a deployment that stops can be continued without a second vault.
-- Settings for Base Sepolia, with a test that pins them. The deployer and both admins still have to be filled in, and the script refuses to run without them. It accepts only one token, the USDC in Circle's public list.
-- Two rehearsal releases, a command that prepares each upgrade for a Safe, and a rehearsal of the whole route: deploy, check, change a setting, upgrade twice and check again. The tests run it on an empty local chain.
+- A separate route for Base Sepolia, the only public network it can deploy to. It refuses public test accounts, wrong checksums, a publisher with another role, and an admin that is neither the deployer nor a contract. It simulates, shows the whole decision on one screen, and sends after the operator types the planned address. `cast` signs with an encrypted keystore. The record exists before the first transaction, and a deployment that stops can be continued without a second vault.
+- Settings for Base Sepolia, with a test that pins them. One account deploys the vault and has both admin roles. The cap and the settings maximum are 10,000 USDC, and the largest deposit is 1,000 USDC. The script accepts only one token, the USDC in Circle's public list.
+- Two rehearsal releases, a command that prepares each upgrade for its admin, and a rehearsal of the whole route: deploy, check, change a setting, upgrade twice, hand both admin roles to a contract and check again. The tests run it on an empty local chain.
 - A bundle names the commit it was built from, and its hashes are compared with its code when it is read.
 - A bundle without contract source that starts a copy of Base Sepolia, or an empty chain, with the vault on it.
 - By hand on a copy of Base Sepolia, with the vault before settings and upgrades: the BLS12-381 operations work, and the verifiers accept their real proofs. With the code of its USDC, the main line runs with real proofs, and a deposit costs 8,676 more gas, or 12,643 with a fee.
@@ -49,7 +49,8 @@
 ## Not done
 
 - The app and the relay don't know the new reads, events and `DepositTooLarge` yet, and don't compare the release number.
-- The vault isn't deployed to a public network. The deployer and the Safe for both admins aren't chosen yet.
+- The vault isn't deployed to a public network.
+- On Base Sepolia one key can change the code and the settings. A group of signers has to take over the upgrade role before real money.
 - The rehearsal doesn't sign with a Safe, and its deposits and proofs come in a later test.
 - No Safe has used the ABI of the admins yet.
 - An upgrade takes effect at once. A vault with real money needs a public wait, for example a waiting contract as the upgrade admin.

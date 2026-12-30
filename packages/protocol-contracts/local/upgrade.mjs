@@ -4,25 +4,20 @@
 // Rehearses an upgrade of the vault on Base Sepolia, or on a copy of it. The guide is BASE-SEPOLIA.md.
 //
 //   node upgrade.mjs --network base-sepolia --settings <file> --release 2      simulates and sends nothing
-//   ... --send --account <name>    creates the new code, and shows the transaction for the Safe
+//   ... --send --account <name>    creates the new code, and shows the transaction for the upgrade admin
 //
-// It takes --copy, --keystore and --now as sepolia.mjs does. The new code has no power by itself. Only the
-// upgrade admin can make the vault run it, so this never upgrades anything on its own.
+// It takes --copy, --stand-in, --keystore and --now as sepolia.mjs does. The new code has no power by itself.
+// Only the upgrade admin can make the vault run it, so this never upgrades anything on its own.
 import { dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import { createdAddress, hex, rpc, same, word } from './chain.mjs'
 import { fixedWords, vaultCode } from './deploy.mjs'
-import { nextNonce, requireNothingPending } from './network.mjs'
+import { nextNonce, readMoney, requireNothingPending } from './network.mjs'
 import { readRecord, recordPath, saveRecord } from './record.mjs'
-import {
-  changedSettings,
-  checkBaseSepolia,
-  openCommand,
-  OPTIONS,
-  requireMoney,
-} from './sepolia.mjs'
+import { requireMoney, showMoney } from './screen.mjs'
+import { changedSettings, checkBaseSepolia, openCommand, OPTIONS } from './sepolia.mjs'
 import { sendStep, settle } from './steps.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -31,7 +26,7 @@ const GAS = 7e6
 const codeAt = (build, settings, at, address) =>
   vaultCode(build, settings, { ...at, vaultCode: address })
 
-/** The call that the Safe has to make: `upgradeToAndCall` with the new code, and no call to it. */
+/** The call that the upgrade admin has to make: `upgradeToAndCall` with the new code, and no call to it. */
 export const upgradeCall = (build, address) =>
   '0x' + build.selectors['upgradeToAndCall(address,bytes)'] + [address, 64, 0].map(word).join('')
 
@@ -60,8 +55,8 @@ async function simulateUpgrade(node, { settings, record, build, address, release
   }
 }
 
-function showTransaction(say, vault, build, address) {
-  say('Transaction for the Safe that is the upgrade admin:')
+function showTransaction(say, admin, vault, build, address) {
+  say(`Transaction for the upgrade admin, ${admin}:`)
   say('  to     ' + vault)
   say('  value  0')
   say('  data   ' + upgradeCall(build, address))
@@ -102,7 +97,9 @@ export async function prepareUpgrade(options) {
     ...{ address: plan.address, creation: step.data },
   })
   say(`New code, release ${release}: ${plan.address}`)
-  const price = await requireMoney(node, deployer, plan.steps, say)
+  const money = await readMoney(node, deployer, plan.steps)
+  showMoney(say, deployer, money)
+  requireMoney(money)
   if (!send) {
     say('Simulated and checked. Nothing was sent. Add --send to create the new code')
     return
@@ -126,7 +123,7 @@ export async function prepareUpgrade(options) {
     say('  ' + hash)
     return attempts
   }
-  await sendStep(node, plan, step, { price, sign, keep, times })
+  await sendStep(node, plan, step, { price: money.price, sign, keep, times })
   return ready(plan.address)
 
   async function ready(address) {
@@ -138,7 +135,7 @@ export async function prepareUpgrade(options) {
     say(
       `The new code is at ${address}, compared with the build, and its upgrade works in a simulation`
     )
-    showTransaction(say, record.addresses.vault, build, address)
+    showTransaction(say, admins.upgradeAdmin, record.addresses.vault, build, address)
     return address
   }
 }

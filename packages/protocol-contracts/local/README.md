@@ -106,7 +106,7 @@ with `--out`. Stop anvil with Ctrl+C. `local.mjs` doesn't manage a chain started
 | `config.json`                               | What `configId` stands for: the Keccak-256 of this file                               |
 | `proofs.json`                               | One real proof for each verifier, made with the test keys                             |
 | `settings.fork.json`, `settings.plain.json` | The settings, public values only. `token` is an address, or `test` for the test USDC  |
-| `settings.base-sepolia.json`                | The settings for Base Sepolia. Each `null` has to be filled in first                  |
+| `settings.base-sepolia.json`                | The settings for Base Sepolia, public values only                                     |
 | `local.mjs`, `deploy.mjs`                   | The commands above. `deploy.mjs` also deploys to Base Sepolia                         |
 | `rehearse.mjs`, `upgrade.mjs`               | The commands of `BASE-SEPOLIA.md`                                                     |
 | Other `.mjs` files                          | Parts of these commands                                                               |

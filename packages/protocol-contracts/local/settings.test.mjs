@@ -15,6 +15,7 @@ import {
   checkSettings,
   PUBLIC_ACCOUNTS,
   testEncryptionKey,
+  withStandIn,
 } from './settings.mjs'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url))
@@ -24,20 +25,19 @@ const committed = JSON.parse(read('settings.base-sepolia.json').toString('utf8')
 const DEPLOYER = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'
 const SAFE = '0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359'
 const OTHER = '0xdbF03B407c01E7cD3CBea99509d93f8DDDC8C6FB'
-const filled = {
-  ...committed,
-  token: BASE_SEPOLIA.usdc,
-  approvalsEncryptionKey: '0x' + 'ab'.repeat(32),
-  ...{ deployer: DEPLOYER, settingsAdmin: SAFE, upgradeAdmin: SAFE },
-}
+/** With a Safe as both admins. The committed settings have the deployer there. */
+const filled = { ...committed, deployer: DEPLOYER, settingsAdmin: SAFE, upgradeAdmin: SAFE }
+const accepts = (settings) => assert.equal(checkBaseSepoliaSettings(settings), settings)
 const refuses = (change, expected) =>
   assert.throws(() => checkBaseSepoliaSettings({ ...filled, ...change }), expected)
 
 test('the committed settings are exactly these', () => {
+  // It deploys the vault, and is both admins.
+  const OWNER = '0x1bAc61ec234B54EBAF7C293894cc2232da5E284F'
   assert.deepEqual(committed, {
     // The amounts are in the smallest unit of USDC, which has six decimals.
     chainId: 84532,
-    deployer: null,
+    deployer: OWNER,
     token: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
     settingsMax: '10000000000', // 10,000 USDC
     cap: '10000000000', // 10,000 USDC
@@ -46,27 +46,32 @@ test('the committed settings are exactly these', () => {
     configId: keccak('0x' + read('../test/vectors/config.json').toString('hex')),
     approvalsPublisher: '0xc3f61E920ed77C098Cb81FDF0FCc448E4DA79a35',
     approvalsEncryptionKey: '0x761e9adb8089040bfa124303163133576fdce6d2d857ab808e9a21e2dafa5f59',
-    settingsAdmin: null,
-    upgradeAdmin: null,
+    settingsAdmin: OWNER,
+    upgradeAdmin: OWNER,
   })
   const usdc = '0x036CbD53842c5426634e7929541eC2318f3dCF7e'
   assert.deepEqual(BASE_SEPOLIA, { chainId: committed.chainId, usdc })
 })
 
-test('they are refused until every open setting is filled in', () => {
-  const names = Object.keys(committed).filter((name) => committed[name] === null)
-  assert.throws(
-    () => checkBaseSepoliaSettings(committed),
-    ({ message }) => names.every((name) => message.includes(name + ' ('))
-  )
-  for (const name of [...names, 'deployer', 'settingsAdmin', 'upgradeAdmin']) {
-    refuses(
-      { [name]: null },
-      new RegExp(`^Error: Not ready: fill in these.*: ${name} \\([^)]*\\)$`)
-    )
+test('one account has several roles only when the settings name it in each', () => {
+  accepts(committed)
+  accepts(filled)
+  accepts({ ...filled, settingsAdmin: DEPLOYER })
+  accepts({ ...filled, upgradeAdmin: DEPLOYER })
+  for (const name of Object.keys(committed)) {
+    const { [name]: _, ...rest } = committed
+    const expected = new RegExp('Wrong or missing setting: ' + name)
+    assert.throws(() => checkBaseSepoliaSettings(rest), expected)
+    assert.throws(() => checkBaseSepoliaSettings({ ...committed, [name]: null }), expected)
   }
-  refuses({ settingsAdmin: null }, /the address of the Safe/)
-  assert.equal(checkBaseSepoliaSettings(filled), filled)
+})
+
+test('a stand-in takes the place of the deployer and of nobody else', () => {
+  const { deployer, settingsAdmin, upgradeAdmin, ...others } = committed
+  assert.deepEqual([settingsAdmin, upgradeAdmin], [deployer, deployer])
+  const all = { deployer: OTHER, settingsAdmin: OTHER, upgradeAdmin: OTHER }
+  assert.deepEqual(withStandIn(committed, OTHER), { ...others, ...all })
+  assert.deepEqual(withStandIn(filled, OTHER), { ...filled, deployer: OTHER })
 })
 
 test('every address needs its EIP-55 checksum, on every chain', () => {
@@ -100,7 +105,6 @@ test('no account has two roles that exclude each other, and the token has none',
       { [name]: filled.approvalsPublisher },
       new RegExp('approvalsPublisher is also the ' + name)
     )
-    refuses({ [name]: DEPLOYER }, new RegExp(name + ' is also the deployer'))
   }
   refuses({ approvalsPublisher: DEPLOYER }, /approvalsPublisher is also the deployer/)
   for (const name of ['deployer', 'approvalsPublisher', 'settingsAdmin', 'upgradeAdmin']) {

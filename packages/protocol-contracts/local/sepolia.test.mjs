@@ -12,6 +12,7 @@ import { createdAddress, keccak, rpc } from './chain.mjs'
 import { deploy } from './deploy.mjs'
 import { FEE_ORACLE, openBaseSepolia } from './network.mjs'
 import { readRecord, recordPath } from './record.mjs'
+import { usdc } from './screen.mjs'
 import { checkBaseSepolia } from './sepolia.mjs'
 import { castSigner } from './signer.mjs'
 import { FAST, startAnvil, startCopy, startProxy } from './test-copy.mjs'
@@ -34,18 +35,49 @@ async function refusesFirst(deployment, changes, expected) {
   assert.equal(existsSync(pathOf(deployment)), false)
 }
 
-test('without send it shows the settings and the planned vault, and sends nothing', async () => {
+test('without send it shows the whole decision on one screen, and sends nothing', async () => {
   const deployment = await copy.newDeployment()
-  const { options, text, run, deployer } = deployment
+  const { options, text, run, deployer, safe } = deployment
+  const { settings, bundle } = options
   const nobody = () => assert.fail('nothing to type or sign')
-  assert.equal(await run({ send: false, confirm: nobody, sign: nobody }), undefined)
-  const shown = text.join('\n')
-  for (const [name, value] of Object.entries(options.settings)) {
-    assert.match(shown, new RegExp(`^  ${name} +${value}$`, 'm'))
+  const see = async (changes) => {
+    text.length = 0
+    assert.equal(await run({ send: false, confirm: nobody, sign: nobody, ...changes }), undefined)
+    return text.slice(text.indexOf(''))
   }
-  assert.ok(shown.includes('Planned vault: ' + createdAddress(deployer, 6)))
-  assert.ok(shown.includes('Built from commit ' + options.bundle.commit))
-  assert.match(shown, /Nothing was sent/)
+  const shown = await see()
+  assert.ok(shown.length <= 24)
+  const planned = createdAddress(deployer, 6)
+  assert.deepEqual(shown.slice(-2), [
+    'Planned vault: ' + planned,
+    'Simulated and checked. Nothing was sent. Add --send to deploy',
+  ])
+  for (const expected of [
+    /^A copy of Base Sepolia on this machine, chain 84532$/m,
+    new RegExp(`^  Deployer +${deployer}, with 1 ETH$`, 'm'),
+    /^  It can spend at most +0\.\d+ ETH, at up to \d+ wei per gas$/m,
+    new RegExp(`^  Settings admin +${deployer}, the deployer$`, 'm'),
+    new RegExp(`^  Upgrade admin +${deployer}, the deployer$`, 'm'),
+    /^This one key can change the vault's code and take all the test money in it. It can also change every setting.$/m,
+    new RegExp(`^  Approvals publisher +${settings.approvalsPublisher}$`, 'm'),
+    new RegExp(`^  Encryption key +${settings.approvalsEncryptionKey}$`, 'm'),
+    new RegExp(`^  Token +${settings.token}$`, 'm'),
+    /^  Cap +10,000 USDC$/m,
+    /^  Largest deposit +1,000 USDC$/m,
+    /^  Settings maximum +10,000 USDC, which nobody can change later$/m,
+    new RegExp(`^  Built from commit +${bundle.commit}$`, 'm'),
+  ]) {
+    assert.match(shown.join('\n'), expected)
+  }
+  const other = await see({ settings: { ...settings, upgradeAdmin: safe } })
+  assert.ok(other.includes(`  Upgrade admin        ${safe}`))
+  assert.match(other.join('\n'), /^The upgrade admin can change the vault's code and take all/m)
+  const half = await see({ settings: { ...settings, settingsAdmin: safe } })
+  assert.match(half.join('\n'), /^This one key can change the vault's code and take.* in it\.$/m)
+
+  assert.deepEqual(['0', '1', '1234567890', '1000500000'].map(usdc), [
+    ...['0 USDC', '0.000001 USDC', '1,234.56789 USDC', '1,000.5 USDC'],
+  ])
   assert.equal(await copy.count(deployer), 0)
   assert.equal(existsSync(pathOf(deployment)), false)
 })
@@ -149,7 +181,7 @@ test('the check compares the record, and says whether the deployment is final', 
 })
 
 test('it refuses an unready chain or deployer before anything is sent', async () => {
-  const deployment = await copy.newDeployment()
+  const deployment = await copy.newDeployment({ hasSafe: true })
   const { deployer, safe, options } = deployment
   const set = (method, ...values) => rpc(copy.url, method, ...values)
   const refuses = (expected, changes) => refusesFirst(deployment, changes, expected)
@@ -157,15 +189,22 @@ test('it refuses an unready chain or deployer before anything is sent', async ()
   await refuses(/names no commit/, { bundle: { ...options.bundle, commit: null } })
   for (const code of ['0x', '0xef0100' + '12'.repeat(20)]) {
     await set('anvil_setCode', safe, code)
-    await refuses(/settingsAdmin has no contract on this chain. It should be a Safe/)
+    await refuses(
+      /settingsAdmin has no contract on this chain. It should be the deployer or a Safe/
+    )
   }
   await set('anvil_setCode', safe, '0x00')
   const plain = { ...options.settings, upgradeAdmin: OTHER }
   await refuses(/upgradeAdmin has no contract/, { settings: plain })
+  await set('anvil_setCode', deployer, '0xef0100' + '12'.repeat(20))
+  await refuses(/the deployer has code, which could act in its name/)
+  await set('anvil_setCode', deployer, '0x')
 
   for (const balance of ['0x0', '0x2386f26fc10000']) {
     await set('anvil_setBalance', deployer, balance) // nothing, and 0.01 ETH
-    await refuses(/does not have enough ETH for all of it/)
+    await refuses(
+      /does not have enough ETH for all of it. It has 0(\.01)? ETH, and needs 0\.\d+ ETH/
+    )
   }
   await set('anvil_setBalance', deployer, '0xde0b6b3a7640000')
 

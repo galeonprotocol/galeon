@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Provenance: P-072
 //
-// Runs the whole route for Base Sepolia on a copy of it: deploys, checks, changes a setting, upgrades twice
-// and checks again. Start the copy first, in another terminal:
+// Runs the whole route for Base Sepolia on a copy of it: deploys, checks, changes a setting, upgrades twice,
+// hands both admin roles over and checks again. Start the copy first, in another terminal:
 //
 //   anvil --fork-url https://sepolia.base.org
 //   node rehearse.mjs [--rpc http://127.0.0.1:8545] [--only-deploy]
 //
-// It only talks to anvil on 127.0.0.1. It makes a new deployer there, with a keystore and password of its
-// own, and gives the address of the admins a contract that does nothing. Anvil then sends in their name. So
-// it doesn't rehearse the signatures of a Safe, or a person who types. Everything it makes is in rehearsal/.
+// It only talks to anvil on 127.0.0.1. A new account with a keystore and password of its own takes the place of
+// the deployer, and has the same roles. In the last step a contract that does nothing takes the place of a Safe,
+// and anvil sends in its name. So it doesn't rehearse the signatures of a Safe, or a person who types. Everything
+// it makes is in rehearsal/.
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -22,7 +23,7 @@ import { readBundle } from './deploy.mjs'
 import { openBaseSepolia } from './network.mjs'
 import { readRecord, recordPath } from './record.mjs'
 import { checkBaseSepolia, deployToBaseSepolia } from './sepolia.mjs'
-import { BASE_SEPOLIA } from './settings.mjs'
+import { withStandIn } from './settings.mjs'
 import { castSigner } from './signer.mjs'
 import { prepareUpgrade, upgradeCall } from './upgrade.mjs'
 
@@ -46,13 +47,6 @@ export function makeKeystore(folder) {
   return { deployer, options: ['--keystore', join(folder, 'keystore'), '--password-file', file] }
 }
 
-/** The two settings that may still be open, with the only token there is and a new encryption key. */
-export const fillIn = (settings) => ({
-  ...settings,
-  token: settings.token ?? BASE_SEPOLIA.usdc,
-  approvalsEncryptionKey: settings.approvalsEncryptionKey ?? '0x' + randomBytes(32).toString('hex'),
-})
-
 /** Money for the deployer, and a contract at a new address that stands in for the Safe. */
 export async function prepareCopy(url, deployer) {
   await requireLocalAnvil(url)
@@ -70,15 +64,14 @@ export async function rehearse(options) {
   const work = join(folder, 'rehearsal')
   const bundle = readBundle(folder)
   const file = readFileSync(join(folder, 'settings.base-sepolia.json'), 'utf8')
-  const settings = fillIn(JSON.parse(file))
-  const path = recordPath(folder, true, settings.version)
+  const path = recordPath(folder, true, JSON.parse(file).version)
   if (existsSync(work) || existsSync(path)) {
     throw new Error(`An earlier rehearsal is here. Move ${work} and ${path} away first`)
   }
   mkdirSync(work)
   const { deployer, options: keystore } = makeKeystore(work)
   const safe = await prepareCopy(url, deployer)
-  Object.assign(settings, { deployer, settingsAdmin: safe, upgradeAdmin: safe })
+  const settings = withStandIn(JSON.parse(file), deployer)
   writeFileSync(join(work, 'settings.json'), JSON.stringify(settings, null, 2) + '\n')
 
   const node = await openBaseSepolia(url, true)
@@ -98,13 +91,20 @@ export async function rehearse(options) {
   if (onlyDeploy) return addresses.vault
 
   const { vaultCode: build } = bundle.contracts
-  const asAdmin = (data) =>
-    send(url, { from: safe, to: addresses.vault, data, gas: '0x' + (3e6).toString(16) })
+  const { vault } = addresses
+  /** Signs and sends as the guide does, and fails if the vault refuses it. */
+  const asAdmin = (data) => {
+    const args = ['send', vault, data, '--rpc-url', url, '--json', ...keystore]
+    const receipt = JSON.parse(execFileSync('cast', args, { encoding: 'utf8', stdio: 'pipe' }))
+    if (Number(receipt.status) !== 1) throw new Error('The vault refused the call of the admin')
+    return receipt.transactionHash
+  }
+  const callOf = (signature, value) => '0x' + build.selectors[signature] + word(value)
   const check = (now) => checkBaseSepolia({ ...common, record: readRecord(path), now })
   title('Check')
   await check()
   title('The admin lowers the cap')
-  await asAdmin('0x' + build.selectors['setCap(uint256)'] + word(LOWER_CAP))
+  asAdmin(callOf('setCap(uint256)', LOWER_CAP))
   const noticed = await check().then(
     () => 'nothing',
     (error) => error.message
@@ -116,17 +116,22 @@ export async function rehearse(options) {
   for (const release of [2, 3]) {
     title('Upgrade to release ' + release)
     const address = await prepareUpgrade({ ...common, now, release })
-    const { transactionHash } = await asAdmin(upgradeCall(build, address))
-    say('The admin sent it: ' + transactionHash)
+    say('The admin sent it: ' + asAdmin(upgradeCall(build, address)))
     const running = await check(now)
     if (running.release !== release) throw new Error('The vault runs another release')
   }
+  title('Both admin roles move to a contract')
+  for (const role of ['SettingsAdmin', 'UpgradeAdmin']) {
+    asAdmin(callOf(`name${role}(address)`, safe))
+    await send(url, { from: safe, to: vault, data: '0x' + build.selectors[`accept${role}()`] })
+  }
+  Object.assign(now, { settingsAdmin: safe, upgradeAdmin: safe })
   title('Check once it is final')
   await rpc(url, 'anvil_mine', MANY_BLOCKS)
   const { isFinal } = await check(now)
   if (!isFinal) throw new Error('The deployment is not final after many blocks')
-  say('\nThe rehearsal passed. Vault: ' + addresses.vault)
-  return addresses.vault
+  say('\nThe rehearsal passed. Vault: ' + vault)
+  return vault
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

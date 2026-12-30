@@ -83,12 +83,23 @@ export async function openBaseSepolia(url, copy, options) {
   return node
 }
 
-/** Both admins must be contracts. An account with borrowed code (EIP-7702) still has a single key. */
-export async function requireAdmins(node, settings) {
+/**
+ * The deployer signs, so its key exists. Of an admin that is another account nobody would notice a wrong address,
+ * so it must be a contract. An account with borrowed code (EIP-7702) isn't one, and that code could act in the
+ * name of the deployer.
+ */
+export async function requireAccounts(node, settings) {
+  const { deployer } = settings
+  if ((await rpc(node, 'eth_getCode', deployer, 'latest')) !== '0x') {
+    throw new Error('Refused: the deployer has code, which could act in its name. Remove it first')
+  }
   for (const name of ['settingsAdmin', 'upgradeAdmin']) {
+    if (same(settings[name], deployer)) continue
     const code = await rpc(node, 'eth_getCode', settings[name], 'latest')
     if (code === '0x' || /^0xef0100/i.test(code)) {
-      throw new Error(`Refused: ${name} has no contract on this chain. It should be a Safe`)
+      throw new Error(
+        `Refused: ${name} has no contract on this chain. It should be the deployer or a Safe`
+      )
     }
   }
 }
@@ -125,7 +136,7 @@ export async function requireNoOtherVault(node, settings, contracts, nonce) {
 }
 
 /** The highest price per gas that a transaction may pay, for all of them. */
-export async function readPrice(node) {
+async function readPrice(node) {
   const { baseFeePerGas } = await rpc(node, 'eth_getBlockByNumber', 'latest', false)
   const tip = BigInt(await rpc(node, 'eth_maxPriorityFeePerGas'))
   const highest = 3n * BigInt(baseFeePerGas) + tip
@@ -135,18 +146,19 @@ export async function readPrice(node) {
   return { highest, tip }
 }
 
-/** The most that these steps can cost, with a fifth more, next to what the deployer has. */
-export async function readCost(node, account, steps, { highest }) {
+/** The price for these steps, the most that they can cost with a fifth more, and what the account has. */
+export async function readMoney(node, account, steps) {
+  const price = await readPrice(node)
   let cost = 0n
   for (const { gas, data } of steps) {
     // Its own data, and a little more for the signature and the other fields.
     const read = L1_FEE_UPPER_BOUND + word(data.length / 2 + 200)
     const l1Fee = await rpc(node, 'eth_call', { to: FEE_ORACLE, data: read }, 'latest')
     if (l1Fee === '0x') throw new Error('Refused: the node has no contract for the fees of Base')
-    cost += BigInt(gas) * highest + 2n * BigInt(l1Fee)
+    cost += BigInt(gas) * price.highest + 2n * BigInt(l1Fee)
   }
   const balance = BigInt(await rpc(node, 'eth_getBalance', account, 'latest'))
-  return { most: (cost * 6n) / 5n, balance }
+  return { price, most: (cost * 6n) / 5n, balance }
 }
 
 /** The receipt, once its block is the one that the node gives for that number. Null while it isn't. */

@@ -13,9 +13,9 @@ import { fileURLToPath } from 'node:url'
 import { rpc, word } from './chain.mjs'
 import { readBundle } from './deploy.mjs'
 import { FEE_ORACLE, openBaseSepolia } from './network.mjs'
-import { fillIn, prepareCopy } from './rehearse.mjs'
+import { prepareCopy } from './rehearse.mjs'
 import { deployToBaseSepolia } from './sepolia.mjs'
-import { BASE_SEPOLIA } from './settings.mjs'
+import { BASE_SEPOLIA, withStandIn } from './settings.mjs'
 import { castSigner } from './signer.mjs'
 
 export const root = fileURLToPath(new URL('..', import.meta.url))
@@ -93,8 +93,11 @@ export async function startCopy() {
     await addBaseContracts(url, bundle.contracts)
     const base = JSON.parse(readFileSync(join(root, 'local/settings.base-sepolia.json'), 'utf8'))
 
-    /** Everything a deployment needs. `text` has what it said, and `run` starts it. */
-    const newDeployment = async (more = {}) => {
+    /**
+     * Everything a deployment needs. `text` has what it said, and `run` starts it. The deployer is both admins, as
+     * in the committed settings, or with `hasSafe` a contract is.
+     */
+    const newDeployment = async ({ hasSafe = false } = {}) => {
       const key = '0x' + randomBytes(32).toString('hex')
       const args = ['wallet', 'address', '--private-key', key]
       const deployer = execFileSync('cast', args, { encoding: 'utf8' }).trim()
@@ -103,12 +106,14 @@ export async function startCopy() {
       const options = {
         node: await openBaseSepolia(url, true, FAST),
         ...{ copy: true, send: true, bundle, times: TIMES },
-        settings: { ...fillIn(base), deployer, settingsAdmin: safe, upgradeAdmin: safe },
+        settings: {
+          ...withStandIn(base, deployer),
+          ...(hasSafe && { settingsAdmin: safe, upgradeAdmin: safe }),
+        },
         folder: mkdtempSync(join(work, 'records-')),
         sign: castSigner(['--private-key', key]),
         confirm: async () => [...text.join('\n').matchAll(PLANNED)].at(-1)[1],
         say: (line) => text.push(line),
-        ...more,
       }
       const run = (changes = {}) => deployToBaseSepolia({ ...options, ...changes })
       return { options, text, run, deployer, safe }

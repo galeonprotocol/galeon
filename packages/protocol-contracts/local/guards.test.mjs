@@ -14,7 +14,7 @@ import { commitOf } from '../scripts/commit.mjs'
 import { keccak, rpc } from './chain.mjs'
 import { readBundle } from './deploy.mjs'
 import { connect } from './network.mjs'
-import { fillIn, makeKeystore } from './rehearse.mjs'
+import { makeKeystore } from './rehearse.mjs'
 import { confirmOnTerminal } from './sepolia.mjs'
 import { castSigner, inspect, keystoreOptions } from './signer.mjs'
 import { newWork, root, startProxy } from './test-copy.mjs'
@@ -130,16 +130,11 @@ test('no error shows the address of the node', async () => {
   }
 })
 
-test('the commands refuse other networks, settings that are not filled in and unknown options', () => {
-  const settings = join(work, 'settings.json')
-  const committed = readFileSync(join(root, 'local/settings.base-sepolia.json'), 'utf8')
-  const safe = '0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359'
-  const deployer = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'
-  const open = { deployer, settingsAdmin: safe, upgradeAdmin: safe }
-  const filled = { ...fillIn(JSON.parse(committed)), ...open }
-  writeFileSync(settings, JSON.stringify(filled))
-  const empty = join(work, 'empty.json')
-  writeFileSync(empty, committed)
+test('the commands refuse other networks, a missing setting and unknown options', () => {
+  const settings = join(root, 'local/settings.base-sepolia.json')
+  const open = join(work, 'open.json')
+  const committed = JSON.parse(readFileSync(settings, 'utf8'))
+  writeFileSync(open, JSON.stringify({ ...committed, upgradeAdmin: null }))
   const { BASE_SEPOLIA_RPC_URL: _, ...env } = process.env
   const run = (file, ...args) =>
     spawnSync('node', [join(root, 'local', file), ...args], { env, encoding: 'utf8' }).stderr
@@ -150,7 +145,9 @@ test('the commands refuse other networks, settings that are not filled in and un
       const text = run(file, '--network', network, '--settings', settings, ...more)
       assert.match(text, /the only public network is base-sepolia/)
     }
-    assert.match(run(file, ...sepolia, empty, ...more), /fill in these settings first/)
+    assert.match(run(file, ...sepolia, open, ...more), /missing setting: upgradeAdmin/)
+    const standIn = ['--stand-in', '0xdbF03B407c01E7cD3CBea99509d93f8DDDC8C6FB']
+    assert.match(run(file, ...sepolia, settings, ...more, ...standIn), /only for a copy/)
     const secret = 'https://example.com/made-up-secret'
     const shown = run(file, ...sepolia, settings, ...more, '--rpc', secret)
     assert.match(shown, /Unknown option '--rpc'/)

@@ -358,7 +358,8 @@ is a placeholder and its `configId` is the one of this vault.
 ## Limits of this test vault
 
 - **Upgrades.** The upgrade admin can replace the code in one transaction, without a wait. Whoever has that
-  key could take all the money. Nobody can notice an upgrade in time to leave.
+  key could take all the money. Nobody can notice an upgrade in time to leave. On Base Sepolia one account
+  deploys the vault and has both admin roles, for test money only.
 - **Approvals publisher.** It can publish any root below `r` with a size from 1 to 262,144, or zero for
   both, and it counts at once. The vault can't check that the root covers real deposits. So the publisher
   can stop every withdrawal and private payment. It can't move funds, add notes, or stop registrations,

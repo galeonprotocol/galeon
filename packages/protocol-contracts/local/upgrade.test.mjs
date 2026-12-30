@@ -19,7 +19,7 @@ before(async () => {
 })
 after(() => copy?.stop())
 
-test('the whole rehearsal: deploy, check, change a setting, upgrade twice, check again', async () => {
+test('the whole rehearsal: deploy, change a setting, upgrade twice, hand over, check', async () => {
   const text = []
   const folder = copy.bundleFolder
   const url = copy.url
@@ -38,7 +38,7 @@ test('the whole rehearsal: deploy, check, change a setting, upgrade twice, check
 })
 
 test('the new code is created once, and only the admin makes the vault run it', async () => {
-  const deployment = await copy.newDeployment()
+  const deployment = await copy.newDeployment({ hasSafe: true })
   const { options, run, deployer, safe, text } = deployment
   const upgrade = (changes) => prepareUpgrade({ ...options, release: 2, ...changes })
   await assert.rejects(upgrade(), /There is no record/)
@@ -69,6 +69,7 @@ test('the new code is created once, and only the admin makes the vault run it', 
   // It shows the transaction, and hasn't upgraded anything itself.
   const build = options.bundle.contracts.vaultCode
   const data = upgradeCall(build, planned)
+  assert.ok(text.includes(`Transaction for the upgrade admin, ${safe}:`))
   assert.ok(text.includes('  to     ' + vault) && text.includes('  data   ' + data))
   const check = (bundle = options.bundle) => {
     const record = readRecord(recordPath(options.folder, true, 1))

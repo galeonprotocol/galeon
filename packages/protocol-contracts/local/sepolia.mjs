@@ -9,6 +9,7 @@
 //   ... --check                     checks what the record says, and whether it is final
 //
 //   --copy               the node is anvil on 127.0.0.1, with a copy of Base Sepolia
+//   --stand-in <address> with --copy, another account in the deployer's place and in each of its roles
 //   --keystore <file>    instead of --account, for a keystore in another place
 //   --record <file>      with --check, a record in another place
 //   --now cap=5000       with --check, a setting that an admin has changed since. Can be repeated
@@ -34,9 +35,8 @@ import {
   finality,
   nextNonce,
   openBaseSepolia,
-  readCost,
-  readPrice,
-  requireAdmins,
+  readMoney,
+  requireAccounts,
   requireNoOtherVault,
   requireNothingPending,
   RPC_VARIABLE,
@@ -51,23 +51,12 @@ import {
   requireSamePlan,
   saveRecord,
 } from './record.mjs'
-import { checkBaseSepoliaSettings } from './settings.mjs'
+import { requireMoney, showPlan } from './screen.mjs'
+import { checkBaseSepoliaSettings, withStandIn } from './settings.mjs'
 import { castSigner, keystoreOptions } from './signer.mjs'
 import { sendStep, settle } from './steps.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
-export const ether = (wei) => (Number(wei / 10n ** 9n) / 1e9).toString() + ' ETH'
-
-/** Refuses unless the deployer can pay for the steps. Returns the price for all of them. */
-export async function requireMoney(node, deployer, steps, say) {
-  const price = await readPrice(node)
-  const { most, balance } = await readCost(node, deployer, steps, price)
-  say(`At most ${price.highest} wei per gas, ${ether(most)} in total with a margin`)
-  say(`The deployer has ${ether(balance)}`)
-  if (balance < most)
-    throw new Error('Refused: the deployer does not have enough ETH for all of it')
-  return price
-}
 
 /** Compares the code that is on the chain already with the build. */
 async function compareDone(node, plan, contracts, receipts) {
@@ -114,7 +103,7 @@ export async function deployToBaseSepolia(options) {
   if (record && isFinished(record)) {
     throw new Error(`Refused: version ${settings.version} is already deployed. Record: ${path}`)
   }
-  await requireAdmins(node, settings)
+  await requireAccounts(node, settings)
   const start = record ? record.firstNonce : await nextNonce(node, settings.deployer)
   const plan = planFrom(settings, contracts, start)
   const { deployer } = settings
@@ -140,12 +129,10 @@ export async function deployToBaseSepolia(options) {
   await compareDone(node, plan, contracts, receipts)
   const gas = await simulate(node, plan, contracts, done)
 
-  say(copy ? 'A copy of Base Sepolia on this machine' : 'Base Sepolia, a public test network')
-  say(`Built from commit ${commit}`)
-  for (const [name, value] of Object.entries(settings)) say(`  ${name.padEnd(24)}${value}`)
+  const money = await readMoney(node, deployer, steps)
   for (const step of gas) say(`  ${step.name.padEnd(24)}${plan.at[step.name]}  ${step.gas} gas`)
-  const price = await requireMoney(node, deployer, steps, say)
-  say(`Planned vault: ${plan.at.vault}`)
+  showPlan(say, { copy, commit, settings, money, vault: plan.at.vault })
+  requireMoney(money)
   if (!send) {
     say('Simulated and checked. Nothing was sent. Add --send to deploy')
     return
@@ -171,7 +158,12 @@ export async function deployToBaseSepolia(options) {
       say('  ' + hash)
       return record.attempts[step.name]
     }
-    receipts[step.name] = await sendStep(node, plan, step, { price, sign, keep, times })
+    receipts[step.name] = await sendStep(node, plan, step, {
+      price: money.price,
+      sign,
+      keep,
+      times,
+    })
   }
   return finish({ node, plan, contracts, path, record, receipts, say })
 }
@@ -209,6 +201,7 @@ export async function checkBaseSepolia({ node, copy, settings, bundle, record, n
 export const OPTIONS = {
   network: { type: 'string' },
   copy: { type: 'boolean', default: false },
+  'stand-in': { type: 'string' },
   settings: { type: 'string' },
   send: { type: 'boolean', default: false },
   account: { type: 'string' },
@@ -234,7 +227,11 @@ export async function openCommand(values) {
     throw new Error('Refused: the only public network is base-sepolia')
   }
   if (!values.settings) throw new Error('Name a settings file with --settings')
-  const settings = checkBaseSepoliaSettings(JSON.parse(readFileSync(values.settings, 'utf8')))
+  const standIn = values['stand-in']
+  if (standIn && !values.copy)
+    throw new Error('Refused: --stand-in is only for a copy, with --copy')
+  const file = JSON.parse(readFileSync(values.settings, 'utf8'))
+  const settings = checkBaseSepoliaSettings(standIn ? withStandIn(file, standIn) : file)
   const sign = values.send ? castSigner(keystoreOptions(values)) : undefined
   const bundle = readBundle()
   const { copy, send } = values

@@ -37,6 +37,7 @@ const COPIED = [
   'network.mjs',
   'record.mjs',
   'rehearse.mjs',
+  'screen.mjs',
   'sepolia.mjs',
   'settings.base-sepolia.json',
   'settings.mjs',

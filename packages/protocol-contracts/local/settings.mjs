@@ -124,22 +124,23 @@ export function checkSettings(settings) {
   return settings
 }
 
-/** What the committed settings leave open, with what belongs there. */
-const TO_FILL_IN = {
-  deployer: 'the address of the keystore that signs',
-  token: `the USDC of Circle, ${BASE_SEPOLIA.usdc}`,
-  approvalsEncryptionKey: 'the public key of the approvals service',
-  settingsAdmin: 'the address of the Safe',
-  upgradeAdmin: 'the address of the Safe',
-}
+/**
+ * The same settings with `account` in the deployer's place, and in every role that the deployer has. For a copy
+ * only, so that the owner's key isn't needed there.
+ */
+export const withStandIn = (settings, account) =>
+  Object.fromEntries(
+    Object.entries(settings).map(([name, value]) => [
+      name,
+      same(value, settings.deployer) ? account : value,
+    ])
+  )
 
-/** The stricter rules. They are the same for Base Sepolia and for a copy of it. */
+/**
+ * The stricter rules. They are the same for Base Sepolia and for a copy of it. The deployer may be an admin, and
+ * one account may be both, because the settings name every role: a missing one is refused, never filled in.
+ */
 export function checkBaseSepoliaSettings(settings) {
-  const open = Object.keys(TO_FILL_IN).filter((name) => settings[name] === null)
-  if (open.length) {
-    const list = open.map((name) => `${name} (${TO_FILL_IN[name]})`).join(', ')
-    throw new Error('Not ready: fill in these settings first: ' + list)
-  }
   if (settings.token === 'test') {
     throw new Error('Refused: the test USDC is for a local chain only')
   }
@@ -152,9 +153,9 @@ export function checkBaseSepoliaSettings(settings) {
     if (PUBLIC_ACCOUNTS.some((account) => same(account, settings[name]))) {
       throw new Error(`Refused: ${name} is a public test account, and everyone has its key`)
     }
-    if (name !== 'deployer' && same(settings[name], settings.deployer)) {
-      throw new Error(`Refused: ${name} is also the deployer`)
-    }
+  }
+  if (same(settings.approvalsPublisher, settings.deployer)) {
+    throw new Error('Refused: approvalsPublisher is also the deployer')
   }
   if (same(settings.approvalsEncryptionKey, testEncryptionKey())) {
     throw new Error('Refused: everyone has the private key of this approvalsEncryptionKey')
