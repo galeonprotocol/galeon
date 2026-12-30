@@ -13,9 +13,7 @@
  * size in px at a 1344 px content column, and the phone size in px at 390 px
  * wide.
  *
- * In copy rendered through `Phrased`, " | " marks a place where a line may
- * break between two phrases; it is drawn as a plain space. Lines then break
- * only there and at sentence (or clause) ends.
+ * Running text breaks by the rules in DESIGN.md, under "Line breaks".
  */
 import { CONTACT_EMAIL, LINKS, NAV, ORG, SITE_NAME } from '@/lib/site'
 
@@ -56,7 +54,7 @@ export const META = {
   title: `${BRAND} · Open-source privacy for public blockchains`,
   // chat apps show this as the link preview's headline: it names the brand, as the tab title does
   ogTitle: `${BRAND} · Privacy at the level you need`,
-  ogDescription: `${BRAND} is an open-source privacy protocol for public blockchains, in development in Colombia. Stealth addresses, privacy pools and zero-knowledge proofs, used as far as you need.`,
+  ogDescription: `${BRAND} is an open-source privacy protocol for public blockchains, built in Colombia. Payments as private as you need, with stealth addresses, privacy pools and zero-knowledge proofs.`,
 } as const
 
 export const NAV_COPY = {
@@ -71,7 +69,7 @@ export const NAV_COPY = {
 } as const
 
 export const HERO = {
-  eyebrow: 'Open-source privacy protocol · in development',
+  eyebrow: 'Open-source privacy protocol',
   title: {
     lines: [
       ['Privacy', 0],
@@ -80,11 +78,10 @@ export const HERO = {
     ],
     phone: ['Privacy', 'at the level', 'you need.'],
   } satisfies DisplayTitle,
-  /** Rendered as one paragraph with the three technologies in bold. */
+  /** Rendered as one sentence, "lead with a, b and c.", with the three technologies in bold. */
   lede: {
-    lead: `${BRAND} is being built to keep payments on public blockchains private, with`,
+    lead: `${BRAND} makes payments on public blockchains as private as you need,`,
     tech: ['stealth addresses', 'privacy pools', 'zero-knowledge proofs'],
-    tail: 'Use only what you need.',
   },
   primary: { label: 'See how it works', href: '#how' } satisfies SiteLink,
   secondary: VIEW_SOURCE,
@@ -101,7 +98,7 @@ export const WHY = {
     phone: ['One address.', 'Your whole history.'],
     size: { desktop: 124, phone: 44 },
   } satisfies DisplayTitle,
-  body: 'Anyone who pays you, or gets paid by you, | can read every payment you have ever made.',
+  body: 'Anyone who pays you, or gets paid by you, can read every payment you have ever made.',
 } as const
 
 export const HOW = {
@@ -115,21 +112,21 @@ export const HOW = {
     size: { desktop: 124, phone: 44 },
     redact: 'privacy',
   } satisfies DisplayTitle,
-  lede: 'This is the design. | Under each level is how far it has got.',
+  lede: 'Under each level is how far it has got.',
   steps: [
     {
       n: '01',
       name: 'Hidden in plain sight',
       mono: 'One-time addresses · library written, link planned',
-      line: 'Each payment lands | at its own one-time address.',
+      line: 'Each payment lands at its own one-time address.',
       text: 'You will share one receive link. Whoever pays you uses it to work out a fresh address (EIP-5564), and only your keys can spend from it. The chain shows the payment and its amount, without your usual address.',
     },
     {
       n: '02',
       name: 'Out of reach',
       mono: 'Shared pool · first version in progress',
-      line: 'Payments sit in a shared pool, | and the chain stops showing | which deposit paid which withdrawal.',
-      text: 'When you withdraw, your device will prove that the money came from an approved deposit without saying which one. The contract checks the proof. You can take out part and leave the rest inside. Matching amounts or times, or a small pool, can still hint at which one.',
+      line: 'Payments sit in a shared pool, and the chain stops showing which deposit paid which withdrawal.',
+      text: 'Your device will prove that the money came from an approved deposit without saying which one. The contract checks the proof. You can take out all or part. Matching amounts or times, or a small pool, can still hint at which one.',
     },
     {
       n: '03',
@@ -170,7 +167,7 @@ export const PRINCIPLE = {
     phone: ['Privacy', 'is a right.', 'Compliance', 'is a responsibility.'],
     size: { desktop: 108, phone: 44 },
   } satisfies DisplayTitle,
-  body: 'So the pool asks for both. | A withdrawal is private only if its deposit was approved. | Without approval, the money can still leave, in public.',
+  body: 'In the pool, a withdrawal is private only if its deposit was approved. Without approval, you can still take your money out, in public.',
 } as const
 
 export const WHO = {
@@ -184,7 +181,7 @@ export const WHO = {
     phone: ['It depends', 'on who', 'is looking.'],
     size: { desktop: 124, phone: 44 },
   } satisfies DisplayTitle,
-  lede: `What each party will be able to learn. | One operator can hold more than one of these roles.`,
+  lede: `What each party will be able to learn. One operator can hold more than one of these roles.`,
   cols: { who: 'Who', sees: 'Sees', hidden: 'Does not see' },
   /** One short line a cell: the detail is in the design (TRUST.link). */
   rows: [
@@ -215,8 +212,7 @@ export const WHO = {
     {
       who: 'An auditor you choose',
       sees: 'The proof you hand over.',
-      hidden:
-        'Your keys, or your other deposits. The proof does show the history of the deposit it is about.',
+      hidden: 'Your keys and other deposits. The proof does show the history of its own deposit.',
     },
   ],
 } as const
@@ -228,7 +224,7 @@ export const TRUST = {
     items: [
       'Your keys stay on your device',
       'Twelve words are enough to recover your wallet',
-      'Contracts cannot be upgraded, and no role can move your money',
+      'After the first versions, contracts cannot be upgraded',
       'Taking money out in public needs no approval, though a pause or a freeze by the USDC issuer can block it',
       'New code is open source under GPL-3.0',
     ],
@@ -238,13 +234,14 @@ export const TRUST = {
     items: [
       'Which deposits are approved',
       'Who sends withdrawals and pays their network fee',
+      'Who can upgrade the first versions, a power that could also move the money',
       'Who can pause the pool for a few days',
       'Who holds the switch that turns proofs off for good',
       'How much money a pool may hold',
     ],
   },
   qualifier:
-    'This design is not deployed yet. | It will use only test money | until an outside review is done.',
+    'This design is not deployed yet. It will use only test money until an outside review is done.',
   link: {
     label: 'Risks and what is not done yet',
     href: `${LINKS.design}#risks`,
@@ -277,7 +274,7 @@ export const AUDIENCE = {
     ],
   ] as const,
   developers:
-    'Developers can read and run the wallet code, | the circuits and the stealth address library on GitHub.',
+    'Developers can read and run the wallet code, the circuits and the stealth address library on GitHub.',
 } as const
 
 export const CLOSE = {
@@ -296,7 +293,7 @@ export const CLOSE = {
 
 export const FOOTER = {
   lines: [
-    `${BRAND} is an open-source privacy protocol | for public blockchains, built in Colombia | at ${ORG.name}.`,
+    `${BRAND} is an open-source privacy protocol for public blockchains, built in Colombia at ${ORG.name}.`,
   ],
   cols: [
     {

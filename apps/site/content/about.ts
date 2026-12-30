@@ -27,10 +27,9 @@ export const ABOUT = {
     phone: ['Privacy', 'anyone can run.'],
     size: { desktop: 124, phone: 44 },
   } satisfies DisplayTitle,
-  /** Rendered through `Phrased` with clauses; " | " marks a phrase break. */
   intro: [
-    `${BRAND} is an open-source privacy protocol | for public blockchains. It is for getting paid | without showing everyone | what you receive and spend.`,
-    'We are building the 2027 version now. | Nothing is deployed yet, | and it will use only test money | until an outside review is done.',
+    `${BRAND} is an open-source privacy protocol for public blockchains. It is for getting paid without showing everyone what you receive and spend.`,
+    'It will use only test money until an outside review is done.',
   ],
   what: {
     label: 'What it is',
@@ -42,7 +41,7 @@ export const ABOUT = {
       phone: ['Three levels,', 'one at a time.'],
       size: { desktop: 124, phone: 40 },
     } satisfies DisplayTitle,
-    lede: 'Contracts, a wallet that runs in the browser | and the libraries behind them. | Your keys stay on your device.',
+    lede: 'Contracts, a wallet that runs in the browser and the libraries behind them. Your keys stay on your device.',
     layers: [
       {
         n: '01',
@@ -60,7 +59,7 @@ export const ABOUT = {
         text: 'When a tax office, an auditor or a donor asks, you will be able to prove which of your own deposits a withdrawal came from, and send it yourself.',
       },
     ],
-    after: 'The pool comes first. | Receive links and disclosure follow.',
+    after: 'The pool comes first. Receive links and disclosure follow.',
     links: [
       { label: 'Where the trust sits', href: '/#trust' },
       { label: 'Roadmap', href: '/roadmap' },
@@ -73,8 +72,7 @@ export const ABOUT = {
       phone: ['Built in the open.'],
       size: { desktop: 124, phone: 44 },
     } satisfies DisplayTitle,
-    /** Rendered through `Phrased` by sentence; " | " marks a phrase break. */
-    body: `The code is on GitHub. | New work is under GPL-3.0. The circuits build on Privacy Pools v2 by 0xbow. Built in Colombia, | at ${ORG.name}.`,
+    body: `The code is on GitHub. New work is under GPL-3.0. The circuits build on Privacy Pools v2 by 0xbow. Built in Colombia, at ${ORG.name}.`,
     links: [
       { label: 'GitHub', href: LINKS.github, external: true },
       { label: 'Design', href: LINKS.design, external: true },

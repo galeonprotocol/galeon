@@ -10,7 +10,8 @@
     "start": "node scripts/fetch-fonts.mjs && next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test scripts/*.test.mjs"
+    "test": "node --test scripts/*.test.mjs",
+    "test:lines": "node scripts/line-breaks.mjs"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.5.4",
@@ -28,6 +29,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "playwright-core": "1.66.1",
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3"

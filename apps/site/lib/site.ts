@@ -8,7 +8,7 @@ export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://www.galeonp
 export const SITE_NAME = 'Galeon'
 export const SITE_TAGLINE = 'Open-source privacy for public blockchains'
 export const SITE_DESCRIPTION =
-  'An open-source privacy protocol for public blockchains. It is being built in the open and tested without real money.'
+  'An open-source privacy protocol for public blockchains, with stealth addresses, privacy pools and zero-knowledge proofs.'
 
 /** Public contact address; the contact links become a mailto. Leave empty to fall back to GitHub issues. */
 export const CONTACT_EMAIL = 'hello@galeon.finance'

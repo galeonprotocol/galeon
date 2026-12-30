@@ -1,6 +1,6 @@
 import { WHO } from '@/content/landing'
 import { DisplayTitle } from './display-title'
-import { keepWhole, Phrased } from './phrased'
+import { keepWhole } from './keep-whole'
 import { SectionLabel } from './section-label'
 import { TrustLedger } from './trust-ledger'
 import { WhoRow } from './who-row'
@@ -19,9 +19,7 @@ export function WhoSeesWhat() {
       <div className="wrap cols">
         <SectionLabel label={WHO.label} />
         <DisplayTitle id="who-h" title={WHO.title} />
-        <p className="body who-lede">
-          <Phrased text={WHO.lede} clauses />
-        </p>
+        <p className="body who-lede">{keepWhole(WHO.lede)}</p>
         <div className="who">
           <div role="table" aria-labelledby="who-h">
             <div className="who-head" role="row">

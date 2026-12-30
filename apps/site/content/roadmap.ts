@@ -86,6 +86,6 @@ export const ROADMAP = {
         text: 'Contracts, circuits and a public key setup, reviewed before any real money.',
       },
     ],
-    after: 'The board has the dates | and the state of each piece.',
+    after: 'The board has the dates and the state of each piece.',
   },
 } as const
