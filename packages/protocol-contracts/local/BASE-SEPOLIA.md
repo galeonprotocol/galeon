@@ -5,7 +5,7 @@ withdrawal, and the upgrade admin can replace the code and take everything. Neve
 
 This route deploys to Base Sepolia, chain 84532, and to no other public network. One account does it all:
 `0x1bAc61ec234B54EBAF7C293894cc2232da5E284F` deploys the vault, and is its settings admin and its upgrade admin.
-Only the owner of that key can follow steps 3 to 9.
+Only steps 3 and 7 need its key, so its owner does them.
 
 The commands are for the Terminal of macOS. Copy them one at a time, in order, and read what each one says before the
 next. Where a value stands in `<angle brackets>`, put your own.
@@ -99,6 +99,9 @@ used. Start a copy of Base Sepolia in a terminal of its own, and leave it open:
 anvil --fork-url https://sepolia.base.org
 ```
 
+It must end with "Listening on 127.0.0.1:8545". If it says "Address already in use", another copy is running there. The
+next commands would then change that one, so stop it first.
+
 In a second terminal, make the throwaway account and give it 1 ETH on the copy:
 
 ```sh
@@ -125,7 +128,8 @@ cast send "$VAULT" "setCap(uint256)" 5000000000 --account galeon-rehearsal --rpc
 node deploy.mjs --network base-sepolia --settings settings.base-sepolia.json --copy --stand-in "$STAND_IN" --check --now cap=5000000000
 ```
 
-Upgrade to release 2. Then do the same four commands with `--release 3`:
+Upgrade to release 2. The first command asks for the planned address of the new code. Then do the same four commands with
+`--release 3`:
 
 ```sh
 node upgrade.mjs --network base-sepolia --settings settings.base-sepolia.json --copy --stand-in "$STAND_IN" --now cap=5000000000 --release 2 --send --account galeon-rehearsal
@@ -194,7 +198,7 @@ Anyone with the bundle and the record can run this, with `--record <file>`. It n
 
 ## 9. Publish the source
 
-This is optional. Sourcify takes the source without an account or a key. Whatever it answers, the vault is the one that
+This is optional, and hasn't been tried with this vault. Sourcify takes the source without an account or a key. Whatever it answers, the vault is the one that
 step 8 has checked. Run it in the clone, where the source is:
 
 ```sh
@@ -261,8 +265,8 @@ cast chain-id --rpc-url "$BASE_SEPOLIA_RPC_URL"
 echo "$VAULT"
 ```
 
-It must print `84532` and the address of the vault. A `cast send` below asks for the password and sends at once. It must
-end with `status 1 (success)`.
+It must print `84532` and the address of the vault. A `cast send` below asks for the password and sends at once. Its
+answer must have `status 1 (success)`.
 
 **`--now`:** the check compares the vault with the first settings. Name each one that has changed since then, once for each, in
 every later `--check` and `upgrade.mjs`. For example: `--now cap=5000000000 --now maxDeposit=500000000`.
