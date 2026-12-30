@@ -26,7 +26,7 @@
 
 ## Not done
 
-- The whole flow passed by hand in Chrome against the contract on a local chain, with an earlier build of it. It has to be repeated on the final one, and no automated test runs the contract's own code. `src/chain/deployment.ts` is empty until the test vault has an address, so the app can't be built for publishing.
+- The whole flow passed in Chrome against the contract, on a local copy of Base Sepolia. It has to be repeated on the public network, and no automated test runs the contract's own code. `src/chain/deployment.ts` is empty until the test vault has an address, so the app can't be built for publishing.
 - The vault's `paused` and `switchedOff` flags aren't read. The first vault never sets them.
 - Making a public return from the app. It only reads those of others.
 - Restore.
