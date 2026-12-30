@@ -6,7 +6,6 @@ import { startRelays } from './real-relay.js'
 const QUICK = { answer: 30_000, pause: 200, longest: 1_000, total: 40_000 }
 const unknown = { name: 'ConnectionError', unanswered: true }
 
-// Skipped only while apps/relay isn't in this repository yet, because it runs the relay's own code.
 describe('with the real relay on a local chain', () => {
   let net: Awaited<ReturnType<typeof startRelays>>
   beforeAll(async () => {
