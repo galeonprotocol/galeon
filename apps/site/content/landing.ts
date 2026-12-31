@@ -246,7 +246,7 @@ export const TRUST = {
     ],
   },
   qualifier:
-    'The first version is on a test network, with test money only and no audit. It cannot restore a wallet yet, and with few deposits a withdrawal can show which one paid it. Taking money out in public costs a little ETH, and this version cannot send it on.',
+    'The first version is on a test network, with test money only and no audit. It cannot restore a wallet yet, and with few deposits a withdrawal can show which one paid it. Money taken out in public costs a little ETH, and this version cannot move it any further.',
   link: {
     label: 'Risks and what is not done yet',
     href: `${LINKS.design}#risks`,

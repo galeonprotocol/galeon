@@ -14,9 +14,11 @@ import {
   checkNetwork,
   commands,
   readApprovals,
+  vaultApprovals,
 } from '../scripts/lib/commands.js'
 import { nodeProver } from '../scripts/lib/prover.js'
 import { App } from '../src/app/app.js'
+import { approvalSummary } from '../src/chain/approvals.js'
 import { formatAddress } from '../src/app/format.js'
 import { type Call, CallRefused, type Transport, hexAddress } from '../src/chain/rpc.js'
 import { SimulatedVault } from './double/simulated-vault.js'
@@ -107,12 +109,12 @@ async function organisation(bend: (real: Transport) => Transport = (real) => rea
       approvalSeed: Buffer.from(SEED).toString('hex'),
     },
   })
-  return { ...net, run }
+  return { ...net, network, run }
 }
 
 describe('paying from the command line', () => {
   it('pays the last person registered, approves it, and the person withdraws', async () => {
-    const { vault, chain, run, from, allowed } = await organisation()
+    const { vault, chain, network, transport, run, from, allowed } = await organisation()
     const app = new App({ vault: chain.connect(), prover }, () => {})
     expect(await refusal(run.lastOwner())).toBe('unregistered')
     expect(await refusal(run.pay(5n, USDC))).toBe('unregistered')
@@ -123,7 +125,13 @@ describe('paying from the command line', () => {
     expect(allowed()).toBe(75n * USDC)
     await app.check()
     expect(app.state.wallet).toMatchObject({ balance: 75n * USDC, available: 0n })
+    const asked = { network, transport, binding: galeonVault }
+    expect(await vaultApprovals(asked)).toEqual({ size: 0, root: 0n })
     expect(await run.approve('0x' + tx)).toBe(true)
+    // The host's folder takes a list only if it is this one.
+    const leaves = readApprovals(approvalsFile)
+    expect(leaves).toHaveLength(1)
+    expect(await vaultApprovals(asked)).toEqual(approvalSummary(leaves))
     await app.check()
     expect(app.state.wallet.available).toBe(75n * USDC)
     app.openWithdraw()

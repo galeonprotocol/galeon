@@ -188,8 +188,10 @@ jq -r 'del(.RELAY_FUNCTIONS) | to_entries[] | "\(.key)=\(.value)"' apps/relay/se
 ```
 
 **To go back**, set the four variables to the values of the [table](#every-variable-for-the-test-vault), put the two
-of the limit by client back if they were there, and deploy again. Then lower Pimlico's limits to 20 and 7 dollars.
-After each of the two deployments, repeat the [request](#on-railway) that checks the relay.
+of the limit by client back if they were there, and deploy again. **Leave Pimlico's limits as they are until the next
+day.** Its global limit counts the whole day, so with 20 dollars it would refuse every call once the demo has spent
+more. The next day, when its dashboard shows a new count, lower them to 20 and 7 dollars. After each of the two
+deployments, repeat the [request](#on-railway) that checks the relay.
 
 The relay's day starts at 00:00 UTC, which is still the afternoon or evening before in the Americas. Turn the set on
 and off within one UTC day. If it stays on across midnight, its caps can be used once more: another 120,680 credits and 0.045 ETH.
@@ -296,17 +298,17 @@ service's settings. There is no file for them here: Railway
 [stopped taking `railway.json`](https://docs.railway.com/config-as-code) for new services, and its replacement
 needs one more dependency.
 
-| Setting        | Value                                                                                               | Why                                                                                                               |
-| -------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Root directory | `/`                                                                                                 | The lockfile and the workspace are there                                                                          |
-| Builder        | Railpack                                                                                            | It takes Node 26 and pnpm from `package.json`                                                                     |
-| Build command  | `pnpm --filter @galeon/relay build`                                                                 | Builds only the relay                                                                                             |
-| Start command  | `node apps/relay/dist/node.js`                                                                      | Not a package manager, which [can keep the stop signal][signal]                                                   |
-| Watch paths    | `/apps/relay/src/**`, `/apps/relay/package.json` and `/apps/relay/tsup.config.ts`, one on each line | What the relay is built from. Docs, tests or anything else would restart it, and it would forget the day's counts |
-| Healthcheck    | TCP                                                                                                 | The relay opens its port only if no variable is missing or malformed                                              |
-| Replicas       | 1                                                                                                   | The records are in its memory                                                                                     |
-| Serverless     | Off                                                                                                 | Sleeping would lose the records too                                                                               |
-| Restart policy | On failure                                                                                          |                                                                                                                   |
+| Setting        | Value                                                                                               | Why                                                                                                                                                                                  |
+| -------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Root directory | `/`                                                                                                 | The lockfile and the workspace are there                                                                                                                                             |
+| Builder        | Railpack                                                                                            | It takes Node 26 and pnpm from `package.json`                                                                                                                                        |
+| Build command  | `pnpm --filter @galeon/relay build`                                                                 | Builds only the relay                                                                                                                                                                |
+| Start command  | `node apps/relay/dist/node.js`                                                                      | Not a package manager, which [can keep the stop signal][signal]                                                                                                                      |
+| Watch paths    | `/apps/relay/src/**`, `/apps/relay/package.json` and `/apps/relay/tsup.config.ts`, one on each line | The relay's own code. Docs, tests or anything else would restart it, and it would forget the day's counts. After a dependency fix that changes only `pnpm-lock.yaml`, deploy by hand |
+| Healthcheck    | TCP                                                                                                 | The relay opens its port only if no variable is missing or malformed                                                                                                                 |
+| Replicas       | 1                                                                                                   | The records are in its memory                                                                                                                                                        |
+| Serverless     | Off                                                                                                 | Sleeping would lose the records too                                                                                                                                                  |
+| Restart policy | On failure                                                                                          |                                                                                                                                                                                      |
 
 [signal]: https://docs.railway.com/deployments/troubleshooting/nodejs-sigterm-handling
 
@@ -331,11 +333,16 @@ This hasn't been tried on Railway yet. The same build and start commands ran on 
 
 #### If the build has the wrong versions
 
-The build log should name Node 26 and pnpm 12.30.1. If it doesn't, change these and deploy again:
+The build log should name Node 26 and pnpm 12.30.1. If it names others, or the install command fails, change these
+and deploy again:
 
 - **Node:** set `RAILPACK_NODE_VERSION` to a whole version, such as `26.15.1`.
 - **pnpm:** set `RAILPACK_INSTALL_CMD` to `npx --yes pnpm@12.30.1 install --frozen-lockfile`, and the build command to
-  `npx --yes pnpm@12.30.1 --filter @galeon/relay build`. Both ran on Linux without pnpm installed.
+  `npx --yes pnpm@12.30.1 --filter @galeon/relay build`. Both ran on Linux without pnpm
+  installed. The log can still name another pnpm before that command.
+
+If the build fails earlier, while it installs Node or pnpm themselves, these don't help. Stop there: the relay then
+needs a Dockerfile based on `node:26`, as a change of its own with a review.
 
 ### Every variable for the test vault
 

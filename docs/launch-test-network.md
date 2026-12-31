@@ -184,9 +184,10 @@ Publishing replaces nothing else in the folder.
 
 ## 8. Merge
 
-1. The relay has now run on Railway. Correct the lines that say it hasn't, in `apps/relay/README.md`,
-   `apps/relay/PROGRESS.md` and `docs/qa-plan.md`, and commit them.
-2. Merge the approved pull request.
+1. Correct what is no longer true, in one commit: that the relay, the app and the whole flow haven't run on the real
+   hosts, a deployed vault or a phone. Those lines are in `apps/relay/README.md`, `apps/relay/PROGRESS.md`,
+   `apps/app/PROGRESS.md`, `docs/qa-plan.md` and this guide, which should then say `main` in place of the branch.
+2. Have that last commit reviewed, then merge.
 3. Change Railway's branch to `main`. If that deploys the relay again, repeat the request of step 2.
 
 **You see** the website say that the first version is on a test network. The app needs no new deployment.
