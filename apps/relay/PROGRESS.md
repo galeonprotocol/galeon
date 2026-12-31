@@ -26,4 +26,4 @@
 ## Next
 
 - Deploy it, measure the gas of the vault's calls and set the limits.
-- Keep the records in a database before testers outside the team use it.
+- Keep the records in a database before testers outside the team use it on their own. A demo with the team there can go without, as the [launch guide](../../docs/launch-test-network.md#9-before-you-invite-people) explains.

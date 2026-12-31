@@ -62,6 +62,17 @@ describe('the settings for the test vault', () => {
     expect(config.dayWei).toBe(parseEther('0.045'))
   })
 
+  it('cost what the README says for a day that changes to the demo and back', () => {
+    const [before, after] = [
+      readConfig(usual),
+      readConfig({ ...usual, ...Object.fromEntries(demo) }),
+    ]
+    // Each start asks Pimlico once, and forgets what the day has used.
+    const day = [before, after, before]
+    expect(day.reduce((sum, set) => sum + credits(set) + 1, 0)).toBe(183_483)
+    expect(day.reduce((sum, set) => sum + set.dayWei, 0n)).toBe(parseEther('0.065'))
+  })
+
   it('keep what each function spends only once, and at least the money of each call', () => {
     const [before, after] = [
       readConfig(usual),
