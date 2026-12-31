@@ -9,7 +9,7 @@
 - Public returns by anyone are read, through the vault's `PublicReturn` event.
 - A person can take a payment back in the open, from their own account and paying their own gas. It follows the rules of a withdrawal for lost answers. Tested with real proofs and signed transactions, against the vault double.
 - Received payments under 1 USDC stay out of withdrawals until the person adds them.
-- The circuit files download in the background once the wallet is created.
+- The circuit files download in the background once the wallet is created, and stay on the device for the next visit. The browser test checks that nothing else is stored.
 - The approved design in `src/ui`, for phones and computers, in Spanish and English. It follows the language of the device, and every screen has the switch.
 - One sky behind every screen: the balance is at night, where nobody sees it, and a withdrawal comes out into the day, where the amount and the address show. Help says so in words, and links to the site in its own tab. The engraving keeps one size on a phone and glides from screen to screen.
 - The balance starts covered. A withdrawal goes through amount, address and review. Each screen repeats what is already decided, so there is no step indicator. It refuses the wallet's own address and the vault's, and asks again before it repeats one that got money since the page opened. Mixed-case addresses must match their ERC-55 checksum.
@@ -41,10 +41,11 @@
 - Every refresh opens all the envelopes again.
 - An address written all in one case has no checksum, so only its length is checked.
 - The app can't tell whether an address belongs to another wallet of the same person. It only knows its own and the ones used since the page opened.
-- The language and the covered balance aren't remembered, because nothing is stored.
+- The language and the covered balance aren't remembered, because nothing about the person is stored.
 - Several accounts for one person, a dark mode and the screen with the recovery phrase.
 - The progress doesn't say how far a proof is, because the prover doesn't report it. A proof can't be cancelled either.
-- Circuit files are downloaded again each time the page opens, [#94](https://github.com/galeonprotocol/galeon/issues/94). Android may also close the page in the background, and that ends the wallet.
+- Android may close the page in the background, and that ends the wallet.
+- The times with the circuit files on the device aren't measured on the reference phone, [#94](https://github.com/galeonprotocol/galeon/issues/94).
 - The main script is 1.25 MB, 560 KB compressed.
 - No security review, and no test with recipients or with someone who uses a screen reader every day. TalkBack and VoiceOver haven't been heard on a phone either.
 

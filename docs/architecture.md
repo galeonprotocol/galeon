@@ -156,7 +156,7 @@ service and the node are never given a way to spend it. This depends on two thin
 - **Approvals.** A vault takes up to 262,144 approved deposits. In today's format that
   list would be a file of about 20 MB, too much for a low-end device to download each
   time. The approval service has to publish it in parts.
-- **History.** The app stores nothing yet, so each time it opens it reads every event of
+- **History.** The app stores only the public circuit files, so each time it opens it reads every event of
   its vault, and that gets slower as the vault fills. We haven't measured this on a
   public network.
 - **The relay in memory.** The relay can keep its records in memory or in a database. In
