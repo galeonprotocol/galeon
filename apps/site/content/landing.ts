@@ -211,7 +211,7 @@ export const WHO = {
     },
     {
       who: 'The server your app reads the chain from',
-      sees: 'Your internet address, what the app asks for and when, and your registration and public withdrawals before they are final. Once a private withdrawal has been sent, it sees which one is yours.',
+      sees: 'Your internet address, what the app asks for and when, and your registration and public withdrawals before they are final. It can link a private withdrawal to you once it is sent. It gets a refused one whole, so it can link even a failed try.',
       hidden: 'Your keys.',
     },
     {
@@ -246,7 +246,7 @@ export const TRUST = {
     ],
   },
   qualifier:
-    'The first version is on a test network, with test money only. It has not been audited.',
+    'The first version is on a test network, with test money only and no audit. It cannot restore a wallet yet, and with few deposits a withdrawal can show which one paid it. Taking money out in public costs a little ETH, and this version cannot send it on.',
   link: {
     label: 'Risks and what is not done yet',
     href: `${LINKS.design}#risks`,
