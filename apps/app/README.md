@@ -35,7 +35,7 @@ pnpm --filter @galeon/app vault:use <record.json> https://<relay-domain>
 
 It takes only a `finished` record of release 1 on `base-sepolia`, with these values:
 
-- `vault` is `addresses.vault`, the proxy, and never `addresses.vaultCode`. `keystore` is the same address, because the vault keeps the owner records.
+- `vault` is `addresses.vault`, the proxy, and never `addresses.vaultCode`. The record needs both, and they and the token have to differ. `keystore` is the same address, because the vault keeps the owner records.
 - `startBlock` is `deploymentBlock`, and `token`, `version` and `configId` are the record's.
 - `rpcUrl` is a public node that needs no key and answers browsers on any site. `logRange` is 10,000 blocks, which it gave at once on 30 December 2026. Base's own node gives 200.
 - `approvalsUrl` is `/approvals.json`, on the app's own site, and `readTag` is `latest`.
@@ -113,13 +113,13 @@ One folder goes to [Vercel](https://vercel.com/docs/cli/deploy) as it is, with t
 pnpm --filter @galeon/app host:app
 ```
 
-It writes `apps/app/hosting/app`, with the headers in `vercel.json`, and sends nothing. It needs `apps/app/approvals.json`. For a new vault, write `{"leaves":[]}` there. A maintainer publishes the folder with this, which asks for the project the first time:
+It writes `apps/app/hosting/app`, with the headers in `vercel.json`, and sends nothing. It asks the vault how many approvals it has and their root, and refuses any other list, because with one everyone's money would wait. It needs `apps/app/approvals.json`. For a new vault, write `{"leaves":[]}` there. A maintainer publishes the folder with this, which asks for the project the first time:
 
 ```bash
 vercel deploy --prod --cwd apps/app/hosting/app
 ```
 
-After every `approve`, put the new list in the folder and publish it again. This replaces only the list, so the app online stays the one that was tested. Do it at once: until the new list is online, the app can't match it with the vault, and **everyone's** approved money shows as waiting, not only the new payment.
+After every `approve`, put the new list in the folder and publish it again. This replaces only the list, after the same check, so the app online stays the one that was tested. Do it at once: until the new list is online, the app can't match it with the vault, and **everyone's** approved money shows as waiting, not only the new payment.
 
 ```bash
 pnpm --filter @galeon/app host:approvals

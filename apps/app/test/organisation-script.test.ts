@@ -321,7 +321,8 @@ describe('checking a deployment', () => {
     const { chain, check, transport } = await network()
     await new App({ vault: chain.connect(), prover }, () => {}).create()
     await expect(check({ identity: { ...VAULT, chain: 1n } })).rejects.toThrow('not 1')
-    await expect(check({ startBlock: 2 })).rejects.toThrow('startBlock is after the deployment')
+    await expect(check({ startBlock: 2 })).rejects.toThrow('startBlock is 2, and')
+    await expect(check({ startBlock: 0 })).rejects.toThrow('startBlock is 0, and')
     const wrong: Transport = async (method, params) => {
       const result = await transport(method, params)
       const { data } = (params[0] ?? {}) as { data?: string }

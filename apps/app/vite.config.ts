@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { type ViteDevServer, defineConfig } from 'vite'
 import { ISOLATION } from './scripts/lib/hosting.ts'
 import { keyFile, pinnedHash } from './scripts/lib/keys.ts'
-import { needsVault, onlyAppCode } from './scripts/lib/published-build.ts'
+import { copyProver, needsVault, onlyAppCode } from './scripts/lib/published-build.ts'
 import { deployment } from './src/chain/deployment.ts'
 import { LANGUAGES, pickLanguage } from './src/ui/texts/index.ts'
 
@@ -95,7 +95,7 @@ export default defineConfig(({ isPreview, mode }) => {
   if (isPreview) return { preview: server, plugins: [approvals] }
   const wasm = required('../../packages/prover/wasm/threads', '@galeon/prover build:wasm')
   // Bundlers break the prover's threads, so its files are served as they are.
-  cpSync(wasm, here('public/arkworks'), { recursive: true })
+  copyProver(wasm, here('public/arkworks'))
   // The browser test brings its own vault. Everything else needs the real one.
   const published = mode !== 'browser-test'
   const checks = published ? [needsVault(deployment), onlyAppCode(here('.'), here('public'))] : []

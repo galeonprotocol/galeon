@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The app that goes online has a real vault and nothing that stands in for one.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { type Plugin, type PluginOption, build, loadConfigFromFile } from 'vite'
 import { afterAll, describe, expect, it } from 'vitest'
-import { needsVault, onlyAppCode, strangersIn } from '../scripts/lib/published-build.js'
+import { copyProver, needsVault, onlyAppCode, strangersIn } from '../scripts/lib/published-build.js'
 import { type Deployment, deployment } from '../src/chain/deployment.js'
 import { galeonVault } from '../src/chain/galeon-vault.js'
 import { testDeployment } from './browser/deployment.js'
@@ -98,14 +98,19 @@ describe('the published build', () => {
     }
     const circuit = 'circuits/5d879f445935'
     for (const path of [
-      'arkworks/a/b.js',
+      'arkworks/prover.js',
+      'arkworks/prover_bg.wasm',
+      'arkworks/snippets/wasm-bindgen-rayon-38edf6e439f6d70d/src/workerHelpers.js',
       `${circuit}/transact_1x1.zkey`,
       `${circuit}/ragequit.wasm`,
       'fonts/switzer-300.woff2',
     ])
       put(path)
     expect(strangersIn(folder)).toEqual([])
-    const strangers = ['demo/vault.js', 'circuits/manifest.json', `${circuit}/deposit.zkey`]
+    const strangers = [
+      ...['demo/vault.js', 'circuits/manifest.json', `${circuit}/deposit.zkey`],
+      ...['arkworks/old.js', 'arkworks/snippets/notes.txt', 'arkworks/prover.d.ts'],
+    ]
     strangers.forEach(put)
     expect(strangersIn(folder).sort()).toEqual(strangers.sort())
     const { generateBundle } = onlyAppCode(app, folder)
@@ -114,5 +119,26 @@ describe('the published build', () => {
     )
     rmSync(folder, { recursive: true })
     expect(strangersIn(folder)).toEqual([])
+  })
+
+  it("serves the prover's three files, and nothing left from before", () => {
+    const [built, folder] = [join(outDir, 'wasm'), join(outDir, 'arkworks')]
+    const put = (root: string, path: string) => {
+      mkdirSync(dirname(join(root, path)), { recursive: true })
+      writeFileSync(join(root, path), path)
+    }
+    const helper = 'snippets/wasm-bindgen-rayon-38edf6e439f6d70d/src/workerHelpers.js'
+    for (const path of ['prover.js', 'prover_bg.wasm', 'prover.d.ts', helper]) put(built, path)
+    put(folder, 'left-over.js')
+    copyProver(built, folder)
+    const files = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((x) =>
+      /\.\w+$/.test(x)
+    )
+    expect(files.sort()).toEqual(['prover.js', 'prover_bg.wasm', helper])
+    put(built, 'stray.js')
+    expect(() => copyProver(built, folder)).toThrow('stray.js')
+    rmSync(join(built, 'stray.js'))
+    rmSync(join(built, helper))
+    expect(() => copyProver(built, folder)).toThrow('three files')
   })
 })

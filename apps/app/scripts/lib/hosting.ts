@@ -3,6 +3,9 @@
 // `vercel.json` with the headers, and nothing is built there.
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { approvalSummary } from '../../src/chain/approvals.js'
+import type { TreeSummary } from '../../src/chain/binding.js'
+import { approvalsJson } from './commands.js'
 
 type Headers = Readonly<Record<string, string>>
 
@@ -45,9 +48,38 @@ const vercelJson = {
   })),
 }
 
+/** The list that goes online, and what the vault says about its approvals. */
+export interface Approvals {
+  readonly leaves: readonly bigint[]
+  readonly vault: TreeSummary
+}
+
+/** With any other list than the vault's own, the app shows everyone's approved money as waiting. */
+function checked({ leaves, vault }: Approvals): string {
+  const { size, root } = approvalSummary(leaves)
+  const counts = `The list has ${size} approvals and the vault ${vault.size}.`
+  if (size < vault.size) {
+    throw new Error(
+      `${counts} Bring back the last good approvals.json, from your copy or from the one online. Never start a new one.`
+    )
+  }
+  if (size > vault.size) {
+    throw new Error(
+      `${counts} If you just approved, wait a few seconds and try again. If that \`approve\` failed, run it again. If the list is from another vault, move it away.`
+    )
+  }
+  if (root !== vault.root) {
+    throw new Error(
+      `${counts} They are not the same ones. Bring back the approvals.json of this vault, from your copy or from the one online.`
+    )
+  }
+  return approvalsJson(leaves)
+}
+
 /** Puts the built app and the approvals in `folder`, and keeps the host's link to its project. */
-export function appFolder(built: string, approvals: string, folder: string): void {
+export function appFolder(built: string, approvals: Approvals, folder: string): void {
   if (!existsSync(join(built, 'index.html'))) throw new Error('The app is not built.')
+  checked(approvals) // before anything is deleted
   mkdirSync(folder, { recursive: true })
   for (const name of readdirSync(folder).filter((x) => x !== '.vercel')) {
     rmSync(join(folder, name), { recursive: true })
@@ -58,7 +90,7 @@ export function appFolder(built: string, approvals: string, folder: string): voi
 }
 
 /** Replaces only the approvals, so publishing them can't change the app. */
-export function updateApprovals(approvals: string, folder: string): void {
+export function updateApprovals(approvals: Approvals, folder: string): void {
   if (!existsSync(join(folder, 'index.html'))) throw new Error('Run `host:app` first.')
-  writeFileSync(join(folder, APPROVALS_PATH), approvals)
+  writeFileSync(join(folder, APPROVALS_PATH), checked(approvals))
 }

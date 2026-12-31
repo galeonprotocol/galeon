@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the published build needs, and what must never be in it.
-import { existsSync, readdirSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, rmSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import type { Plugin } from 'vite'
 import { type Deployment, deployed } from '../../src/chain/deployment.ts'
@@ -17,7 +17,7 @@ export const needsVault = (deployment: Deployment | undefined): Plugin => ({
 const STAND_IN = /(^|[/.-])(simulated|demo|mock|fake|stub)([/.-]|$)|double[/.]/i
 /** The files served as they are: the prover, the circuits of the two ways out and the title font. */
 const PUBLIC =
-  /^(arkworks\/.+|circuits\/[0-9a-f]{12}\/(transact_1x1|ragequit)\.(wasm|zkey)|fonts\/switzer-\d+\.woff2)$/
+  /^(arkworks\/(prover\.js|prover_bg\.wasm|snippets\/wasm-bindgen-rayon-[0-9a-f]{16}\/src\/workerHelpers\.js)|circuits\/[0-9a-f]{12}\/(transact_1x1|ragequit)\.(wasm|zkey)|fonts\/switzer-\d+\.woff2)$/
 
 const slashes = (path: string) => path.split(sep).join('/')
 
@@ -33,13 +33,29 @@ function isAppCode(app: string, id: string): boolean {
   return path.startsWith('src/') && !STAND_IN.test(path)
 }
 
+const filesIn = (folder: string): string[] =>
+  existsSync(folder)
+    ? readdirSync(folder, { recursive: true, withFileTypes: true })
+        .filter((entry) => !entry.isDirectory())
+        .map((entry) => slashes(relative(folder, join(entry.parentPath, entry.name))))
+    : []
+
 /** What is in the folder of files served as they are, and shouldn't be. */
-export function strangersIn(folder: string): string[] {
-  if (!existsSync(folder)) return []
-  return readdirSync(folder, { recursive: true, withFileTypes: true })
-    .filter((entry) => !entry.isDirectory())
-    .map((entry) => slashes(relative(folder, join(entry.parentPath, entry.name))))
-    .filter((path) => !PUBLIC.test(path))
+export const strangersIn = (folder: string): string[] =>
+  filesIn(folder).filter((path) => !PUBLIC.test(path))
+
+/**
+ * Makes the folder that serves the prover, with nothing left from before. Its types are for
+ * programmers, so they stay out. Without one of its three files the app would only be slower, and
+ * nobody would know why.
+ */
+export function copyProver(built: string, folder: string): void {
+  rmSync(folder, { recursive: true, force: true })
+  cpSync(built, folder, { recursive: true, filter: (path) => !path.endsWith('.d.ts') })
+  const found = filesIn(folder).map((path) => `arkworks/${path}`)
+  if (found.length !== 3 || !found.every((path) => PUBLIC.test(path))) {
+    throw new Error(`Not the prover's three files. Run its build:wasm again: ${found.join(', ')}`)
+  }
 }
 
 /**

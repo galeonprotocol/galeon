@@ -8,6 +8,8 @@ import { APPROVALS_PATH } from './hosting.js'
 /** What this app was made for. A record of anything else is refused. */
 const WANTED = { status: 'finished', network: 'base-sepolia', chainId: 84532, release: 1 } as const
 
+/** Where people open the app. The relay is on another host. */
+const APP = 'https://app.galeonprotocol.org'
 /** Needs no key, and allows any site to ask. */
 const RPC_URL = 'https://base-sepolia-rpc.publicnode.com'
 /** It answered for this many blocks at once on 30 December 2026. */
@@ -37,6 +39,7 @@ function relayAddress(value: string): string {
   if (url?.protocol !== 'https:' || ![url.origin, `${url.origin}/`].includes(value)) {
     throw new Error("The relay's address has to be like https://relay.example, with no path.")
   }
+  if (url.origin === APP) throw new Error("That is the app's own address, not the relay's.")
   return url.origin
 }
 
@@ -49,14 +52,15 @@ export function networkFrom(record: unknown, relay: string): NetworkFile {
     }
   }
   const addresses = fields(all.addresses)
-  const vault = address(addresses, 'vault')
-  if (addresses.vaultCode !== undefined && address(addresses, 'vaultCode') === vault) {
-    throw new Error('The record has the same address for the vault and for its code.')
+  const names = ['vault', 'vaultCode', 'token'] as const
+  const [vault, code, token] = names.map((name) => address(addresses, name))
+  if (new Set([vault, code, token]).size !== names.length) {
+    throw new Error('The record has the same address for two of the vault, its code and the token.')
   }
   const network = {
     chain: WANTED.chainId,
     vault: formatAddress(vault),
-    token: formatAddress(address(addresses, 'token')),
+    token: formatAddress(token),
     // The vault keeps the owner records itself.
     keystore: formatAddress(vault),
     version: plain(all.version) as number,
