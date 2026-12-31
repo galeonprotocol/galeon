@@ -29,6 +29,7 @@
     "test:rust": "cd rust && cargo test --release --locked && cargo test --release --locked --features parallel",
     "test:coverage": "vitest run --coverage --coverage.include='src/**/*.ts' --coverage.exclude=src/worker.ts --coverage.exclude='src/**/*.d.ts' --coverage.reporter=text --coverage.reporter=json-summary",
     "test:browser": "node test/browser/run.mjs",
+    "measure": "node test/browser/measure.mjs",
     "clean": "rm -rf dist wasm"
   },
   "dependencies": {
