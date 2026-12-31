@@ -62,10 +62,11 @@ export class StoredFiles {
       (sha256) =>
         new Promise<void>((have) => {
           const hold = () => (have(), signal.aborted ? undefined : over)
-          const lock = locks()?.request(lockOf(sha256), { mode: 'shared' }, hold)
-          // Without locks nothing is ever deleted, so there is nothing to wait for.
-          if (!lock) have()
-          lock?.catch(() => have())
+          // Without locks nothing is ever deleted, so there is nothing to wait for. Locks that a
+          // browser refuses must not stop a proof either.
+          const lock = (async () =>
+            locks()?.request(lockOf(sha256), { mode: 'shared' }, hold) ?? have())()
+          lock.catch(() => have())
         })
     )
     // Only another page that is deleting one of them right now makes this wait.

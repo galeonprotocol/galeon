@@ -202,6 +202,21 @@ describe('without a storage to rely on', () => {
     page.abort()
   })
 
+  it('keeps a finished proof when there is no room to store its files', async () => {
+    vi.stubGlobal(
+      'Blob',
+      class {
+        constructor() {
+          throw new RangeError('no room')
+        }
+      }
+    )
+    const session = new ProvingSession(async () => snarkjs, storage)
+    expect(await answer(session)).toMatchObject(good)
+    expect(await answer(session)).toMatchObject(good)
+    expect(stored()).toEqual([])
+  })
+
   it('looks again for the next proof after one time without an answer', async () => {
     for (const [name, file] of [
       [names(deposit.wasm)[0], steps.wasm],
@@ -294,6 +309,21 @@ describe('an open page of an older build', () => {
       await newBuild()
       expect(stored()).toEqual(names(...Object.values(ragequit)))
     })
+  })
+
+  it('says which files it uses when it proves without an early download', async () => {
+    await proves(visit())
+    const { held = [] } = await navigator.locks.query()
+    const used = held.map(({ name = '' }) => name.split('/')[1]).sort()
+    expect(used).toEqual([deposit.wasm.sha256, deposit.zkey.sha256].sort())
+  })
+
+  it('proves where the browser refuses locks', async () => {
+    const request = () => {
+      throw new DOMException('no', 'SecurityError')
+    }
+    vi.stubGlobal('navigator', { locks: { request } })
+    await proves(visit())
   })
 
   it('loses nothing where the browser has no locks', async () => {

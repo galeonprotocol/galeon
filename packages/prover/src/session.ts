@@ -40,10 +40,16 @@ export class ProvingSession {
     }
   }
 
+  /** Never fails: a phone without room for the copy must not lose a finished proof. */
   private store(): void {
-    const stored = this.storage()
-    for (const [sha256, bytes] of this.fresh) void stored.keep(sha256, new Blob([bytes]))
+    const { fresh } = this
     this.fresh = new Map()
+    try {
+      const stored = this.storage()
+      for (const [sha256, bytes] of fresh) void stored.keep(sha256, new Blob([bytes]))
+    } catch {
+      // The next visit downloads them again.
+    }
   }
 
   private async load(message: ProveMessage, tell: (news: ProveReply) => void): Promise<Current> {
