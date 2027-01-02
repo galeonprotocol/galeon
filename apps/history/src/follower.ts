@@ -18,6 +18,7 @@ import type { Disk } from './disk.js'
 import { type Published, type Settled, fromDisk, refOf } from './published.js'
 import {
   type Block,
+  type RawLog,
   ConnectionError,
   MOST_PAGES,
   type Rpc,
@@ -132,10 +133,13 @@ export class Follower {
     const { rpc } = this
     if ((to.number - from) / rpc.logRange > MOST_PAGES) throw new TooFarError()
     const last = Math.min(to.number, from + this.#range - 1)
-    const raw = await rpc.logs(id.vault, from, last).catch((err: unknown) => {
+    const raw: RawLog[] = []
+    try {
+      for await (const { logs } of rpc.pages(id.vault, from, last)) raw.push(...logs)
+    } catch (err) {
       this.#range = Math.max(1, this.#range >> 1)
       throw err
-    })
+    }
     this.#range = Math.min(rpc.logRange, this.#range * 2)
     // Logs are asked for by number, so the block has to be the same one after.
     const { number, hash } = await rpc.block(last)
