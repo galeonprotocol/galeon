@@ -46,6 +46,7 @@
 - The language and the covered balance aren't remembered, because nothing about the person is stored.
 - Several accounts for one person, and a dark mode. Words with several wallets in the vault don't open.
 - After coming back, the app doesn't know about a withdrawal whose answer was lost before. It can still land for some 30 minutes, so the screen asks to wait an hour before another one.
+- After coming back, home doesn't say that a public return arrived while the wallet was closed. `returned` in the wallet's view has it, for the activity screen.
 - A node that is behind can miss a wallet made moments ago. The message asks to wait a minute and try again.
 - The time to come back isn't measured on the reference phone.
 - The progress doesn't say how far a proof is, because the prover doesn't report it. A proof can't be cancelled either.

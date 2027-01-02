@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Coming back to a wallet with its 12 words.
+import { PHRASE_WORDS } from '@galeon/wallet-core'
 import { useState } from 'preact/hooks'
 import type { App } from '../app/app.js'
 import type { Refusal, RestoreScreen } from '../app/words.js'
@@ -21,7 +22,9 @@ function explain(t: Texts['words'], refusal: Refusal): string {
       const words = refusal.unknown
         .slice(0, MOST_UNKNOWN)
         .map(({ place, word }) => `${place} «${short(word)}»`)
-      return t.unknown(words.join(', | '), words.length > 1)
+      const more = refusal.unknown.length - words.length
+      const all = words.join(', | ') + (more > 0 ? ` | ${t.more(String(more))}` : '')
+      return t.unknown(all, words.length > 1)
     }
     case 'word count':
       return refusal.count ? t.count(String(refusal.count)) : t.empty
@@ -49,6 +52,8 @@ export function Restore({ app, screen: { looking, refusal } }: Props) {
     setTries(tries + 1)
     void app.restore(typed)
   }
+  // Someone who copies a list presses Enter after each word, and that only starts a new line.
+  const complete = (typed.match(/\p{L}+/gu) ?? []).length >= PHRASE_WORDS
   if (looking) {
     return (
       <Page {...{ look: 'wait', topic: 'words', title: t.looking, canExit: false, filled: 0.5 }}>
@@ -69,12 +74,12 @@ export function Restore({ app, screen: { looking, refusal } }: Props) {
           {...SECRET}
           name="words"
           rows={3}
-          enterkeyhint="go"
+          enterkeyhint={complete ? 'go' : 'enter'}
           aria-label={t.field}
           aria-invalid={!!refusal}
           aria-describedby={refusal && 'problem'}
           value={typed}
-          onKeyDown={onEnter(open)}
+          onKeyDown={complete ? onEnter(open) : undefined}
           onInput={(e) => setTyped(e.currentTarget.value)}
         />
       </div>

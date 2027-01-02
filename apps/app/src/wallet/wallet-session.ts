@@ -184,8 +184,11 @@ export class WalletSession {
     phrase: string,
     options: SessionOptions = {}
   ): Promise<WalletSession> {
-    const keys = await findWallet(vault, phrase, options.language ?? 'spanish')
-    return new WalletSession(vault, prover, keys, phrase, options)
+    const { keys, history } = await findWallet(vault, phrase, options.language ?? 'spanish')
+    const session = new WalletSession(vault, prover, keys, phrase, options)
+    // The next answer may come from a node that is behind, and would show less money.
+    session.#seen = history
+    return session
   }
 
   /** Public address of the wallet's owner. Whoever pays this person needs it. */

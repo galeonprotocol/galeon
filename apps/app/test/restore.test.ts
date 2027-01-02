@@ -100,6 +100,32 @@ describe('the words of', () => {
     expect((await vault.history()).log).toHaveLength(1)
   })
 
+  it('a wallet show all of it, also when the next answer is from before', async () => {
+    const { vault, pay } = await world()
+    const phrase = newPhrase()
+    const { owner } = await WalletSession.create(vault, prover, phrase)
+    const old = await vault.history()
+    await pay(owner, 75n * USDC)
+    const session = await WalletSession.resume(vault, prover, phrase)
+    vi.spyOn(vault, 'history').mockResolvedValueOnce(old)
+    expect(await session.view()).toMatchObject({ balance: 75n * USDC })
+  })
+
+  it('a wallet with a withdrawal on its way never pay that money twice', async () => {
+    const { vault, pay } = await world()
+    const phrase = newPhrase()
+    const before = await WalletSession.create(vault, prover, phrase)
+    await pay(before.owner, 75n * USDC)
+    const [part] = await before.plan('all')
+    const late = await before.prove(part, SHOP)
+    // The page closes here. The person comes back and withdraws before the first call lands.
+    const after = await WalletSession.resume(vault, prover, phrase)
+    const [again] = await after.plan('all')
+    await after.send(await after.prove(again, SHOP))
+    expect(await refusal(vault.withdraw(late.call))).toBe('spent')
+    expect(vault.paidTo(SHOP)).toBe(75n * USDC)
+  })
+
   it('a wallet under another index sign for that one', async () => {
     const { own, chain, accounts } = overRpc()
     const phrase = newPhrase()

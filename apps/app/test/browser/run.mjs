@@ -450,25 +450,31 @@ async function storesOnly(page, files) {
 
 const bare = (word) => word.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 /**
- * No two words of the phrase are next to each other in the address, the title, the page, what it
- * logged or what it sent. One alone can be there by chance, such as "method".
+ * Whether two words of the phrase are next to each other in the address, the title, the page, its
+ * fields, what it logged or what it sent. One alone can be there by chance, such as "method".
  */
-async function keepsSecret({ page, messages, requests }, words) {
+async function hasWords({ page, messages, requests }, words) {
   const places = await page.evaluate(() => {
-    const { document, location, history } = globalThis
-    const typed = [...document.querySelectorAll('input, textarea')].map((e) => e.value)
+    const { document, location, history, NodeFilter } = globalThis
+    const values = [...document.querySelectorAll('input, textarea')].map((e) => e.value)
+    const texts = []
+    const walker = document.createTreeWalker(document, NodeFilter.SHOW_TEXT)
+    while (walker.nextNode()) texts.push(walker.currentNode.data)
     return [
-      ...[location.href, document.title, JSON.stringify(history.state), ...typed],
-      document.documentElement.outerHTML,
+      ...[location.href, document.title, JSON.stringify(history.state)],
+      // Between two words there is a number, as in the list, or nothing, as in the fields.
+      ...[values.join('\n'), texts.join('\n'), document.documentElement.outerHTML],
     ]
   })
   // Spaces and accents of an address come encoded.
-  const open = (x) =>
+  const decode = (x) =>
     x.replace(/(%[0-9a-f]{2})+/gi, (code) => Buffer.from(code.replaceAll('%', ''), 'hex'))
-  const text = [...places, ...messages, ...requests].map((x) => bare(open(x))).join('\n')
+  const text = [...places, ...messages, ...requests].map((x) => bare(decode(x))).join('\n')
   const pairs = words.slice(1).map((word, i) => `${bare(words[i])}[^a-z]+${bare(word)}`)
-  assert.equal(new RegExp(`\\b(${pairs.join('|')})\\b`).test(text), false, 'a word got out')
+  return new RegExp(`\\b(${pairs.join('|')})\\b`).test(text)
 }
+const keepsSecret = async (app, words) =>
+  assert.equal(await hasWords(app, words), false, 'a word got out')
 const WITHDRAWAL = ['transact_1x1.wasm', 'transact_1x1.zkey']
 const RETURN = ['ragequit.wasm', 'ragequit.zkey']
 
@@ -524,6 +530,7 @@ async function newWords() {
   assert.equal(await list.getAttribute('translate'), 'no')
   assert.equal(await list.getAttribute('lang'), 'es')
   const words = await page.locator('.words strong').allTextContents()
+  assert.equal(await hasWords(app, words), true, 'the check finds words that show')
   // All of them show together, so that nobody misses the last ones.
   await page.setViewportSize({ width: 360, height: 800 })
   await app.inView(list, 'the list of words')
@@ -597,6 +604,8 @@ async function comingBack() {
   await tap(texts.dock.exit)
   await page.getByText(texts.exit.body.split('. ')[0]).waitFor()
   await tap(texts.exit.leave)
+  // Making the wallet named it, so a question about it would show below.
+  assert.ok(app.requests.some((request) => request.includes(address)))
   app.requests.length = 0
 
   const typed = words.map((word, i) => `${i + 1}. ${bare(word).toUpperCase()}`)
@@ -609,6 +618,16 @@ async function comingBack() {
     await tap(t.open)
     await app.alert(why)
   }
+  // Enter after a word starts a new line, as in a list, and only the last one opens the wallet.
+  await field.fill('')
+  await field.pressSequentially('uno')
+  await field.press('Enter')
+  assert.equal(await field.inputValue(), 'uno\n')
+  const many = Array.from({ length: 12 }, () => 'zzz').join(' ')
+  await field.fill(many)
+  assert.equal(await hasWords(app, ['zzz', 'zzz']), true, 'the check finds words in a field')
+  await field.press('Enter')
+  await app.alert(t.more('9'))
   await refused(typed.with(4, 'zzz').join(' '), t.unknown('5\u00a0«zzz»', false).split('. ')[0])
   await refused(typed.slice(1).join(' '), t.count('11').split('. ')[0])
   await refused('ábaco '.repeat(12), t.mismatch.split('. ')[0])

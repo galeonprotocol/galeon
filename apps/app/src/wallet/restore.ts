@@ -25,23 +25,24 @@ async function checkedHistory(vault: Vault): Promise<VaultHistory> {
 }
 
 /**
- * The keys of the only wallet `phrase` has in this vault. Fails with `no wallet` if it has none,
+ * The keys of the only wallet `phrase` has in this vault, and the history they were found in. Fails with `no wallet` if it has none,
  * and with `several wallets` if there are more, because one of them alone isn't all the money.
  */
 export async function findWallet(
   vault: Vault,
   phrase: string,
   language: Language
-): Promise<WalletKeys> {
+): Promise<{ readonly keys: WalletKeys; readonly history: VaultHistory }> {
   const { identity } = vault
-  const { log } = await checkedHistory(vault)
+  const history = await checkedHistory(vault)
+  const { log } = history
   const wallets = await recover(phrase, identity, log, language).catch(async (err: unknown) => {
     // It also fails for a wallet that is there and that it can't open.
     if (await isRegistered(vault, log, phrase, language)) throw err
     throw new WalletError('no wallet')
   })
   if (wallets.length > 1) throw new WalletError('several wallets')
-  return wallets[0]
+  return { keys: wallets[0], history }
 }
 
 async function isRegistered(

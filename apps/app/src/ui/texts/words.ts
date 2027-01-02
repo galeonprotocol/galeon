@@ -4,7 +4,7 @@
 export const es = {
   title: 'Sus 12 palabras',
   advice:
-    'Cópielas en papel, en orden | y sin captura de pantalla. Son la única forma | de volver a su billetera.',
+    'Cópielas en papel, en orden | y sin captura de pantalla. Son la única forma | de volver a su billetera. No se las dé a nadie.',
   copied: 'Ya las copié',
   checkTitle: 'Revise | su copia',
   checkHint: 'Escriba estas tres palabras | como están en su papel.',
@@ -34,10 +34,11 @@ export const es = {
     many
       ? `Estas palabras | no están en la lista: ${words}. Compárelas | con su papel.`
       : `Esta palabra | no está en la lista: ${words}. Compárela | con su papel.`,
+  more: (count: string) => `y ${count} más`,
   mismatch:
     'Estas palabras | no van juntas. Alguna es otra | o está en otro lugar. Compárelas | con su papel.',
   noWallet:
-    'No encontramos | una billetera | con estas palabras. Compárelas con su papel. Si la creó hace poco, | espere un minuto | e intente otra vez.',
+    'No encontramos | una billetera | con estas palabras. Compárelas con su papel. Si están bien, | espere un minuto | e intente otra vez.',
   several:
     'Estas palabras | tienen varias billeteras, | y esta aplicación | solo puede abrir una. No abrimos ninguna, | para no mostrarle | solo una parte de su dinero.',
   offline:
@@ -48,7 +49,7 @@ export const es = {
 export const en: typeof es = {
   title: 'Your 12 words',
   advice:
-    'Copy them on paper, in order | and without a screenshot. They are the only way | back to your wallet.',
+    'Copy them on paper, in order | and without a screenshot. They are the only way | back to your wallet. Don’t give them to anyone.',
   copied: 'I copied them',
   checkTitle: 'Check | your copy',
   checkHint: 'Write these three words | as they are on your paper.',
@@ -78,10 +79,11 @@ export const en: typeof es = {
     many
       ? `These words | are not on the list: ${words}. Compare them | with your paper.`
       : `This word | is not on the list: ${words}. Compare it | with your paper.`,
+  more: (count) => `and ${count} more`,
   mismatch:
     'These words | don’t belong together. One is another word | or is in another place. Compare them | with your paper.',
   noWallet:
-    'We found no wallet | with these words. Compare them with your paper. If you created it just now, | wait a minute | and try again.',
+    'We found no wallet | with these words. Compare them with your paper. If they are right, | wait a minute | and try again.',
   several:
     'These words | have several wallets, | and this app | can only open one. We didn’t open any, | so that you don’t see | only part of your money.',
   offline:
