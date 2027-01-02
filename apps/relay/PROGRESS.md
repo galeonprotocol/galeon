@@ -13,17 +13,17 @@
 - End-to-end tests with the real EntryPoint, Pimlico's bundler and its paymaster contract on a local chain.
 
 - Every setting for Railway and for the first test vault, and a second set of limits for a demo day. Tests start the relay with both.
+- Online on Railway since 2 January 2027, for the first test vault. It reaches the node, the vault and Pimlico.
 
 ## Not done
 
-- Not deployed. The [launch guide](../../docs/launch-test-network.md) has the steps, and the README [every variable](README.md#every-variable-for-the-test-vault).
-- Not run against Pimlico's service. The test for it needs a key, so it is skipped by default.
-- Not run on Railway. Its client header has to be [checked there](README.md#check-the-header-first) before the limit by client is turned on.
+- No registration or withdrawal sent through Pimlico's service yet. The test for it needs a key, so it is skipped by default.
+- The limit by client is off. Railway's client header has to be [checked there](README.md#check-the-header-first) first.
 - Not run on Vercel. `vercel.json` and `api/relay.js` follow its documentation.
 - The relay sent the vault's calls on a local copy of Base Sepolia, paid from a test account. Their gas through Pimlico isn't measured, so the gas and money limits are placeholders.
 - No security review.
 
 ## Next
 
-- Deploy it, measure the gas of the vault's calls and set the limits.
+- Measure the gas of the vault's calls and set the limits.
 - Keep the records in a database before testers outside the team use it on their own. A demo with the team there can go without, as the [launch guide](../../docs/launch-test-network.md#9-before-you-invite-people) explains.

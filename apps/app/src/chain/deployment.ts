@@ -2,6 +2,7 @@
 // The vault this app talks to, and nothing else says which one it is. Without one the app can't be
 // built: see `deployed`.
 import { type VaultBinding, missingIn } from './binding.js'
+import { galeonVault } from './galeon-vault.js'
 import { NETWORK_FIELDS, type Network, type NetworkField, parseNetwork } from './network.js'
 
 export interface Deployment {
@@ -15,7 +16,23 @@ export interface Deployment {
  * `vault:use` writes the vault here, from the public record of its deployment and the relay's address.
  * Then run `organisation check`. The README has both.
  */
-export const deployment: Deployment | undefined = undefined
+const vault = '0x90b864193ada2eac9606070943589b86bc7294a2'
+const usdc = '0x036cbd53842c5426634e7929541ec2318f3dcf7e'
+export const deployment: Deployment | undefined = {
+  network: {
+    ...{ vault, keystore: vault, token: usdc },
+    chain: 84532,
+    version: 1,
+    configId: '0x8112b8f73692a6fe8f54035496fe4db688ec1762f907a667e5c2417e06822ae5',
+    startBlock: 79860830,
+    readTag: 'latest',
+    rpcUrl: 'https://base-sepolia-rpc.publicnode.com',
+    logRange: 10000,
+    approvalsUrl: '/approvals.json',
+    senderUrl: 'https://galeon-relay-testnet.up.railway.app',
+  },
+  binding: galeonVault,
+}
 
 /** The deployment, checked. Throws a message that says what to fill in. */
 export function deployed(d: Deployment | undefined): {

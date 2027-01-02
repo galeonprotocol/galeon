@@ -5,7 +5,7 @@ and its list of approvals as one static site, `app.galeonprotocol.org`. Railway 
 Everything is for test money only.
 
 Only a maintainer does this. Paste secrets straight into the hosts, never into a file of this repository, a
-message or an issue. None of it has been tried on the real hosts yet, so correct this page as you go.
+message or an issue. Steps 1 to 3 were done on 2 January 2027. The rest hasn't been tried on the real hosts yet, so correct this page as you go.
 
 ## Before you start
 
@@ -53,9 +53,10 @@ read -rs GALEON_PAYER_KEY && export GALEON_PAYER_KEY
 
 ## 2. Railway: the relay
 
-1. Make an empty project with one empty service, and connect it to this repository, on the branch
-   `feat/test-network-launch`. Copy the [settings](../apps/relay/README.md#on-railway) from the relay's README.
-2. **Try the build first**, with no variables but `RAILPACK_NODE_VERSION`, because it has never run there. The build
+1. Make an empty project with one empty service. Either connect it to this repository, on the branch
+   `feat/test-network-launch`, or upload a clean clone of the reviewed commit with `railway up`, which needs no access
+   to GitHub. Copy the [settings](../apps/relay/README.md#on-railway) from the relay's README.
+2. **Try the build first**, with no variables but `RAILPACK_NODE_VERSION`, because Railway picks the versions. The build
    log should name Node 26 and pnpm 12.30.1, and the relay should then stop with
    `relay: RELAY_REQUESTS_PER_MINUTE is missing`. If the build fails or has another version, the README has
    [another way](../apps/relay/README.md#if-the-build-has-the-wrong-versions).

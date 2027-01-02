@@ -329,7 +329,9 @@ On `SIGTERM` the relay takes no new connections, finishes the open requests and 
 Railway gives it [no time for that by default](https://docs.railway.com/deployments/deployment-teardown), so the
 table below has a variable for it.
 
-This hasn't been tried on Railway yet. The same build and start commands ran on Linux from a new clone, with Node 26.
+On 2 January 2027 Railway built and started it with these commands, on Node 26.15.1 and pnpm 12.30.1. The code was
+uploaded from a clean clone of the reviewed commit with [`railway up`](https://docs.railway.com/cli/up), so Railway
+needs no access to GitHub and a push never restarts the relay. The healthcheck and the watch paths aren't set there.
 
 #### If the build has the wrong versions
 
