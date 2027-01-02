@@ -53,7 +53,7 @@ export function Restore({ app, screen: { looking, refusal } }: Props) {
     void app.restore(typed)
   }
   // Someone who copies a list presses Enter after each word, and that only starts a new line.
-  const complete = (typed.match(/\p{L}+/gu) ?? []).length >= PHRASE_WORDS
+  const complete = (typed.match(/[\p{L}\p{M}]+/gu) ?? []).length >= PHRASE_WORDS
   if (looking) {
     return (
       <Page {...{ look: 'wait', topic: 'words', title: t.looking, canExit: false, filled: 0.5 }}>
