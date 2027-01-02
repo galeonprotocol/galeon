@@ -100,6 +100,35 @@ export {
   checkFinalState,
 } from './final-state.js'
 export {
+  type CompactOutput,
+  type EventPiece,
+  COMPACT_ENTRY_SIZE,
+  MAX_PIECE_BYTES,
+  PIECE_EVENTS,
+  decodeCompact,
+  decodeEvents,
+  encodeCompact,
+  encodeEvents,
+} from './history-pieces.js'
+export {
+  type FetchPiece,
+  type HistoryHead,
+  type PieceBytes,
+  type PieceRef,
+  type PublicState,
+  type VaultAt,
+  EventOrder,
+  HISTORY_FORMAT,
+  HistoryState,
+  formatHistoryHead,
+  getPiece,
+  parseHistoryHead,
+  pieceName,
+  readCompact,
+  readHistory,
+  tailName,
+} from './history-reader.js'
+export {
   type CheckMode,
   type RestoreProgress,
   type ProgressStore,
