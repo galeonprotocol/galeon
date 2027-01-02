@@ -3,6 +3,7 @@
 // paymaster, which signs for Pimlico's real paymaster contract. Prints the addresses once ready.
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { createServer as createHttpServer } from 'node:http'
 import { createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { paymaster } from '@pimlico/mock-paymaster'
@@ -147,10 +148,36 @@ while ((await client.getBlockNumber({ cacheTime: 0 })) < ready) {
   await new Promise((resolve) => setTimeout(resolve, 100))
 }
 
+// Pimlico's service takes a delegated key's `factory` only as 0x7702, and its mock paymaster signs
+// only for the one padded to 20 bytes. This stands in front and answers like the service. The bundler
+// gets the padded one too, because that is what the mock signed. The chain hashes both the same.
+const PADDED = '0x7702000000000000000000000000000000000000'
+const frontPort = await freePort()
+createHttpServer(async (request, response) => {
+  const chunks = []
+  for await (const chunk of request) chunks.push(chunk)
+  const call = JSON.parse(Buffer.concat(chunks).toString())
+  response.setHeader('content-type', 'application/json')
+  const op = call.params?.[0]
+  if (op?.factory === PADDED) {
+    const message = 'Invalid EIP-7702 authorization: factory is neither null or 0x7702.'
+    response.end(JSON.stringify({ jsonrpc: '2.0', id: call.id, error: { code: -32602, message } }))
+    return
+  }
+  if (op?.factory === '0x7702') op.factory = PADDED
+  const headers = { 'content-type': 'application/json' }
+  const reply = await fetch(`http://127.0.0.1:${paymasterPort}`, {
+    ...{ method: 'POST', headers },
+    body: JSON.stringify(call),
+  })
+  response.statusCode = reply.status
+  response.end(await reply.text())
+}).listen(frontPort, '127.0.0.1')
+
 console.log(
   JSON.stringify({
     rpcUrl,
-    bundlerUrl: `http://127.0.0.1:${paymasterPort}`,
+    bundlerUrl: `http://127.0.0.1:${frontPort}`,
     target,
     abi: token.abi,
   })

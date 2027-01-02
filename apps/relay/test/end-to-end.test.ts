@@ -486,10 +486,10 @@ describe('with a funded test account', () => {
   }, 30_000)
 })
 
-// Skipped without a key, because it asks Pimlico itself. It prices a call and never sends one.
+// Skipped without a key, because it asks Pimlico itself. It has a call sponsored and never sends it.
 const { PIMLICO_API_KEY: key, PIMLICO_POLICY_ID: policyId } = process.env
 describe.skipIf(!key || !policyId)('with Pimlico on Base Sepolia', () => {
-  it('prices a sponsored call', async () => {
+  it('prices and sponsors the first call of a new key', async () => {
     const weth = '0x4200000000000000000000000000000000000006'
     const sender = await createSponsoredSender({
       client: connect(baseSepolia, process.env.RELAY_RPC_URL ?? 'https://sepolia.base.org'),
@@ -507,5 +507,6 @@ describe.skipIf(!key || !policyId)('with Pimlico on Base Sepolia', () => {
     const quote = await sender.quote(data, `0x${'22'.repeat(32)}`, 0n)
     expect(quote.gas).toBeGreaterThan(50_000n)
     expect(quote.maxCost).toBeGreaterThan(0n)
+    await expect(quote.sign()).resolves.toHaveProperty('id')
   }, 60_000)
 })
