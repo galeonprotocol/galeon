@@ -51,12 +51,9 @@ export const ROADMAP = {
       ['A prover for phones', 'Written in Rust. It makes the proof on your device.'],
       [
         'The first pool',
-        'On a test network, with test money only and no audit yet. Private withdrawals have no network fee for the person.',
+        'Deposit, withdraw and take money out in public, with test money only and no audit yet. Private withdrawals have no network fee for the person.',
       ],
-      [
-        'The wallet app',
-        'Receive money and withdraw all or part of it, from the pool on the test network.',
-      ],
+      ['The wallet app', 'Receive money and withdraw all or part of it.'],
       ['A stealth address library', 'EIP-5564 one-time addresses in TypeScript.'],
     ] as const,
   },
