@@ -54,6 +54,10 @@ const HEX = /^0x[0-9a-f]*$/i
 
 /** First pause after a node puts a request off, in milliseconds. */
 const PAUSE_MS = 500
+/** A node that refuses a page this many times smaller than `logRange` isn't refusing its size. */
+const MOST_SMALLER = 1024
+/** Pages in a row after which a range that was made smaller grows again. */
+const GROWS_AFTER = 64
 
 /** The JSON of an answer. Stops downloading one that is too long. */
 export async function readJson(response: Response, most = MOST_BYTES): Promise<unknown> {
@@ -171,6 +175,8 @@ export interface Block {
 export class Rpc {
   /** Less than `logRange` once the node refused that many. */
   #range: number
+  /** Pages in a row that the node gave since. */
+  #given = 0
 
   constructor(
     readonly transport: Transport,
@@ -224,15 +230,24 @@ export class Rpc {
   /** Every log of `address` in `from..to`, in order. A few pages are on their way at once. */
   async *pages(address: bigint, from: number, to: number): AsyncGenerator<Page, void> {
     const coming: Promise<Page>[] = []
-    for (let next = from; next <= to || coming.length;) {
-      while (next <= to && coming.length < this.pace.together) {
-        const end = Math.min(to, next + this.#range - 1)
-        const page = this.#page(address, next, end)
-        page.catch(() => {}) // heard when its turn comes, if an earlier one doesn't fail first
-        coming.push(page)
-        next = end + 1
+    let stopped = false
+    try {
+      for (let next = from; next <= to || coming.length;) {
+        while (next <= to && coming.length < this.pace.together) {
+          const end = Math.min(to, next + this.#range - 1)
+          const page = this.#page(address, next, end)
+          page.catch(() => {}) // heard when its turn comes, if an earlier one doesn't fail first
+          coming.push(page)
+          next = end + 1
+        }
+        const page = await (coming.shift() as Promise<Page>)
+        stopped = true
+        yield page
+        stopped = false
       }
-      yield await (coming.shift() as Promise<Page>)
+    } finally {
+      // Whoever stops here may read again at once, and that isn't on top of these.
+      if (stopped) await Promise.allSettled(coming)
     }
   }
 
@@ -241,15 +256,20 @@ export class Rpc {
     const logs: RawLog[] = []
     for (let start = from; start <= to;) {
       const end = Math.min(to, start + this.#range - 1)
-      const blocks = { fromBlock: hexNumber(start), toBlock: hexNumber(end) }
+      const where = { fromBlock: hexNumber(start), toBlock: hexNumber(end) }
       try {
-        const found = await this.#ask('eth_getLogs', [{ address: hexAddress(address), ...blocks }])
+        const found = await this.#ask('eth_getLogs', [{ address: hexAddress(address), ...where }])
         logs.push(...parseLogs(found, address, start, end))
         start = end + 1
+        if (this.#range < this.logRange && ++this.#given % GROWS_AFTER === 0)
+          this.#range = Math.min(this.logRange, this.#range * 2)
       } catch (err) {
-        if (!(err instanceof TooLargeError) || start === end) throw err
-        // The pages after this one start smaller too, until the next read.
-        this.#range = Math.min(this.#range, Math.ceil((end - start + 1) / 2))
+        const blocks = end - start + 1
+        const least = Math.max(1, this.logRange / MOST_SMALLER)
+        if (!(err instanceof TooLargeError) || blocks <= least) throw err
+        // The pages after this one are smaller too, for a while.
+        this.#range = Math.min(this.#range, Math.ceil(blocks / 2))
+        this.#given = 0
       }
     }
     return { end: to, logs }

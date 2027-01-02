@@ -6,7 +6,7 @@ import { ConnectionError } from '../vault/vault.js'
 import type { VaultBinding } from './binding.js'
 import { walletEvents } from './events.js'
 import { type Block, MOST_PAGES, type RawLog, type Rpc } from './rpc.js'
-import type { StoredLogs } from './stored-logs.js'
+import { COPY_STEP, type MoreLogs, type StoredLogs } from './stored-logs.js'
 
 /** Events up to and including block `read`. */
 export interface Known {
@@ -16,14 +16,10 @@ export interface Known {
   readonly hash?: string
   /** The logs that the copy on the device doesn't have yet. */
   readonly unsaved: readonly RawLog[]
-  /** It comes from the device, and no read has used it yet. */
-  readonly stored?: true
 }
 
 /** Pages of logs after which a long read keeps what it has. */
 const PAGES_KEPT = 8
-/** Without new logs, the copy is updated once in this many blocks: some 17 minutes on Base. */
-const QUIET_BLOCKS = 5_000
 
 export interface VaultLogsOptions {
   readonly identity: VaultIdentity
@@ -38,13 +34,15 @@ export class VaultLogs {
   readonly #options: VaultLogsOptions
   readonly #nothing: Known
   #known: Known
+  /** What was known up to a finalized block, as in the copy. To go back to when `#known` is wrong. */
+  #base: Known | undefined
   #opening: Promise<void> | undefined
   /** Last block of the copy on the device, and whether the copy has to be made anew. */
   #saved: number
   #renew = true
   /** Changes when what was known turns out to be wrong. */
   #turn = 0
-  #saving = false
+  #settling = false
   /** Storage works, as far as anyone knows. */
   #keeps: boolean
 
@@ -68,7 +66,7 @@ export class VaultLogs {
     try {
       const { read, hash } = copy
       const events = this.#events(copy.logs)
-      this.#known = { events, read, hash, unsaved: [], stored: true }
+      this.#base = this.#known = { events, read, hash, unsaved: [] }
       this.#saved = read
       this.#renew = false
     } catch {
@@ -76,26 +74,36 @@ export class VaultLogs {
     }
   }
 
-  /** What to carry on from, unless the chain dropped the block it ends at. */
+  /** What to carry on from: the latest of what is known whose last block is still in the chain. */
   async start(rpc: Rpc, at: Block): Promise<Known> {
-    const known = this.#known
-    if (known.hash === undefined) return known
-    if (known.read > at.number) return known.stored ? this.forget() : known
-    const { hash } = known.read === at.number ? at : await rpc.block(known.read)
-    return hash === known.hash ? known : this.forget()
+    for (;;) {
+      const known = this.#known
+      if (known.hash === undefined) return known
+      if (known.read <= at.number) {
+        const { hash } = known.read === at.number ? at : await rpc.block(known.read)
+        if (hash === known.hash) return known
+      } else if (known !== this.#base) return known
+      // A node can be a little behind, but not behind what was final long ago.
+      this.forget(known)
+    }
   }
 
-  /** Starts over. The copy on the device is made anew once a read from nothing is checked. */
-  forget(): Known {
+  /**
+   * Drops what turned out to be wrong: first what came after the base, and then the base too. Then
+   * the copy on the device is made anew, once a read from nothing is checked. Says whether there was
+   * anything to drop, so that reading again can help.
+   */
+  forget(known: Known): boolean {
+    if (known !== this.#nothing && this.#base && known !== this.#base) {
+      this.#known = this.#base
+      return true
+    }
     this.#known = this.#nothing
+    if (known === this.#nothing) return false
+    this.#base = undefined
     this.#renew = true
     this.#turn++
-    return this.#nothing
-  }
-
-  /** Whether there is nothing to carry on from, so that reading it all again can't help. */
-  isNothing(known: Known): boolean {
-    return known === this.#nothing
+    return true
   }
 
   /**
@@ -129,37 +137,52 @@ export class VaultLogs {
     return { events, unsaved, ...end }
   }
 
-  /** Keeps what was checked against the vault's summary, and adds what is settled to the copy. */
-  keep({ events, read, hash, unsaved }: Known, settled: Block): void {
-    this.#known = { events, read, hash, unsaved: this.#keeps ? this.#missing(unsaved) : [] }
-    void this.#save(settled)
+  /**
+   * Keeps what was checked against the vault's summary. What is settled becomes the base, and goes to
+   * the device. `rpc` has to outlive the read.
+   */
+  keep(read: Known, settled: Block, rpc: Rpc): void {
+    this.#known = { ...read, unsaved: this.#missing(read.unsaved) }
+    void this.#settle(Math.floor(settled.number / COPY_STEP) * COPY_STEP, rpc)
   }
 
-  /** The logs that the copy lacks. */
+  /** The logs that the copy lacks, if there is one. */
   #missing(logs: readonly RawLog[]): readonly RawLog[] {
+    if (!this.#keeps) return []
     return this.#renew ? logs : logs.filter((log) => log.blockNumber > this.#saved)
   }
 
-  async #save({ number: to, hash }: Block): Promise<void> {
-    const { stored, startBlock } = this.#options
-    const renew = this.#renew
-    const from = renew ? startBlock : this.#saved + 1
-    if (!stored || !this.#keeps || this.#saving || to < from) return
-    const logs = this.#known.unsaved.filter((log) => log.blockNumber <= to)
-    if (!renew && !logs.length && to - from < QUIET_BLOCKS) return
-    const turn = this.#turn
-    this.#saving = true
-    const done = await stored.add({ from, to, hash, logs }, renew).catch(() => false)
-    this.#saving = false
+  async #settle(to: number, rpc: Rpc): Promise<void> {
+    const { startBlock } = this.#options
+    const [turn, known] = [this.#turn, this.#known]
+    if (this.#settling || to < startBlock || to <= (this.#base?.read ?? 0)) return
+    this.#settling = true
+    try {
+      const { hash } = await rpc.block(to)
+      if (turn !== this.#turn) return
+      const logs = known.unsaved.filter((log) => log.blockNumber <= to)
+      await this.#save({ from: this.#renew ? startBlock : this.#saved + 1, to, hash, logs }, turn)
+      if (turn !== this.#turn) return
+      const events = known.events.filter((e) => e.height <= to)
+      this.#base = { events, read: to, hash, unsaved: [] }
+      const now = this.#known
+      if (now !== this.#nothing) this.#known = { ...now, unsaved: this.#missing(now.unsaved) }
+    } catch {
+      // The node didn't say. The next read tries again.
+    } finally {
+      this.#settling = false
+    }
+  }
+
+  async #save(more: MoreLogs, turn: number): Promise<void> {
+    const { stored } = this.#options
+    if (!stored || !this.#keeps) return
+    const done = await stored.add(more, this.#renew).catch(() => false)
     // Storage that failed once isn't tried again in this visit.
     if (!done) this.#keeps = false
     else if (turn === this.#turn) {
-      this.#saved = to
+      this.#saved = more.to
       this.#renew = false
-    }
-    const { unsaved } = this.#known
-    if (unsaved.length) {
-      this.#known = { ...this.#known, unsaved: done ? this.#missing(unsaved) : [] }
     }
   }
 

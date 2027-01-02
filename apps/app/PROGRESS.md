@@ -20,7 +20,7 @@
 - A deployed vault over RPC: events, summary, key registration, withdrawal and a sender interface. Tested against a double with real proofs and signatures.
 - Calls go through the relay of `apps/relay`. Tested against the relay's own server on a local chain, with repeated calls, lost answers, reverts and expired calls.
 - A first read asks for 50,000 blocks at a time, four requests at once. It asks for fewer blocks when the node refuses that many, and waits when the node is busy. `pnpm --filter @galeon/app read-times` measures it.
-- The device keeps a copy of the vault's public logs, up to the last finalized block, so coming back reads only what is new. [architecture.md](../../docs/architecture.md#what-the-device-keeps) has its rules. The browser test checks that the copy has what the node tells anyone, and that only it and the circuit files are stored.
+- The device keeps a copy of the vault's public logs, up to a finalized block, so coming back reads only what is new: what came after the last visit, and up to some three hours before it. [architecture.md](../../docs/architecture.md#what-the-device-keeps) has its rules. The browser test checks that the copy has what the node tells anyone, and that only it and the circuit files are stored.
 - The check every five seconds does again only the part of the work that is new: events, trees, running hashes and envelopes. Events are frozen, so a result can only be reused for the very same ones.
 - Reads are tied to one block by its hash, and only a finalized block ends a withdrawal whose answer was lost. Tested against a node that changes branch, mixes blocks, answers without end and swaps keys.
 - The encoding of the test vault, in `src/chain/galeon-vault.ts`, from the ABI in `packages/vault-abi`. Tested against viem and the shared vectors, valid and altered, and in the whole flow against a double with the same ABI.
@@ -42,7 +42,6 @@
 - The app doesn't say so when the approvals list is missing or behind the vault. Everyone's money shows as waiting, so it also happens for a moment after each `approve`, until the new list is online.
 - A withdrawal of several payments goes to one address, so those transfers can be linked.
 - A first read takes 9 requests for each day since the vault was deployed on Base, which has a block every 0.2 seconds. The public node started to refuse requests after some 650 in 25 seconds, so a vault of a few months needs the history service for a first visit. Coming back doesn't.
-- A block that is dropped before it is finalized makes the app read everything again once.
 - Times of the reads and of the repeated check aren't measured on the reference phone.
 - An address written all in one case has no checksum, so only its length is checked.
 - The app can't tell whether an address belongs to another wallet of the same person. It only knows its own and the ones used since the page opened.

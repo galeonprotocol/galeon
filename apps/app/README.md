@@ -37,7 +37,7 @@ It takes only a `finished` record of release 1 on `base-sepolia`, with these val
 
 - `vault` is `addresses.vault`, the proxy, and never `addresses.vaultCode`. The record needs both, and they and the token have to differ. `keystore` is the same address, because the vault keeps the owner records.
 - `startBlock` is `deploymentBlock`, and `token`, `version` and `configId` are the record's.
-- `rpcUrl` is a public node that needs no key and answers browsers on any site. `logRange` is 50,000 blocks, the most it gives at once as of 2 January 2027. With a node that gives fewer, the app halves what it asks for until it gets an answer. Base's own node gives 200.
+- `rpcUrl` is a public node that needs no key and answers browsers on any site. `logRange` is 50,000 blocks, the most it gives at once as of 2 January 2027. With a node that gives fewer, the app halves what it asks for until it gets an answer, and tries more again later. Base's own node gives 200.
 - `approvalsUrl` is `/approvals.json`, on the app's own site, and `readTag` is `latest`.
 - `binding` is `galeonVault` of `src/chain/galeon-vault.ts`, which encodes the calls and reads the events, answers and errors with the ABI in [`packages/vault-abi`](../../packages/vault-abi/README.md).
 

@@ -3,7 +3,7 @@
 // it does when the node or that copy is wrong.
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Trees, WalletError } from '@galeon/wallet-core'
-import { NoAnswerError, Pace } from '../src/chain/pace.js'
+import { NoAnswerError, Pace, TooLargeError } from '../src/chain/pace.js'
 import { ApprovalTree, approvalSummary } from '../src/chain/approvals.js'
 import {
   CallRefused,
@@ -13,7 +13,7 @@ import {
   httpTransport,
   logJson,
 } from '../src/chain/rpc.js'
-import { DeviceLogs, type LogCopy, type StoredLogs } from '../src/chain/stored-logs.js'
+import { COPY_STEP, DeviceLogs, type LogCopy, type StoredLogs } from '../src/chain/stored-logs.js'
 import { ConnectionError, type VaultHistory } from '../src/vault/vault.js'
 import { WalletSession, newPhrase } from '../src/wallet/wallet-session.js'
 import { ApprovalService, Organisation } from '../scripts/lib/organisation.js'
@@ -63,7 +63,8 @@ const withoutCopy = (rpc = node.rpc()) => net.chain.connect({ rpc })
 /** What someone without a copy reads. */
 const plain = () => withoutCopy().history()
 /** Once whatever is on its way to storage got there. */
-const saved = async (to = node.height - UNSETTLED) => {
+const saved = async () => {
+  const to = Math.floor((node.height - UNSETTLED) / COPY_STEP) * COPY_STEP
   await expect.poll(async () => (await device().load())?.read).toBe(to)
   return (await device().load()) as LogCopy
 }
@@ -102,7 +103,8 @@ describe('coming back', () => {
     node.clear()
     const second = await visit().history()
     expect(second).toEqual(first)
-    expect(node.pages).toEqual([[FIVE_DAYS - UNSETTLED + 1, FIVE_DAYS]])
+    // From a block that is the same for everyone who comes back, and doesn't tell them apart.
+    expect(node.pages).toEqual([[2_150_001, FIVE_DAYS]])
     expect(node.asked.length).toBeLessThan(10)
   })
 
@@ -120,7 +122,7 @@ describe('coming back', () => {
     expect(log.filter((e) => e.kind === 'deposit')).toHaveLength(2)
     expect((await device().load())?.logs.some((l) => l.blockNumber === node.height)).toBe(false)
     const event = node.height
-    node.height += UNSETTLED
+    node.height += UNSETTLED + COPY_STEP
     await page.history()
     const copy = await saved()
     expect(copy.logs.some((l) => l.blockNumber === event)).toBe(true)
@@ -166,9 +168,9 @@ describe('coming back', () => {
       await page.history()
     }
     expect(add).toHaveBeenCalledOnce()
-    node.height += 5_000
+    node.height += COPY_STEP
     await page.history()
-    expect(add).toHaveBeenCalledTimes(2)
+    await expect.poll(() => add.mock.calls.length).toBe(2)
   })
 })
 
@@ -275,13 +277,42 @@ describe('a chain that changes branch', () => {
     node.branch = { from: FIVE_DAYS - 10, name: '88' }
     node.height += 5
     node.clear()
-    expect(await page.history()).toEqual(await plain())
+    const again = await page.history()
+    // Only since the last settled block that it kept.
+    expect(node.pages).toEqual([[2_150_001, node.height]])
+    expect(again).toEqual(await plain())
     // A new visit has nothing to throw away.
-    await expect.poll(async () => (await device().load())?.read).toBe(node.height - UNSETTLED)
+    await saved()
     node.branch = { from: node.height - 10, name: '99' }
     node.clear()
     expect(await visit().history()).toBeDefined()
     expect(node.pages).toHaveLength(1)
+  })
+
+  it('goes back to what was settled after one wrong answer, also without storage', async () => {
+    let wrong = false
+    const bent: Transport = async (method, params) => {
+      const answer = await node.transport(method, params)
+      // Its logs are behind its calls, for once.
+      if (method !== 'eth_getLogs' || !wrong) return answer
+      wrong = false
+      return []
+    }
+    for (const stored of [undefined, device()]) {
+      const own = await network()
+      node = oldNode(own.chain, FIVE_DAYS)
+      node.places = [10, 700_000, 700_001]
+      const page = own.chain.connect({ rpc: new Rpc(bent, 50_000), stored })
+      await page.history()
+      await new Promise((done) => setTimeout(done, 50))
+      node.height += 25
+      await own.pay()
+      wrong = true
+      node.clear()
+      const { log } = await page.history()
+      expect(log.filter((e) => e.kind === 'deposit')).toHaveLength(2)
+      expect(node.pages.map(([from]) => from)).toEqual([FIVE_DAYS + 1, 2_150_001])
+    }
   })
 
   it('does not let an old write pass for a new one', async () => {
@@ -289,12 +320,14 @@ describe('a chain that changes branch', () => {
     const add = vi.fn<StoredLogs['add']>(() => new Promise((done) => (finish = done)))
     const page = visit({ load: async () => undefined, add })
     await page.history()
+    await expect.poll(() => add.mock.calls.length).toBe(1)
     node.branch = { from: 1, name: '88' }
     await page.history()
     expect(add).toHaveBeenCalledOnce()
     finish(true)
     await new Promise((done) => setTimeout(done, 0))
     await page.history()
+    await expect.poll(() => add.mock.calls.length).toBe(2)
     // All of it, because what was written first is from the other branch.
     const [more, replace] = add.mock.calls[1]
     expect([more.from, more.logs.length, replace]).toEqual([1, 4, true])
@@ -316,7 +349,22 @@ describe('a node with limits', () => {
     good.sort(([a], [b]) => a - b)
     expect(good.every(([from], i) => from === (good[i - 1]?.[1] ?? 0) + 1)).toBe(true)
     // Only the pages that were under way hear it first hand.
-    expect(refused).toBeLessThanOrEqual(12)
+    expect(refused).toBeLessThanOrEqual(16)
+  })
+
+  it('gets large pages again after a stretch it could not give at once', async () => {
+    const sizes: number[] = []
+    const dense: Transport = async (method, params) => {
+      if (method !== 'eth_getLogs') return node.transport(method, params)
+      const { fromBlock, toBlock } = params[0] as Record<string, string>
+      const size = Number(toBlock) - Number(fromBlock) + 1
+      if (Number(fromBlock) < 1_000 && size > 250) throw new TooLargeError()
+      sizes.push(size)
+      return node.transport(method, params)
+    }
+    expect(await withoutCopy(new Rpc(dense, 1_000)).history()).toEqual(await plain())
+    expect(sizes).toContain(250)
+    expect(sizes.at(-2)).toBe(1_000)
   })
 
   it('is given up when it refuses a single block', async () => {
@@ -428,6 +476,7 @@ describe('what a node says over HTTP', () => {
       'eth_getLogs is limited to a 10,000 range',
       'Log response size exceeded. You can make eth_getLogs requests with up to a 2K block range',
       'block range is too wide',
+      'query timeout exceeded',
     ]) {
       expect(await ask(error(message))).toBe('TooLargeError')
       // Only a page of logs can be made smaller.
@@ -437,6 +486,10 @@ describe('what a node says over HTTP', () => {
       'daily request count exceeded, request rate limited',
       'Your app has exceeded its compute units per second capacity',
       'Too Many Requests',
+      'limit exceeded',
+      'You have exceeded the limit of requests',
+      'eth_getLogs request limit exceeded',
+      'compute units exceeded',
     ]) {
       expect(await ask(error(message))).toBe('BusyError')
       expect(await ask(error(message), 200, 'eth_call')).toBe('BusyError')
@@ -444,11 +497,13 @@ describe('what a node says over HTTP', () => {
     for (const message of [
       'block range extends beyond current head block: requested 100000004, head 79958371',
       'header not found',
+      'invalid block range',
       undefined,
       5,
     ]) {
       expect(await ask(error(message))).toBe('ConnectionError')
     }
+    expect(await ask(error('no', -32005))).toBe('BusyError')
     expect(await ask('<html>slow down</html>', 429)).toBe('BusyError')
     expect(await ask('<html>too much</html>', 413)).toBe('TooLargeError')
     expect(await ask('<html>')).toBe('NoAnswerError')

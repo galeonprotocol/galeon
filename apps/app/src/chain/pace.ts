@@ -24,18 +24,23 @@ export class BusyError extends ConnectionError {}
 export class NoAnswerError extends ConnectionError {}
 
 const BUSY = /\brate\b|too many requests|throttl|per (second|minute|day)|capacity|quota/i
-const TOO_LARGE =
-  /range|too (large|big|wide)|too many (blocks|logs|results)|more than \d|exceed|limited to/i
+/** Too much of something that a smaller page has less of. */
+const MUCH = /too (large|big|wide|many|long)|more than|exceed|limit|maximum|up to/i
+const OF_A_PAGE = /\b(blocks?|range|logs?|results?|response|size)\b|query timeout/i
 /** The same words, about blocks that the node doesn't have yet. Asking for fewer won't help. */
 const NOT_THERE = /\bhead\b|beyond|future|unknown|not found/i
+/** The code for a limit. It doesn't say of what. */
+const LIMIT = -32005
 
-/** What a node's error means for whoever asked. */
+/** What a node's error means for whoever asked. A limit that isn't of the page is one of requests. */
 export function refused(method: string, error: unknown): ConnectionError {
-  const { message } = (error ?? {}) as { message?: unknown }
-  const text = typeof message === 'string' ? message.slice(0, 500) : ''
+  const { message, code } = (error ?? {}) as { message?: unknown; code?: unknown }
+  const text = (typeof message === 'string' ? message.slice(0, 500) : '').replace(/eth_\w+/g, '')
   if (BUSY.test(text)) return new BusyError()
-  const large = method === 'eth_getLogs' && TOO_LARGE.test(text) && !NOT_THERE.test(text)
-  return large ? new TooLargeError() : new ConnectionError()
+  if (NOT_THERE.test(text)) return new ConnectionError()
+  if (MUCH.test(text) && OF_A_PAGE.test(text))
+    return method === 'eth_getLogs' ? new TooLargeError() : new ConnectionError()
+  return code === LIMIT || /exceed|limit/i.test(text) ? new BusyError() : new ConnectionError()
 }
 
 /** The pace of one read. Its requests share it, so when one is put off the others wait too. */

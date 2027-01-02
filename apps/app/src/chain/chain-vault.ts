@@ -215,16 +215,15 @@ export class ChainVault implements PayingVault {
 
   async #load(rpc: Rpc): Promise<Reading> {
     const [blocks] = await Promise.all([this.#blocks(rpc), this.#logs.open()])
-    const known = await this.#logs.start(rpc, blocks.at)
-    try {
-      return await this.#check(rpc, blocks, known)
-    } catch (err) {
-      if (!(err instanceof WalletError)) throw err
-      const nothing = this.#logs.forget()
-      if (known === nothing) throw err
-      // This block may be on another branch, before the last one read, or the copy on the device is
-      // wrong. Read it all again, once.
-      return this.#check(rpc, blocks, nothing)
+    for (;;) {
+      const known = await this.#logs.start(rpc, blocks.at)
+      try {
+        return await this.#check(rpc, blocks, known)
+      } catch (err) {
+        // This block may be on another branch, before the last one read, or what the device kept is
+        // wrong. Read again from what was settled, and then from nothing.
+        if (!(err instanceof WalletError) || !this.#logs.forget(known)) throw err
+      }
     }
   }
 
@@ -252,7 +251,7 @@ export class ChainVault implements PayingVault {
     const state = stateOf(summary, approved.length > 0)
     const log = this.#log(read.events, approved)
     await verifyHistory(this.identity, log, { finalState: state })
-    this.#logs.keep(read, settled)
+    this.#logs.keep(read, settled, this.#options.rpc)
     const end = { height: settled.number, time: settled.time }
     return { history: { log, state, time: latest.time, asOf: at.time, settled: end }, at }
   }

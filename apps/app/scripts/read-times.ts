@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // How long the app takes to read its vault from the real node, and in how many requests. It only
-// reads. An older vault is the same one read from earlier blocks, which have none of its events.
+// reads. An older vault is the same one read from earlier blocks, which have none of its events. "Before"
+// is this code with the old settings.
 // The node refuses whoever asks too much, so wait a few minutes between two runs.
 //   pnpm --filter @galeon/app read-times [days...]
 import { ChainVault } from '../src/chain/chain-vault.js'

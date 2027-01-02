@@ -160,20 +160,25 @@ The app stores two things, and both are public:
 - **A copy of the vault's logs**, in an IndexedDB database named after the chain and the vault. It has
   the logs as the node gives them to anyone and the block they end at. No owner, address, note,
   language or balance is marked as belonging to the person on this device. Whoever looks at the device
-  learns that the app was opened and roughly when, and not which wallet was used.
+  learns that the app was opened and when it last was, give or take three hours, and not which wallet was used.
 
 The rules for that copy:
 
 - Only blocks that the node calls finalized go in, and only after the whole history matched the
   vault's summary.
+- It ends at a multiple of 50,000 blocks, and so does each piece of it. So it is the same on every
+  device that got that far and doesn't list earlier visits, and people who come back ask the node for
+  the same blocks as others who were there in those three hours.
 - What comes out goes through the checks of a node's answer, then its last block has to be in the chain,
   and then the whole history has to match the vault's summary. A digest of each piece finds damage in
   the fields that the summary doesn't cover. It doesn't stop someone who can write to the device.
 - A copy that is damaged, from another vault, ahead of the chain or on another branch isn't used. The
-  app reads everything from the node, and replaces the copy once that read is checked. So a node that
-  lies can't destroy a good copy.
+  app reads everything from the node, and replaces the copy once that read is checked. So one wrong
+  answer can't destroy a good copy.
 - What a node said about a finalized block isn't asked for again. For what the summary doesn't cover,
   the app trusts its node with or without a copy.
+- When only what came after the copy is wrong, such as a block that the chain dropped, the app goes back
+  to the last settled blocks and not to the start.
 - The app never needs it. Without storage, or without room, it reads from the node as before.
 - It asks for persistent storage only in browsers that decide without asking the person.
 

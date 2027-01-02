@@ -36,8 +36,17 @@ const PREFIX = 'galeon-public-logs'
 const STORE = 'pieces'
 /** A piece with this many logs is full, and the next logs start another. */
 const FULL = 200
+/**
+ * The copy ends at a multiple of this many blocks, and so does each piece. So it looks the same on
+ * every device that got that far, and doesn't list when the app was opened before. Visitors who come
+ * back also ask the node for the same blocks as others. On Base it is under three hours.
+ */
+export const COPY_STEP = 50_000
 
-/** The logs of some blocks in a row, as text. `sum` shows whether the piece is as it was written. */
+/**
+ * The logs of some blocks in a row, as text. `sum` shows whether the piece is as it was written. Only
+ * the last piece has a `hash`.
+ */
 interface Piece extends Omit<MoreLogs, 'logs'> {
   readonly logs: string
   readonly sum: string
@@ -76,8 +85,8 @@ export class DeviceLogs implements StoredLogs {
   constructor(
     { chain, vault }: Pick<VaultIdentity, 'chain' | 'vault'>,
     readonly startBlock: number,
-    /** Longest wait for the copy. After it, reading from the node is faster. */
-    readonly limitMs = 3_000
+    /** Longest wait for the copy. After it, storage counts as broken. */
+    readonly limitMs = 8_000
   ) {
     this.#name = `${PREFIX}/${chain}/${hexAddress(vault)}`
     this.#vault = vault
@@ -111,8 +120,27 @@ export class DeviceLogs implements StoredLogs {
 
   async #replace(store: IDBObjectStore, more: MoreLogs): Promise<boolean> {
     store.clear()
-    store.put(this.#piece(more))
+    this.#put(store, more)
     return true
+  }
+
+  /**
+   * Writes logs in pieces. Each ends at the first step that makes it full, so the pieces are the same
+   * whether the logs came in one visit or in many.
+   */
+  #put(store: IDBObjectStore, { from, to, hash, logs }: MoreLogs): void {
+    let start = from
+    let piece: RawLog[] = []
+    logs.forEach((log, i) => {
+      piece.push(log)
+      const end = Math.ceil(log.blockNumber / COPY_STEP) * COPY_STEP
+      const more = i + 1 < logs.length && logs[i + 1].blockNumber <= end
+      if (more || piece.length < FULL || end >= to) return
+      store.put(this.#piece({ from: start, to: end, hash: '', logs: piece }))
+      start = end + 1
+      piece = []
+    })
+    store.put(this.#piece({ from: start, to, hash, logs: piece }))
   }
 
   /** Another open page may have added to the copy meanwhile, or cleared it. */
@@ -123,11 +151,7 @@ export class DeviceLogs implements StoredLogs {
     if (piece.to >= to) return true
     const before = this.#logs(piece)
     const rest = logs.filter((log) => log.blockNumber > piece.to)
-    const more =
-      before.length < FULL
-        ? { from: piece.from, to, hash, logs: [...before, ...rest] }
-        : { from: piece.to + 1, to, hash, logs: rest }
-    store.put(this.#piece(more))
+    this.#put(store, { from: piece.from, to, hash, logs: [...before, ...rest] })
     return true
   }
 
@@ -142,7 +166,9 @@ export class DeviceLogs implements StoredLogs {
 
   /** The logs of a piece. Throws if it isn't as it was written. */
   #logs(piece: Piece): RawLog[] {
-    if (piece.sum !== this.#sum(piece)) throw new Error('damaged')
+    const { from, to, sum } = piece
+    const real = Number.isSafeInteger(from) && Number.isSafeInteger(to) && from <= to
+    if (!real || sum !== this.#sum(piece)) throw new Error('damaged')
     return parseLogs(JSON.parse(piece.logs), this.#vault, piece.from, piece.to)
   }
 
@@ -156,7 +182,8 @@ export class DeviceLogs implements StoredLogs {
       next = piece.to + 1
     }
     const last = pieces.at(-1)
-    return last && { logs, read: last.to, hash: last.hash }
+    if (!last || !/^[0-9a-f]{64}$/.test(last.hash)) return undefined
+    return { logs, read: last.to, hash: last.hash }
   }
 
   /** The databases of the vaults this app used before. */

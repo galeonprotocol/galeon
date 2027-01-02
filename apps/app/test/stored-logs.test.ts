@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The copy of the public logs on the device: what goes in it, and what comes out of a bad one.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { digest } from '@galeon/wallet-core'
 import type { RawLog } from '../src/chain/rpc.js'
-import { DeviceLogs } from '../src/chain/stored-logs.js'
+import { COPY_STEP as STEP, DeviceLogs } from '../src/chain/stored-logs.js'
 import { IndexedDbDouble } from './double/indexed-db.js'
 
 const VAULT = { chain: 31337n, vault: 0x101n }
@@ -33,18 +34,46 @@ const pieces = () => [...(db.kept.get(NAME)?.values() ?? [])] as Record<string, 
 describe('the copy on the device', () => {
   it('gives back what was added, in few pieces', async () => {
     expect(await device.load()).toBeUndefined()
-    expect(await device.add(blocks(100, 200, [log(150), log(150, 1)]), true)).toBe(true)
-    expect(await device.add(blocks(201, 300), false)).toBe(true)
-    const many = Array.from({ length: 250 }, (_, i) => log(301, i))
-    expect(await device.add(blocks(301, 400, many), false)).toBe(true)
+    const early = [log(150), log(150, 1)]
+    expect(await device.add(blocks(100, STEP, early), true)).toBe(true)
+    expect(await device.add(blocks(STEP + 1, 2 * STEP), false)).toBe(true)
+    const many = Array.from({ length: 250 }, (_, i) => log(2 * STEP + 1, i))
+    expect(await device.add(blocks(2 * STEP + 1, 3 * STEP, many), false)).toBe(true)
     expect(pieces()).toHaveLength(1)
-    // That one is full, so what comes next doesn't write it again.
-    expect(await device.add(blocks(401, 500, [log(450)]), false)).toBe(true)
-    expect(pieces()).toHaveLength(2)
-    const logs = [log(150), log(150, 1), ...many, log(450)]
-    expect(await new DeviceLogs(VAULT, START).load()).toEqual({ logs, read: 500, hash: hash(500) })
-    await device.add(blocks(100, 120, [log(110)]), true)
-    expect(await device.load()).toEqual({ logs: [log(110)], read: 120, hash: hash(120) })
+    // That one is full, so what comes next starts another.
+    const late = [log(4 * STEP)]
+    expect(await device.add(blocks(3 * STEP + 1, 4 * STEP, late), false)).toBe(true)
+    expect(pieces().map((p) => [p.from, p.to])).toEqual([
+      [100, 3 * STEP],
+      [3 * STEP + 1, 4 * STEP],
+    ])
+    const all = [...early, ...many, ...late]
+    const whole = { logs: all, read: 4 * STEP, hash: hash(4 * STEP) }
+    expect(await new DeviceLogs(VAULT, START).load()).toEqual(whole)
+    await device.add(blocks(100, STEP, [log(110)]), true)
+    expect(await device.load()).toEqual({ logs: [log(110)], read: STEP, hash: hash(STEP) })
+  })
+
+  it('does not show in how many visits it was made', async () => {
+    const end = 12 * STEP
+    const logs = Array.from({ length: 700 }, (_, i) => log(100 + i * 850, i))
+    await device.add(blocks(100, end, logs), true)
+    const once = pieces()
+    expect(once.length).toBeGreaterThan(2)
+    for (const visits of [
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      [5, 12],
+      [3, 4, 11, 12],
+    ]) {
+      db.kept.clear()
+      let from = 100
+      for (const to of visits.map((n) => n * STEP)) {
+        const some = logs.filter((l) => l.blockNumber >= from && l.blockNumber <= to)
+        await device.add(blocks(from, to, some), from === 100)
+        from = to + 1
+      }
+      expect(pieces().sort((a, b) => Number(a.from) - Number(b.from))).toEqual(once)
+    }
   })
 
   it('has the fields of a public log and nothing else', async () => {
@@ -59,8 +88,8 @@ describe('the copy on the device', () => {
 
   it('is as good as none when anything in it changed', async () => {
     const many = Array.from({ length: 200 }, (_, i) => log(150, i))
-    await device.add(blocks(100, 200, many), true)
-    await device.add(blocks(201, 300, [log(250)]), false)
+    await device.add(blocks(100, STEP, many), true)
+    await device.add(blocks(STEP + 1, 2 * STEP, [log(STEP + 50)]), false)
     const good = new Map(db.kept.get(NAME))
     expect(good.size).toBe(2)
     expect(await device.load()).toBeDefined()
@@ -69,12 +98,17 @@ describe('the copy on the device', () => {
       [100, undefined],
       [100, { ...first, to: 199 }],
       [100, { ...first, logs: '[]' }],
+      ...[{ to: -5 }, { to: 1.5 }, { hash: '5' }].map((change): [number, unknown] => {
+        const piece = { ...second, ...change } as Record<string, unknown>
+        const { from, to, hash: last, logs } = piece
+        return [STEP + 1, { ...piece, sum: digest([NAME, from, to, last, logs] as never) }]
+      }),
       [100, { ...first, logs: (first.logs as string).replace('0x0102', '0x0103') }],
-      [201, { ...second, hash: hash(299) }],
-      [201, { ...second, to: 400 }],
-      [201, { ...second, sum: first.sum }],
-      [201, { from: 201 }],
-      [201, null],
+      [STEP + 1, { ...second, hash: hash(299) }],
+      [STEP + 1, { ...second, to: 3 * STEP }],
+      [STEP + 1, { ...second, sum: first.sum }],
+      [STEP + 1, { from: STEP + 1 }],
+      [STEP + 1, null],
     ]
     for (const [key, value] of bad) {
       const records = new Map(good)
@@ -84,8 +118,10 @@ describe('the copy on the device', () => {
       expect(await device.load()).toBeUndefined()
     }
     // Nothing is added to a damaged piece either, or its sum would be right again.
-    db.kept.set(NAME, new Map([...good, [201, { ...second, logs: '[]' }]]))
-    expect(await device.add(blocks(301, 400, [log(350)]), false)).toBe(false)
+    db.kept.set(NAME, new Map([...good, [STEP + 1, { ...second, logs: '[]' }]]))
+    expect(await device.add(blocks(2 * STEP + 1, 3 * STEP, [log(2 * STEP + 50)]), false)).toBe(
+      false
+    )
     expect(await device.load()).toBeUndefined()
   })
 
