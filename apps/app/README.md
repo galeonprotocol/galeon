@@ -4,7 +4,7 @@ The recipient app: a person creates a wallet, receives a payment and withdraws a
 
 > **For a test network only.** Every screen says so. The proofs are real, but anyone who built the proving keys could forge one. Nothing here has had a security review. Do not use it with real funds.
 
-Nothing about the person is stored. The browser keeps only the public circuit files, so the next visit doesn't download them again. The keys live in memory, so closing or reloading the page ends the wallet, and the browser asks before that happens. The recovery phrase is never shown, because this version can't restore a wallet from it.
+Nothing about the person is stored. The browser keeps only the public circuit files, so the next visit doesn't download them again. The keys live in memory, so closing or reloading the page closes the wallet, and the browser asks before that happens. Its 12 words open it again, on any device.
 
 ## Run it
 
@@ -151,6 +151,17 @@ A new language is one more file in `src/ui/texts`, with the same entries as `es.
 
 Vite builds the app into static files, because it has no server and no pages to render ahead. Preact draws the screens. It is one small dependency, which matters on a slow phone.
 
+## The 12 words
+
+- A new wallet starts with its words, made on the device from the Spanish or the English list, by the app's language at that moment. The person copies them and writes three of them again, at random places. Only then does the app register the wallet and show the code to get paid, so nobody can be paid into a wallet whose words weren't checked.
+- If the registration fails or its answer is lost, trying again uses the same words, because the vault may have the wallet already. Going back to the first screen drops them, and the next wallet gets others.
+- Coming back takes the words in either language, with capitals, missing accents, numbers or extra spaces. `readPhrase` of `packages/wallet-core` says which words aren't on the list, how many there are, or that they don't belong together.
+- To find the wallet, the app reads the whole history of the vault, as it does for a balance, and compares it with the addresses the words give. It never asks the node about one owner, so that question can't say whose wallet it is. Later calls do name the person: registering a wallet, and looking for ETH for a public return.
+- Home shows once everything was read. If a read fails, the screen says that it couldn't look, and never that there is no wallet. Without a wallet, it says so and makes none.
+- Words with several wallets in the vault open none of them, because the app would show only part of the money. This app registers one wallet for each phrase.
+- Words stay in the memory of the open page. They are never stored, logged, sent or put in an error, and the fields turn off autocomplete, autocorrect, spell check, capitals and translation. A person's keyboard can still remember what they type.
+- "Salir" closes the wallet, for a shared device. It reloads the page, which clears the memory.
+
 ## How a withdrawal behaves
 
 - "Todo" is the default. The circuit spends one payment at a time, so several payments take several proofs, sent one after the other to the same address.
@@ -158,7 +169,7 @@ Vite builds the app into static files, because it has no server and no pages to 
 - An amount uses the smallest payment that covers it. If a withdrawal takes several transfers, the review says how many, and that anyone can see where they go.
 - Received payments under 1 USDC, and what is left of them, are not used for "Todo" or for an amount, because each payment takes its own proof and transfer. The form shows them apart, and the person can add them. If an amount needs them, the app says so. `src/wallet/settings.ts` sets the limit.
 - Before each send, the app looks in the vault for an earlier one. If the answer is lost, it looks again and sends the same proof, so nothing is paid twice.
-- A withdrawal whose answer was lost stays open until the vault shows it, or shows a finalized block past its deadline of 30 minutes. On Base that comes some 15 to 20 minutes after the deadline. The device's clock has to be past it too. Until then the only button is "Revisar ahora", and the screen says that it can take about an hour and that closing the page loses the wallet. If the relay answers `daily_limit`, the screen says that the service reached its limit for the day. It can send again, but only the same payment, which the vault takes once, and with the same deadline.
+- A withdrawal whose answer was lost stays open until the vault shows it, or shows a finalized block past its deadline of 30 minutes. On Base that comes some 15 to 20 minutes after the deadline. The device's clock has to be past it too. Until then the only button is "Revisar ahora", and the screen says that it can take about an hour, and to wait that long before another withdrawal if the person closes the page and comes back. The open page is the only one that knows about that withdrawal. If the relay answers `daily_limit`, the screen says that the service reached its limit for the day. It can send again, but only the same payment, which the vault takes once, and with the same deadline.
 - While the relay says `pending`, the app keeps asking. After `expired`, or no answer or a passing error to the call itself, it hands over the same call again, which the relay pays once. After 100 seconds, or three requests in a row without an answer, it stops. Then it looks in the vault, for a withdrawal and for a new wallet's registration.
 - When the relay says `reverted` or `would_revert`, the app reads the vault, and makes a new proof of the same note if the old one is stale. It doesn't go by the receipt alone, because the relay's transaction succeeds even when the call inside it fails.
 - The app says that nothing was sent only when the relay answers `bad_request`, `too_large`, `call_not_allowed` or `origin_not_allowed` to the first request, when it stopped before handing the call over, or when what it reads from the vault shows it. A transaction that failed doesn't count, because the call could still land in another one.
@@ -180,11 +191,11 @@ Vite builds the app into static files, because it has no server and no pages to 
 A public return pays a whole payment to the person's own registered address and needs no approval. Everyone can see that the payment was theirs, so the private withdrawal stays the main way out. The app offers the return for money that isn't approved, and after a private withdrawal that stopped with nothing on its way. The screen says what will be seen before the button. For what is left of an earlier withdrawal, it also says that the return shows whose that withdrawal was.
 
 - The person's own account sends it and pays the gas. The vault takes the call from nobody else, so it is tried at the node first. Without enough ETH, nothing is sent. The screen says beforehand that ETH is needed, unless it knows that the address has some.
-- It is the same machine as a withdrawal, in `src/wallet/withdrawal.ts`: one call at a time, and the vault has the last word on a lost answer. Repeating a return can't do harm, because the vault takes it once and pays only this person. So the person can leave while an answer is missing, and until the vault shows it, no private withdrawal uses that payment. If the return lands later, home says that the money arrived, because closing the page loses it. The payment is free again if the transaction fails in a block, because then none before it can land either.
+- It is the same machine as a withdrawal, in `src/wallet/withdrawal.ts`: one call at a time, and the vault has the last word on a lost answer. Repeating a return can't do harm, because the vault takes it once and pays only this person. So the person can leave while an answer is missing, and until the vault shows it, no private withdrawal uses that payment. If the return lands later, home says that the money arrived, because the app can't move it from there. The payment is free again if the transaction fails in a block, because then none before it can land either.
 - A lost return never expires, unlike a withdrawal, because nothing we can read says that the vault looks at the deadline when the owner sends the call. A new try has the same number as the first transaction, so only one can land and pay gas. While the first is stuck, a node may refuse the second for having the same price.
 - It costs 0.005 ETH at most, because the price comes from the node. Before it sends, the app checks that the address has enough ETH for the gas and for what Base charges on top of it, for writing to Ethereum and for its operator.
 - Its circuit files, about 11 MB, are downloaded only when someone makes one, and then stay on the device too.
-- The app can't move money out of that address yet, and the recovery phrase isn't shown. The screen says so.
+- The app can't move money out of that address yet, and the screen says so. The wallet's 12 words also give the key of that address.
 
 ## Tests
 

@@ -11,6 +11,7 @@ import '@fontsource/atkinson-hyperlegible-next/latin-600.css'
 import './ui/styles/base.css'
 import './ui/styles/withdraw.css'
 import './ui/styles/screens.css'
+import './ui/styles/words.css'
 import './ui/styles/wide.css'
 
 /** Addresses and hashes of the files the proofs need, fixed when the app is built. */
@@ -44,7 +45,8 @@ async function start(): Promise<void> {
   root.replaceChildren() // the loading message
   draw(opened.state)
   setInterval(() => void opened.check(), CHECK_EVERY_MS)
-  // The wallet isn't stored, so leaving loses it. The browser asks first.
+  // Nothing is stored, so a page closed by mistake costs writing the 12 words again. The browser
+  // asks first.
   addEventListener('beforeunload', askFirst)
 }
 

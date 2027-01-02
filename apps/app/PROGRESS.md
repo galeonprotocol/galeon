@@ -2,6 +2,8 @@
 
 ## Done
 
+- Keep a wallet with 12 words, in Spanish or English: they are shown, three are checked, and only then is the wallet registered. Tested with real proofs, and through the screens in Chrome, which also checks that no word is stored or sent.
+- Come back with the words on any device, after partial withdrawals and public returns, without asking the node about one owner. Wrong words, no wallet, several wallets and no connection each have their own message.
 - Create a wallet, receive a payment and withdraw all or part of it. Tested against a vault double that verifies every proof, over RPC.
 - Nothing is simulated in the published build. It stops without a vault, if the chain in the file isn't a named test chain, and if code of the tests gets in.
 - Withdrawals survive a lost answer, no connection, a payment that waits for approval and a stale proof.
@@ -34,8 +36,7 @@
 - No automated test runs the contract's own code.
 - The vault's `paused` and `switchedOff` flags aren't read. The first vault never sets them.
 - A public return through the relay. The person's address needs ETH, which people don't have.
-- Moving money out of the person's own address. The app can't, so what a public return puts there is lost when the page closes.
-- Restore.
+- Moving money out of the person's own address. The app can't, so what a public return puts there stays there until it can.
 - The app doesn't say so when the approvals list is missing or behind the vault. Everyone's money shows as waiting, so it also happens for a moment after each `approve`, until the new list is online.
 - A withdrawal of several payments goes to one address, so those transfers can be linked.
 - A first read asks for the logs one piece after another. With 10,000 blocks in each, that is some 43 requests for each day since the vault was deployed on Base, which has a block every 0.2 seconds. In about ten days it won't fit in the two minutes a read has. The next read carries on, but the app says meanwhile that there is no connection.
@@ -43,9 +44,12 @@
 - An address written all in one case has no checksum, so only its length is checked.
 - The app can't tell whether an address belongs to another wallet of the same person. It only knows its own and the ones used since the page opened.
 - The language and the covered balance aren't remembered, because nothing about the person is stored.
-- Several accounts for one person, a dark mode and the screen with the recovery phrase.
+- Several accounts for one person, and a dark mode. Words with several wallets in the vault don't open.
+- After coming back, the app doesn't know about a withdrawal whose answer was lost before. It can still land for some 30 minutes, so the screen asks to wait an hour before another one.
+- A node that is behind can miss a wallet made moments ago. The message asks to wait a minute and try again.
+- The time to come back isn't measured on the reference phone.
 - The progress doesn't say how far a proof is, because the prover doesn't report it. A proof can't be cancelled either.
-- Android may close the page in the background, and that ends the wallet.
+- Android may close the page in the background, and the person then has to write the 12 words again.
 - The times with the circuit files on the device aren't measured on the reference phone, [#94](https://github.com/galeonprotocol/galeon/issues/94).
 - The main script is 1.25 MB, 560 KB compressed.
 - No security review, and no test with recipients or with someone who uses a screen reader every day. TalkBack and VoiceOver haven't been heard on a phone either.
@@ -56,4 +60,4 @@
 - Keys with a public setup record, [#92](https://github.com/galeonprotocol/galeon/issues/92). The test keys are a download that expires after 90 days.
 - Faster first reads, before they outgrow the two minutes.
 - The run on mobile data, with the download time.
-- Restore and receive links.
+- Receive links.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the recipient app does, without any screen. Screens draw `state` and call these methods,
 // so they can be replaced without touching this file.
-import type { Prover } from '@galeon/wallet-core'
+import { type Language, type Prover, readPhrase } from '@galeon/wallet-core'
 import { LIMITS, type Limits, withLimits } from '../vault/limits.js'
 import { RevertedError, type Vault } from '../vault/vault.js'
 import { WalletSession, type WalletView, newPhrase } from '../wallet/wallet-session.js'
@@ -10,6 +10,13 @@ import { type Progress, Withdrawal } from '../wallet/withdrawal.js'
 import { choose } from '../wallet/choose.js'
 import { formatAddress, parseAddress, parseAmount } from './format.js'
 import { type Problem, problemOf } from './problem.js'
+import {
+  type RestoreScreen,
+  type WordsScreen,
+  askedPlaces,
+  refusalOf,
+  wrongPlaces,
+} from './words.js'
 
 /** What "all" sends, and the small payments the person can add to it. */
 export interface Offer {
@@ -22,9 +29,8 @@ export type Task = Omit<Progress, 'step'> & { readonly step: Progress['step'] | 
 
 export type Screen =
   | { readonly name: 'start'; readonly problem?: Problem }
-  /** The words of a wallet that doesn't exist yet. It is made after the person checked them. */
-  | { readonly name: 'words'; readonly phrase: string; readonly problem?: Problem }
-  | { readonly name: 'restore'; readonly problem?: Problem }
+  | WordsScreen
+  | RestoreScreen
   | { readonly name: 'receive' }
   | { readonly name: 'activity' }
   /** With a `problem`, the balance couldn't be read again and may be old. */
@@ -146,30 +152,102 @@ export class App {
     return this.#state
   }
 
-  /** True once there is something to lose by closing the page. */
+  /** True once closing the page costs the person something, if only writing 12 words again. */
   get open(): boolean {
     return this.#state.screen.name !== 'start'
   }
 
-  /** Makes a wallet. Its phrase isn't kept, because this version can't restore one. */
+  /** Makes a wallet whose words nobody saw. For tests: people go through `confirmWords`. */
   async create(): Promise<void> {
     if (this.#state.screen.name !== 'start') return
+    await this.#make(newPhrase(), 'spanish', (problem) => ({ name: 'start', problem }))
+  }
+
+  /** Makes the words of a new wallet, to write down. Nobody can pay it until they are checked. */
+  newWords(language: Language): void {
+    if (this.#state.screen.name !== 'start') return
+    this.#show({ name: 'words', phrase: newPhrase(language), language })
+  }
+
+  /** Hides the words and asks for some of them, at other places each time. */
+  askWords(): void {
+    const { screen } = this.#state
+    if (screen.name !== 'words' || screen.asked || screen.checked) return
+    const { name, phrase, language } = screen
+    this.#show({ name, phrase, language, asked: askedPlaces(phrase) })
+  }
+
+  /** Shows the words again. They have to be checked again after that. */
+  showWords(): void {
+    const { screen } = this.#state
+    if (screen.name !== 'words') return
+    const { name, phrase, language } = screen
+    this.#show({ name, phrase, language })
+  }
+
+  /** Makes the wallet if the answers are the words that were asked for, in the same order. */
+  async confirmWords(answers: readonly string[] = []): Promise<void> {
+    const { screen } = this.#state
+    if (screen.name !== 'words') return
+    const { name, phrase, language, asked, checked } = screen
+    if (!checked) {
+      if (!asked) return
+      const wrong = wrongPlaces(phrase, asked, answers)
+      if (wrong.length) return this.#show({ name, phrase, language, asked, wrong })
+    }
+    // The person has these words on paper, and the vault may have the wallet already. So the next
+    // try uses the same ones.
+    const again = { name, phrase, language, checked: true }
+    await this.#make(phrase, language, (problem) => ({ ...again, problem }))
+  }
+
+  async #make(
+    phrase: string,
+    language: Language,
+    failed: (problem: Problem) => Screen
+  ): Promise<void> {
     this.#show({ name: 'wait', task: 'create' })
     try {
       const { vault, prover } = this.#services
-      this.#session = await WalletSession.create(vault, prover, newPhrase(), {
-        smallPayment: this.smallPayment,
-      })
-      // Nobody waits for this. If it fails, the withdrawal downloads what is missing.
-      this.#services.prepare?.().catch(() => {})
+      const { smallPayment } = this
+      this.#session = await WalletSession.create(vault, prover, phrase, { language, smallPayment })
+      this.#prepare()
       this.#show({ name: 'home' })
     } catch (err) {
       const problem = problemOf(err)
-      // Nothing is lost: the next try makes another wallet.
-      this.#show({
-        name: 'start',
-        problem: ['offline', 'update'].includes(problem) ? problem : 'create',
-      })
+      this.#show(failed(['offline', 'update'].includes(problem) ? problem : 'create'))
+    }
+  }
+
+  /** Nobody waits for this. If it fails, the withdrawal downloads what is missing. */
+  #prepare(): void {
+    this.#services.prepare?.().catch(() => {})
+  }
+
+  /**
+   * Opens the wallet that belongs to the words a person typed. Home shows only once all of it was
+   * read, so it never looks empty. Without a wallet it says so, and makes none.
+   */
+  async restore(text: string): Promise<void> {
+    const { screen } = this.#state
+    if (screen.name !== 'restore' || screen.looking) return
+    const typed = readPhrase(text)
+    if ('problem' in typed) return this.#show({ name: 'restore', refusal: typed })
+    this.#show({ name: 'restore', looking: true })
+    try {
+      const { vault, prover } = this.#services
+      const { language } = typed
+      const { smallPayment } = this
+      const options = { language, smallPayment }
+      const session = await WalletSession.resume(vault, prover, typed.phrase, options)
+      const wallet = await session.view()
+      // The person did these before, so they aren't news.
+      for (const { nullifier } of wallet.returned) this.#told.add(nullifier)
+      this.#session = session
+      this.#prepare()
+      this.#set({ wallet, outdated: false, screen: { name: 'home' } })
+    } catch (err) {
+      this.#show({ name: 'restore', refusal: refusalOf(err) })
     }
   }
 
@@ -205,7 +283,8 @@ export class App {
   /** Back to the first screen, while there is no wallet yet. */
   start(): void {
     const { screen } = this.#state
-    if (!this.#session && screen.name !== 'wait') this.#show({ name: 'start' })
+    if (this.#session || screen.name === 'wait') return
+    if (screen.name !== 'restore' || !screen.looking) this.#show({ name: 'start' })
   }
 
   openRestore(): void {
@@ -387,7 +466,7 @@ export class App {
 
   /**
    * Shows that a public return arrived whose answer was lost: `note`, or any the person doesn't know
-   * about. Closing the page loses that money, so home can't just show it as gone.
+   * about. The app can't move that money any more, so home can't just show it as gone.
    */
   #tell(note?: bigint): boolean {
     const { returned } = this.#state.wallet

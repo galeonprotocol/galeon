@@ -22,16 +22,17 @@ export const es = {
     otherLanguage: 'English',
   },
   exit: {
-    title: '¿Salir y perder | esta billetera?',
-    body: 'Esta página borra las claves. El dinero de prueba queda en la red, | y nadie puede volver a sacarlo.',
-    stay: 'Quedarme',
-    leave: 'Salir y borrar',
+    title: '¿Cerrar | la billetera?',
+    body: 'Sus 12 palabras | la abren de nuevo, | aquí o en otro dispositivo. Téngalas a mano | antes de cerrar: nadie más | se las puede dar.',
+    stay: 'Seguir aquí',
+    leave: 'Cerrar la billetera',
   },
   help: {
     title: 'Ayuda',
     close: 'Entendido',
     start: 'Esta es una prueba | y el dinero no es real. Puede tocar todo | sin riesgo.',
-    home: 'USDC es dinero digital | que busca valer | siempre un dólar. Deje esta página abierta: | si la cierra o la recarga, | pierde esta billetera y su dinero de prueba.',
+    home: 'USDC es dinero digital | que busca valer | siempre un dólar. Si cierra o recarga esta página, | vuelve a su billetera | con sus 12 palabras.',
+    words: words.help,
     withdraw:
       'Una dirección es como | un número de cuenta. Si usa una nueva cada vez, | es más difícil saber | que los retiros son suyos.',
     wait: 'Su teléfono prepara el retiro | él mismo, y por eso tarda | unos segundos. Las claves de su dinero | nunca salen de él.',
@@ -58,8 +59,8 @@ export const es = {
   },
   start: {
     title: 'Reciba dinero | en privado',
-    body: 'Es simple: le llega un pago | y lo retira. Cada vez que la abre, | la prueba empieza de cero.',
-    create: 'Empezar',
+    body: 'Es simple: le llega un pago | y lo retira.',
+    create: 'Crear una billetera',
   },
   home: {
     title: 'Su saldo',
@@ -125,9 +126,9 @@ export const es = {
     warning: 'Todos verán para siempre | quién le pagó, cuánto | y su dirección.',
     changeWarning:
       'Todos verán para siempre | el monto, su dirección | y que fue suyo el retiro | del que sobró. Pueden deducir | quién le pagó.',
-    stays: 'Luego no podrá moverlo. Al cerrar la página, | se pierde.',
+    stays: 'Queda en su dirección. Esta aplicación | todavía no puede moverlo.',
     needs: 'Para enviarlo, su dirección | necesita un poco de ETH de prueba.',
-    done: 'El dinero está | en su dirección, | a la vista de todos. Esta prueba | no puede moverlo, | y al cerrar la página se pierde.',
+    done: 'El dinero está | en su dirección, | a la vista de todos. Esta aplicación | todavía no puede moverlo. Guarde sus 12 palabras.',
   },
   wait: {
     create: 'Creando | su billetera',
@@ -160,7 +161,7 @@ export const es = {
     unchecked: 'No pudimos revisar | que sigan registrados en la red.',
     restUnknown: 'Falta averiguar | qué pasó con el resto.',
     keepOpen:
-      'Averiguarlo puede tardar | cerca de una hora. Si cierra la página, | pierde esta billetera.',
+      'Averiguarlo puede tardar | cerca de una hora. Si cierra la página, | vuelva con sus 12 palabras | y espere una hora | antes de otro retiro.',
     retry: 'Intentar otra vez',
     check: 'Revisar ahora',
   },

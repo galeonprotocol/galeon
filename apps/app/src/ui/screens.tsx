@@ -24,12 +24,18 @@ interface Props<Name extends Screen['name']> {
 }
 
 function Start({ app, screen }: Props<'start'>) {
-  const t = useUi().texts.start
+  const { texts, language } = useUi()
+  const t = texts.start
+  // The words are in the language the person reads now.
+  const create = () => app.newWords(language === 'es' ? 'spanish' : 'english')
+  const actions = (
+    <>
+      <Button onClick={create} text={t.create} />
+      <Button quiet onClick={() => app.openRestore()} text={texts.words.comeBack} />
+    </>
+  )
   return (
-    <Page
-      {...{ look: 'start', topic: 'start', title: t.title, canExit: false }}
-      actions={<Button onClick={() => app.create()} text={t.create} />}
-    >
+    <Page {...{ look: 'start', topic: 'start', title: t.title, canExit: false, actions }}>
       <Text text={t.body} />
       <Alert problem={screen.problem} />
     </Page>
@@ -188,8 +194,8 @@ export function Root({ app, state, leave, ...first }: RootProps) {
           comes out into the day, where it can be seen. */}
       <div class={screen.name === 'home' ? 'sky night' : 'sky'} />
       {screen.name === 'start' && <Start {...{ app, state, screen }} />}
-      {screen.name === 'words' && <Words app={app} />}
-      {screen.name === 'restore' && <Restore app={app} />}
+      {screen.name === 'words' && <Words {...{ app, screen }} />}
+      {screen.name === 'restore' && <Restore {...{ app, screen }} />}
       {screen.name === 'receive' && <Receive app={app} />}
       {screen.name === 'activity' && <Activity app={app} />}
       {screen.name === 'home' && <Home {...{ app, state, screen }} />}

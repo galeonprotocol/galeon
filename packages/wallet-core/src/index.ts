@@ -26,7 +26,16 @@ export {
   publicReturnTerms,
   signOwnerCall,
 } from './public-return.js'
-export { type Language, phraseLanguage } from './phrase.js'
+export {
+  type Language,
+  type PhraseProblem,
+  type PhraseReading,
+  type UnknownWord,
+  PHRASE_WORDS,
+  phraseLanguage,
+  readPhrase,
+  sameWord,
+} from './phrase.js'
 export {
   type Registration,
   type DeriveOptions,
