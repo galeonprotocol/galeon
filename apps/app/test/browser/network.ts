@@ -11,6 +11,7 @@ import { deployed } from '../../src/chain/deployment.js'
 import { CallRefused } from '../../src/chain/rpc.js'
 import { withAccounts } from '../double/accounts.js'
 import { chainOver } from '../double/chain.js'
+import { oldNode } from '../double/old-node.js'
 import { SimulatedVault } from '../double/simulated-vault.js'
 import { groth16Verifier } from '../double/verifier.js'
 import { testDeployment } from './deployment.js'
@@ -28,7 +29,9 @@ async function open() {
   const connected = chain.connect({ sender: chain.as(PAYER) })
   const approvals = await ApprovalService.start(connected, chain.approve, [PAYER])
   const organisation = new Organisation(connected, nodeProver, approvals, PAYER)
-  const accounts = withAccounts(chain, identity.chain)
+  // Far along, so that what happens in a scenario is soon settled enough to be kept on the device.
+  const node = Object.assign(oldNode(chain, 100_000), { stride: 30_000 })
+  const accounts = withAccounts({ ...chain, transport: node.transport }, identity.chain)
   const sent = new Map<string, Promise<object>>()
   /** Like the relay, it gives a repeated call its first answer. */
   const send = (to: string, data: string) => {

@@ -30,6 +30,11 @@ export function oldNode(chain: ReturnType<typeof chainOver>, height: number) {
     pages: [] as [number, number][],
     /** Most pages that were on their way at once. */
     together: 0,
+    /**
+     * Blocks that go by before each new event, for a chain that moves on and has the clock of its
+     * vault. Without them, a test moves `height` itself.
+     */
+    stride: 0,
     /** Block of each event, by its place. Later events are in the latest block. */
     places: [] as number[],
   }
@@ -38,16 +43,26 @@ export function oldNode(chain: ReturnType<typeof chainOver>, height: number) {
     const { from, name } = node.branch
     return '0x' + (n >= from ? name : '00') + n.toString(16).padStart(62, '0')
   }
-  const blockOf = (n: number) => ({
-    ...{ number: hex(n), hash: hashOf(n) },
-    timestamp: hex(1_800_000_000 + Math.floor(n / 5)),
-  })
   const real = async (method: string, ...params: unknown[]) => chain.transport(method, params)
+  const newest = async () =>
+    (await real('eth_getBlockByNumber', 'latest', false)) as { number: string; timestamp: string }
+  async function blockOf(n: number) {
+    const now = node.stride ? Number((await newest()).timestamp) : 1_800_000_000 + node.height / 5
+    const time = Math.floor(now - (node.height - n) / 5)
+    return { number: hex(n), hash: hashOf(n), timestamp: hex(time) }
+  }
+  /** Puts what happened since in a new block. Whoever asked for the latest before doesn't see it. */
+  async function moveOn(): Promise<void> {
+    const events = Number((await newest()).number)
+    if (!node.stride || events <= node.places.length) return
+    node.height += node.stride
+    while (node.places.length < events) node.places.push(node.height)
+  }
   /** Gives a block to each event that has none, and says how many there are up to a block. */
   async function upTo(block: number): Promise<number> {
-    const { number } = (await real('eth_getBlockByNumber', 'latest', false)) as { number: string }
-    while (node.places.length < Number(number)) node.places.push(node.height)
-    return node.places.slice(0, Number(number)).filter((at) => at <= block).length
+    const events = Number((await newest()).number)
+    while (!node.stride && node.places.length < events) node.places.push(node.height)
+    return node.places.slice(0, events).filter((at) => at <= block).length
   }
   async function logs(from: number, to: number): Promise<Log[]> {
     await upTo(to)
@@ -76,6 +91,7 @@ export function oldNode(chain: ReturnType<typeof chainOver>, height: number) {
       return page(Number(fromBlock), Number(toBlock))
     }
     if (method === 'eth_getBlockByNumber') {
+      if (first === 'latest') await moveOn()
       const tags: Record<string, number> = {
         latest: node.height,
         finalized: Math.max(1, node.height - UNSETTLED),

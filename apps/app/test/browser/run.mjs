@@ -384,7 +384,8 @@ async function storesPublicLogs(page) {
       return { names, stores, pieces }
     }, LOGS)
   let kept = await look()
-  for (let i = 0; i < 50 && !kept.pieces.length; i++) {
+  const hasLogs = ({ pieces }) => pieces.some(({ logs }) => logs !== '[]')
+  for (let i = 0; i < 50 && !hasLogs(kept); i++) {
     await page.waitForTimeout(100)
     kept = await look()
   }
@@ -404,12 +405,18 @@ async function storesPublicLogs(page) {
       )
     const hex = (n) => '0x' + n.toString(16)
     const { vault: address } = testDeployment.network
-    const range = { address, fromBlock: hex(from), toBlock: hex(to) }
-    const found = await ask('eth_getLogs', [range])
-    assert.ok(found.length > 0)
+    const found = []
+    for (let start = from; start <= to; start += 50_000) {
+      const end = Math.min(to, start + 49_999)
+      const range = { address, fromBlock: hex(start), toBlock: hex(end) }
+      found.push(...(await ask('eth_getLogs', [range])))
+    }
     assert.deepEqual(JSON.parse(logs), found)
     assert.equal('0x' + hash, (await ask('eth_getBlockByNumber', [hex(to), false])).hash)
+    // The same for every visitor who got that far.
+    assert.equal(to % 50_000, 0)
   }
+  assert.ok(hasLogs(kept))
 }
 
 /**
