@@ -32,8 +32,8 @@ import { type Outcome, Rejected, type Sender, type Signed } from './sender'
 
 type Operation = UserOperation<'0.8'>
 
-/** Marks a delegated key in `factory`. Padded, because Pimlico's paymaster checks for 20 bytes. */
-const DELEGATED_FACTORY: Hex = '0x7702000000000000000000000000000000000000'
+/** Marks a delegated key in `factory`. Short, because Pimlico's service refuses it padded to 20 bytes. */
+const DELEGATED_FACTORY: Hex = '0x7702'
 
 /** The EIP-7769 error number for a call that reverts. */
 const EXECUTION_REVERTED = -32521

@@ -1,0 +1,31 @@
+{
+  "RELAY_FUNCTIONS": [
+    {
+      "name": "register",
+      "once": { "key": ["owner"] },
+      "callsPerMinute": 20,
+      "quotesPerDay": 50,
+      "callsPerDay": 40,
+      "ethPerDay": "0.014"
+    },
+    {
+      "name": "withdraw",
+      "once": { "nullifier": ["nullifier"] },
+      "callsPerMinute": 20,
+      "quotesPerDay": 50,
+      "callsPerDay": 40,
+      "ethPerDay": "0.027"
+    },
+    {
+      "name": "publicReturn",
+      "once": { "nullifier": ["nullifier"] },
+      "callsPerMinute": 10,
+      "quotesPerDay": 8,
+      "callsPerDay": 3,
+      "ethPerDay": "0.004"
+    }
+  ],
+  "RELAY_ETH_PER_DAY": "0.045",
+  "RELAY_REQUESTS_PER_MINUTE": "120",
+  "RELAY_LOOKUPS_PER_DAY": "1000"
+}

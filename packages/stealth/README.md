@@ -9,11 +9,20 @@ The functions match the
 the 200 vectors in `test-vectors/erc5564-scheme1.json`. The library has not been
 audited.
 
-## Installation
+No app uses it yet, and it depends on no other Galeon package.
+
+## Setup
+
+The package is private to this repository and isn't on npm. From the root, with
+Node 26 and pnpm 12:
 
 ```bash
-pnpm add @galeon/stealth
+pnpm install --frozen-lockfile
+pnpm --filter @galeon/stealth build
 ```
+
+To use it from another workspace, add `"@galeon/stealth": "workspace:*"` to that
+workspace's `dependencies`.
 
 ## Quick start
 
@@ -167,8 +176,8 @@ Dependencies: `@noble/curves` (secp256k1), `@noble/hashes` (keccak256) and
 ## Testing
 
 ```bash
-pnpm test
-pnpm test:coverage
+pnpm --filter @galeon/stealth test
+pnpm --filter @galeon/stealth test:coverage
 ```
 
 `src/erc5564.test.ts` checks the functions against 200 vectors from the
@@ -181,5 +190,5 @@ only changes if the SDK's output does. The generator has its own lockfile in
 `scripts/vectors`, because the SDK needs an older `@noble` major version.
 
 ```bash
-pnpm vectors:erc5564
+pnpm --filter @galeon/stealth vectors:erc5564
 ```

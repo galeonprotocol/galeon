@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
-  <title>Galeon 2027 architecture (planned)</title>
+  <title>Galeon 2027 architecture</title>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#57606a"/>
@@ -27,7 +27,7 @@
 
   <!-- Title -->
   <text x="40" y="44" font-size="24" font-weight="700" class="t">Galeon 2027 architecture</text>
-  <text x="40" y="68" class="sm">Planned design, being built in 2027. Not deployed, not audited. The 2025 prototype in this repository differs.</text>
+  <text x="40" y="68" class="sm">Design being built in 2027. A first vault is on a test network, with test money only. Not audited. The 2025 prototype differs.</text>
 
   <!-- Bands -->
   <rect x="20" y="90" width="1160" height="200" rx="12" fill="#f6f8fa"/>
@@ -111,8 +111,8 @@
 
   <rect x="480" y="650" width="680" height="74" rx="10" class="card"/>
   <text x="496" y="678" class="bx">Governance</text>
-  <text x="496" y="700" class="sm">No vault can be upgraded. A new proof system means a new vault. A guardian can pause it for a few days;</text>
-  <text x="496" y="716" class="sm">several signers can switch proofs off for good. Owners can then exit without a proof.</text>
+  <text x="496" y="700" class="sm">The first vaults can be upgraded, and whoever holds that role could take the money. Later vaults can't.</text>
+  <text x="496" y="716" class="sm">Not in the test vault yet: a short pause, and a switch that turns proofs off and lets owners exit.</text>
 
   <!-- Flows -->
   <!-- 1 payer pays -->

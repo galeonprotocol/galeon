@@ -3,14 +3,14 @@
 This is the target layout of this repository for the 2027 design described in
 [decision record 0001](decisions/0001-2027-architecture.md). Folders marked
 "planned" don't exist yet. Each one is created in the pull request that adds its
-first code, so the tree only ever shows work that is real. Nothing here is
-deployed or audited.
+first code, so the tree only ever shows work that is real. The first vault is on
+a test network, and nothing here is audited.
 
 ```
 galeon/
 ├── apps/
 │   ├── site/                # Public site (exists)
-│   ├── app/                 # Recipient wallet (exists, no vault yet)
+│   ├── app/                 # Recipient wallet (exists)
 │   ├── relay/               # Sends calls with the gas sponsored (exists)
 │   └── dashboard/           # Organization dashboard (planned)
 ├── packages/
@@ -33,7 +33,7 @@ galeon/
 - **`apps/app`** is the wallet that people receive and withdraw with. It is
   a client-only static web app: keys, notes and proofs stay on the device, and
   no Galeon server sees them. It has to run on low-end devices. It needs a
-  deployed vault, and there is none yet. Its screens, its logic and the vault
+  deployed vault. Its screens, its logic and the vault
   sit behind separate interfaces, so a contract or a new design replaces one part.
 - **`apps/dashboard`** will be the tool organizations use to send payouts and
   look after the accounts they manage for recipients.
@@ -50,7 +50,7 @@ galeon/
 
 - **What we publish runs on a deployed contract.** The app put online talks only to
   the vault on Base Sepolia. Simulated vaults exist only inside automated tests, so
-  nobody mistakes one for the product. The app isn't published until there is a
+  nobody mistakes one for the product. The app can't be built for publishing without a
   deployed vault.
 - **One vault at a time.** Each vault is its own crowd, so a second one leaves fewer
   people to hide among. A new vault opens when the current one is full, when a new
@@ -104,7 +104,8 @@ reworking it:
 This is the proposed layout for the parts that run outside the phone.
 [Record 0001](decisions/0001-2027-architecture.md) decides the vault, the proofs
 and the work plan. The operators and the order below are our current intention and
-can change. None of these parts is online yet.
+can change. The [launch guide](launch-test-network.md) puts the first version online: the app
+and the approvals list as one static site on Vercel, and the relay as one process on Railway.
 
 The vault holds the money and the phone holds the keys, so the relay, the approval
 service and the node are never given a way to spend it. This depends on two things:
@@ -139,8 +140,8 @@ service and the node are never given a way to spend it. This depends on two thin
 - **Money must be able to leave without us.** The goal is that the recovery phrase, a
   copy of the app and its circuit files, a node and a little ETH are enough for a
   public exit, which needs no approval and shows which payment is leaving. The app
-  can't do this yet: it doesn't restore from the phrase, make a public exit or send
-  with the person's own ETH. All three come before real funds.
+  can make a public exit that the person pays for with their own ETH, but it doesn't
+  restore from the phrase, so the rest isn't possible yet. It comes before real funds.
 - **The phone checks what it is told.** It compares approvals and history with the
   vault's summary, so a wrong approvals list only makes money wait. The summary and
   the history come from one node, which the app has to trust until there is a second.
@@ -156,8 +157,8 @@ service and the node are never given a way to spend it. This depends on two thin
   list would be a file of about 20 MB, too much for a low-end device to download each
   time. The approval service has to publish it in parts.
 - **History.** The app stores only the public circuit files, so each time it opens it reads every event of
-  its vault, and that gets slower as the vault fills. We haven't measured this on a
-  public network.
+  its vault, and that gets slower as the vault fills. With 10,000
+  blocks in each request, that is 43 requests for each day since the vault was deployed.
 - **The relay in memory.** The relay can keep its records in memory or in a database. In
   memory it has to run as one process, and a restart forgets the day's spending total
   and the calls it paid for.
@@ -168,8 +169,9 @@ None of this has been tested with many users.
 
 - **`research/2027`** holds the feasibility runs the decision record cites.
   Anyone can repeat them.
-- **`docs`** holds the decision records, this file, the architecture diagram,
-  the dependency inventory and the [v0.1 litepaper](litepaper-v0.1.md). The
+- **`docs`** holds the decision records, this file, the [launch guide](launch-test-network.md),
+  the [QA plan](qa-plan.md), the architecture diagram, the dependency inventory
+  and the [v0.1 litepaper](litepaper-v0.1.md). The
   litepaper describes the 2025 prototype, so the decision record wins where
   they differ.
 

@@ -1,0 +1,50 @@
+{
+  "about": "Test money only. Not audited.",
+  "network": "base-sepolia",
+  "status": "finished",
+  "commit": "489b163a78ea8a13563d3ca539f50b50cc552767",
+  "chainId": 84532,
+  "addresses": {
+    "hash2": "0x3F4e995a8B5d37c995922b47fa288DB5ef21229E",
+    "hash3": "0x76D9A4ECCC7Dbfb3fd135b3e97e6BB723539838a",
+    "depositVerifier": "0x3dEcC7FeF3F0fc05Edff3baa1BEF9af124f18C7A",
+    "withdrawalVerifier": "0x00e9456e770E3D62C5f79cEE09bA253006e5d0A4",
+    "publicReturnVerifier": "0xF24C7169fD99A010BB207c16cAD69320eF09BC7B",
+    "vaultCode": "0x4D8472f21D8aB41a1e1FE1bfcfa03FA3E51A7DbC",
+    "vault": "0x90B864193Ada2Eac9606070943589B86Bc7294A2",
+    "token": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
+  },
+  "tokenIsTest": false,
+  "configId": "0x8112b8f73692a6fe8f54035496fe4db688ec1762f907a667e5c2417e06822ae5",
+  "version": 1,
+  "release": 1,
+  "deploymentBlock": 79860830,
+  "settingsMax": "10000000000",
+  "cap": "10000000000",
+  "maxDeposit": "1000000000",
+  "approvalsPublisher": "0xc3f61E920ed77C098Cb81FDF0FCc448E4DA79a35",
+  "approvalsEncryptionKey": "0x761e9adb8089040bfa124303163133576fdce6d2d857ab808e9a21e2dafa5f59",
+  "settingsAdmin": "0x1bAc61ec234B54EBAF7C293894cc2232da5E284F",
+  "upgradeAdmin": "0x1bAc61ec234B54EBAF7C293894cc2232da5E284F",
+  "deployer": "0x1bAc61ec234B54EBAF7C293894cc2232da5E284F",
+  "codeHashes": {
+    "hash2": "0xbc44839bfd216e3a6e97138dc2f2bd1dff55eb3470f8e6503570bd3a111ffbe5",
+    "hash3": "0x19dc0930b81fdfd3cb6b16d8680fbd2073d622337a4943d93b7c7e0112022223",
+    "depositVerifier": "0x5cf850e4b3bf38586e29f1922e5446d8d79d41e940c5e8907481f3675aa1549f",
+    "withdrawalVerifier": "0xacebd5206851e08914a375cc095c34df983abe19e14ff7614ce90c353b2ad31b",
+    "publicReturnVerifier": "0x75d5b8797944788125c1792e6264f14dbcc0a8834f98cc562437404904ec3cc7",
+    "vaultCode": "0x4018c5419e38725222f7c3ee22b6147df0c00974b240487d0c89127c92f00bc9",
+    "vault": "0xa8ab7dc37a9fdcb29fcd1cecf7ff0a92208493a5fb1514bfa03c972080bce6c1",
+    "token": "0xedc5281a85c0efecd49999a1ef668390c59b88702f2d4a07029d7f5d63059d6c"
+  },
+  "transactions": {
+    "hash2": "0xd662b235fb911ae7bf929965b294439a56f303a94f37abe978c34a307797b36b",
+    "hash3": "0x0fc9dcf0eb21b96b4b7b940d40f1bae8ff3269698101a45f491dfb639ba89a98",
+    "depositVerifier": "0x658aadcaa049e81e87f2a8c512d75ecf3d2743fcf62dea9a17d37d797dc51097",
+    "withdrawalVerifier": "0x580c2f5738d3e51f908a7616e6534c81eea6e36af8a6fbab9634a96b8426d9b5",
+    "publicReturnVerifier": "0x02960827a37269e99da6f5ce37ed9a233d7825b0d18dd00d7a048678000d725d",
+    "vaultCode": "0x308390ca2532b266380e517d2390fd1c9f8bf2e8c3a0ed1a461d26839f73f32f",
+    "vault": "0xf8153c19f3108629daf40fd8297f1e1b934ad81898f6341d0d04ad6061fb1885"
+  },
+  "deploymentBlockHash": "0xd770e6a4f07ab5f0a2b82d683f83fea583d3ea5869cd48687d7e6831960581c0"
+}

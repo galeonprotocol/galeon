@@ -1,5 +1,7 @@
 # Contributing
 
+Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Isolated checkout
 
 Use Node 26, pnpm 12.30.1 and [Gitleaks](https://github.com/gitleaks/gitleaks/releases) 8.30.1 or later in major version 8. CI pins 8.30.1. Use a full clone for the history checks.
@@ -70,6 +72,8 @@ pnpm --filter @galeon/wallet-core test:coverage
 pnpm --filter @galeon/wallet-core build
 pnpm --filter @galeon/circuits test:coverage
 ```
+
+The [QA plan](docs/qa-plan.md) says what each suite tests and what is not tested yet.
 
 The contract tests need Foundry 1.11.0. The README of the contract workspace lists their
 commands, and the `Test Contracts` job runs them in CI.

@@ -10,6 +10,15 @@ The three circuits the first test vault verifies, built for BLS12-381, with thro
 
 The circuits and their hash constants have had no security review. The constants come from an [open circomlib pull request](https://github.com/iden3/circomlib/pull/176), pinned to one commit.
 
+## How it connects
+
+- [`wallet-core`](../wallet-core) prepares the inputs of these circuits. The tests here use it to make theirs.
+- [`prover`](../prover) makes proofs from a circuit's `.wasm` and `.zkey`.
+- [`apps/app`](../../apps/app) proves with these keys. Its build takes the hashes from the manifest and refuses other files.
+- The first test vault verifies with them. It keeps the keys it was deployed with.
+
+The build uses [circom](https://github.com/iden3/circom) 2.2.3, which it downloads, and [snarkjs](https://github.com/iden3/snarkjs) 0.8.0.
+
 ## Verification keys
 
 [`keys/`](keys) holds one `<circuit>.vk.json` per circuit, as snarkjs 0.8.0 exports it. Numbers are decimal. Points are `[x, y, z]` with `z` equal to 1 (`[1, 0]` in G2), and each G2 coordinate is `[c0, c1]`, for `c0 + c1·u`. `IC` has one point more than there are public signals: the first is the constant term, and `IC[i + 1]` goes with signal `i`.
@@ -33,7 +42,7 @@ Public signals, in proof order:
 
 ## Download the other files
 
-The proving keys, the circuit files and phase 1 are not in the repository. They are the artifact `test-vault-setup` of the workflow run that `run` names in the manifest. GitHub keeps it for 90 days, and nobody can remake a lost proving key: without it, the vault gets no new proofs. **Keep a copy outside this folder.** The manifest's hashes tell whether a copy is the right one. With `jq` and the [GitHub CLI](https://cli.github.com) signed in, from the repository root:
+The proving keys, the circuit files and phase 1 are not in the repository. They are the artifact `test-vault-setup` of the workflow run that `run` names in the manifest. GitHub keeps it for 90 days, and nobody can remake a lost proving key: without it, the vault gets no new proofs. The maintainers keep a second copy outside GitHub. If you depend on the files, **keep a copy of your own outside this folder**. The manifest's hashes tell whether a copy is the right one. With `jq` and the [GitHub CLI](https://cli.github.com) signed in, from the repository root:
 
 ```bash
 gh run download "$(jq .run packages/circuits/keys/manifest.json)" --name test-vault-setup --dir packages/circuits/.work/keys

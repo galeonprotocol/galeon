@@ -51,7 +51,7 @@ export const ABOUT = {
       {
         n: '02',
         name: 'Out of reach',
-        text: 'Payments will sit in a shared pool. You withdraw all or part with a zero-knowledge proof that does not say which deposit it came from. Whoever runs the pool approves deposits.',
+        text: 'Payments sit in a shared pool. You withdraw all or part with a zero-knowledge proof that does not say which deposit it came from. Whoever runs the pool approves deposits.',
       },
       {
         n: '03',

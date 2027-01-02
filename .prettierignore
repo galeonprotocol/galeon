@@ -16,6 +16,7 @@ packages/0xbow/
 
 # Built from Rust, or copied from there
 apps/app/public/
+apps/app/hosting/
 packages/prover/wasm/
 packages/prover/rust/target/
 

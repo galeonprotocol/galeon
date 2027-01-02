@@ -153,22 +153,31 @@ export async function commands(s: Settings) {
   }
 }
 
+type Reading = Pick<Settings, 'network' | 'transport' | 'binding'>
+
+/** The vault for reading only. */
+function reader({ network, transport, binding }: Reading): ChainVault {
+  const sender = { send: () => Promise.reject(new Error('a check sends nothing')) }
+  const rpc = new Rpc(transport, network.logRange)
+  return new ChainVault({ network, rpc, binding, sender, approvals: async () => [] })
+}
+
+/** How many approvals the vault has now, and their root. */
+export const vaultApprovals = (s: Reading) => reader(s).approved()
+
 /**
  * Reads the vault as the app does: the chain, the summary, every event and an owner record. It also
  * compares the network file with the vault's own settings. It sends nothing, so it can't tell
  * whether the vault takes the app's calls.
  */
-export async function checkNetwork(
-  s: Pick<Settings, 'network' | 'transport' | 'binding'>
-): Promise<string> {
+export async function checkNetwork(s: Reading): Promise<string> {
   const { network, transport, binding } = s
   const chain = await transport('eth_chainId', [])
   if (chain !== '0x' + network.identity.chain.toString(16)) {
     throw new Error(`the endpoint is on chain ${Number(chain)}, not ${network.identity.chain}`)
   }
-  const sender = { send: () => Promise.reject(new Error('a check sends nothing')) }
   const rpc = new Rpc(transport, network.logRange)
-  const vault = new ChainVault({ network, rpc, binding, sender, approvals: async () => [] })
+  const vault = reader(s)
   const { identity, keystore, startBlock } = network
   const { token, version, configId } = identity
   const wanted = { token, version, configId, keystore }
@@ -176,8 +185,9 @@ export async function checkNetwork(
     const found = await readSetting(rpc, { network, binding }, name)
     if (found !== wanted[name]) throw new Error(`the vault has another ${name}: ${found}`)
   }
-  if (startBlock > (await readSetting(rpc, { network, binding }, 'deploymentBlock'))) {
-    throw new Error('startBlock is after the deployment, so events would be missing')
+  const deployedAt = await readSetting(rpc, { network, binding }, 'deploymentBlock')
+  if (startBlock !== deployedAt) {
+    throw new Error(`startBlock is ${startBlock}, and the vault was deployed at ${deployedAt}`)
   }
   const { log } = await vault.history()
   const registered = latestKeys(log)

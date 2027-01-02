@@ -38,3 +38,8 @@ packages/protocol-contracts/local/settings.base-sepolia.json:generic-api-key:4
 packages/protocol-contracts/local/settings.base-sepolia.json:generic-api-key:11
 packages/protocol-contracts/local/settings.test.mjs:generic-api-key:41
 packages/protocol-contracts/local/settings.test.mjs:generic-api-key:48
+
+# The public deployment record of the first test vault: a token address, a public encryption key and a code hash.
+docs/deployments/base-sepolia-v1.json:generic-api-key:15
+docs/deployments/base-sepolia-v1.json:generic-api-key:26
+docs/deployments/base-sepolia-v1.json:generic-api-key:38

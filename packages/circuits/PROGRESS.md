@@ -12,7 +12,7 @@
 - No public setup record. [#92](https://github.com/galeonprotocol/galeon/issues/92) needs keys on a public BLS12-381 phase 1.
 - No security review of the circuits or of the hash constants.
 - The check has run on Linux only.
-- The proving keys are a workflow artifact that expires after 90 days, not a release.
+- The proving keys are a workflow artifact that expires after 90 days, not a release. A second copy exists outside GitHub.
 
 ## Next
 

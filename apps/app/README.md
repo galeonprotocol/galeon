@@ -27,10 +27,21 @@ These scripts are `build:demo` and `dev:demo`, and there is no `test`, because t
 
 ### Connect a vault
 
-`src/chain/deployment.ts` is the only file to fill in. It needs two things:
+`src/chain/deployment.ts` is the only file that says which vault the app uses. This fills it in, from the public record of the vault's deployment and the relay's address, and sends nothing:
 
-- `network`: the chain, the addresses, the deployment block, and the RPC, approvals and sender addresses. The file has an example.
-- `binding`: `galeonVault` of `src/chain/galeon-vault.ts`, which encodes the calls and reads the events, answers and errors with the ABI in [`packages/vault-abi`](../../packages/vault-abi/README.md).
+```bash
+pnpm --filter @galeon/app vault:use <record.json> https://<relay-domain>
+```
+
+It takes only a `finished` record of release 1 on `base-sepolia`, with these values:
+
+- `vault` is `addresses.vault`, the proxy, and never `addresses.vaultCode`. The record needs both, and they and the token have to differ. `keystore` is the same address, because the vault keeps the owner records.
+- `startBlock` is `deploymentBlock`, and `token`, `version` and `configId` are the record's.
+- `rpcUrl` is a public node that needs no key and answers browsers on any site. `logRange` is 10,000 blocks, which it gave at once on 30 December 2026. Base's own node gives 200.
+- `approvalsUrl` is `/approvals.json`, on the app's own site, and `readTag` is `latest`.
+- `binding` is `galeonVault` of `src/chain/galeon-vault.ts`, which encodes the calls and reads the events, answers and errors with the ABI in [`packages/vault-abi`](../../packages/vault-abi/README.md).
+
+Run it again to change the vault or the relay. To undo it, restore the file with Git.
 
 The build stops if a field is missing or malformed. It takes only the chains named in `src/chain/network.ts`, Base Sepolia and one on your own computer, because every screen says that the money isn't real. It refuses a zero address and a `binding` that lacks a part. The address of a service has to be `https`, on `localhost`, or a path on the app's own site. The build doesn't ask the node which chain it is on. The command below does.
 
@@ -90,11 +101,37 @@ pnpm --filter @galeon/app organisation approve 0x…
 
 `pay` seals the payment to the viewing key in the vault's record, once it matches the person's last registration. With `readTag` set to `finalized`, `pay` and `approve` say that they don't know, because the reads take longer to reach the new block than they wait.
 
-A person's wallet can't pay network fees, so the app hands each call to the relay of `apps/relay`, whose address is `senderUrl`. The app's origin must be one of the relay's `RELAY_ORIGINS`. A browser hides the answer to any other origin, and the app then says that it doesn't know what happened.
+A person's wallet can't pay network fees, so the app hands each call to the relay of `apps/relay`, whose address is `senderUrl`. The relay answers only at `/` and `/status`. If its address has a path, such as `/relay`, the host has to remove the path before it passes the request on. The app's origin must be one of the relay's `RELAY_ORIGINS`. A browser hides the answer to any other origin, and the app then says that it doesn't know what happened.
+
+### Put it online
+
+The [launch guide](../../docs/launch-test-network.md) has every step, with the relay and the domain. This is the app's part.
+
+One folder goes to [Vercel](https://vercel.com/docs/cli/deploy) as it is, with the app and the list of approvals. The app is built here, because the host has no Rust and no circuit files.
+
+```bash
+pnpm --filter @galeon/app host:app
+```
+
+It writes `apps/app/hosting/app`, with the headers in `vercel.json`, and sends nothing. It asks the vault how many approvals it has and their root, and refuses any other list, because with one everyone's money would wait. It needs `apps/app/approvals.json`. For a new vault, write `{"leaves":[]}` there. A maintainer publishes the folder with this, which asks for the project the first time:
+
+```bash
+vercel deploy --prod --cwd apps/app/hosting/app
+```
+
+After every `approve`, put the new list in the folder and publish it again. This replaces only the list, after the same check, so the app online stays the one that was tested. Do it at once: until the new list is online, the app can't match it with the vault, and **everyone's** approved money shows as waiting, not only the new payment.
+
+```bash
+pnpm --filter @galeon/app host:approvals
+```
+
+- The address of the app goes in the relay's `RELAY_ORIGINS`, and `approvalsUrl` is `/approvals.json`. If the list moves to a service of its own, only that setting changes.
+- Download the title font before building, if the published app should have it.
+- The host sees the address and the time of every visit. Check its request logs before inviting anyone.
 
 ### Isolation
 
-arkworks needs threads, and browsers give threads only to isolated pages. `vite.config.ts` sends `Document-Isolation-Policy: isolate-and-credentialless` with every file. Any other server has to send it too. Android needs Chrome 146 or later. Without isolation the app still works, with snarkjs.
+arkworks needs threads, and browsers give threads only to isolated pages. `vite.config.ts` and the folder for the host send `Document-Isolation-Policy: isolate-and-credentialless` with every file. Any other server has to send it too. Android needs Chrome 146 or later. Without isolation the app still works, with snarkjs.
 
 `document.getElementById('app').dataset.engine` says which engine is in use.
 
