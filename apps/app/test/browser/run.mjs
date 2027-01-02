@@ -13,7 +13,9 @@ import { keyFile } from '../../scripts/lib/keys.ts'
 import { en } from '../../src/ui/texts/en.ts'
 import { es } from '../../src/ui/texts/es.ts'
 import { testDeployment } from './deployment.ts'
-import { fund, otherAccount, pay, testNetwork } from './network.ts'
+import { decodeCode } from '@galeon/wallet-core'
+import { EXPLORER, fund, otherAccount, pay, sendStraight, testNetwork } from './network.ts'
+import { receiveAndActivity } from './receive-activity.mjs'
 import { screenReader } from './screen-reader.mjs'
 
 /** The texts as people read them, without the marks for line breaks. */
@@ -181,10 +183,14 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
     await review(amount)
     await tap(t.withdraw.submit(amount))
   }
-  /** Pays the address on the screen. Returns what approves the payment. */
-  const paid = async (value = 75_000_000n) => {
-    const address = await page.getByText(/^0x[0-9a-f]{40}$/).textContent()
-    return pay(host, address, value)
+  /** The address in the code that the person shares. Goes to its screen and back home. */
+  const address = async () => {
+    await tap(t.receive.open)
+    await screen(t.receive.title)
+    const code = await page.locator('.groups').textContent()
+    await tap(t.dock.back)
+    await screen(t.home.title)
+    return '0x' + decodeCode(code, 31337n).toString(16).padStart(40, '0')
   }
   /** Makes a wallet as a person with paper does. Returns its words. */
   const create = async () => {
@@ -214,11 +220,15 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
     await page.getByRole('textbox').fill(words)
     await tap(t.words.open)
   }
-  const funded = async () => fund(host, await page.getByText(WHOLE).textContent())
+  /** Pays the person on the screen. Returns what approves the payment. */
+  const paid = async (value = 75_000_000n) => pay(host, await address(), value)
+  const funded = async () => fund(host, await address())
+  const straight = async (value) => sendStraight(host, await address(), value)
   return {
     context,
     host,
     funded,
+    straight,
     page,
     messages,
     screen,
@@ -228,6 +238,7 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
     marks,
     seen,
     inView,
+    address,
     sky,
     choose,
     review,
@@ -733,7 +744,8 @@ async function comingBack() {
   const { page, screen, tap, context, host } = app
   const t = texts.words
   const words = await receive(app)
-  const address = (await page.getByText(WHOLE).textContent()).slice(2)
+  const address = (await app.address()).slice(2)
+  const someoneElse = (await otherAccount(host)).slice(2)
   await tap(texts.home.withdraw)
   await page.getByLabel(texts.withdraw.part).check()
   await page.getByLabel(texts.withdraw.amount).fill('30')
@@ -781,7 +793,8 @@ async function comingBack() {
   await app.balance('45')
   // Every question until here was the same for everyone.
   assert.ok(app.requests.length > 0)
-  for (const request of app.requests) assert.equal(request.includes(address), false, request)
+  for (const request of app.requests.filter((r) => r.includes(address)))
+    assert.ok(request.includes(someoneElse), `it names one person: ${request}`)
   await app.withdrawAll('45')
   await screen(texts.done.title)
   await storesOnly(page, WITHDRAWAL)
@@ -793,7 +806,7 @@ async function comingBack() {
   await other.comeBack(words.join(' '))
   await other.screen(english.home.title)
   await other.page.getByText(english.home.empty).waitFor()
-  assert.equal((await other.page.getByText(WHOLE).textContent()).slice(2), address)
+  assert.equal((await other.address()).slice(2), address)
   await keepsSecret(other, words)
   await other.context.close()
 }
@@ -1289,6 +1302,8 @@ async function largeText() {
 }
 
 const readAloud = () => screenReader({ open, texts })
+const gettingPaid = () =>
+  receiveAndActivity({ open, texts, receive, storesOnly, files: WITHDRAWAL, explorer: EXPLORER })
 
 /** The first one mostly waits, so it starts first. */
 const scenarios = [
@@ -1311,6 +1326,7 @@ const scenarios = [
   otherLanguage,
   largeText,
   readAloud,
+  gettingPaid,
 ]
 /** Each one makes proofs, so a computer with few cores can't run them all at once. */
 const together = Math.max(3, availableParallelism() - 3)

@@ -80,11 +80,21 @@ it('takes the money from one wallet and gives it to the other, who can withdraw 
   const approved = log.flatMap((e) => (e.kind === 'admit' ? [e.leaf] : []))
   const chain = chainOver(vault, () => approved).connect()
 
-  expect((await (await reopen(chain, first)).view()).balance).toBe(0n)
+  // Nothing was paid out of the vault, but the money left this wallet.
+  const hers = await (await reopen(chain, first)).view()
+  expect(hers.balance).toBe(0n)
+  // No explorer shows where it went, so the receipt can't say that one does.
+  expect(hers.activity).toMatchObject([
+    { kind: 'sent', amount: 75n * USDC, paidOut: false },
+    { kind: 'received', amount: 75n * USDC },
+  ])
   const his = await reopen(chain, second)
   const money = 75n * USDC
   expect(await his.view()).toMatchObject({ balance: money, available: money })
   expect((await his.view()).payments).toHaveLength(1)
+  expect((await his.view()).activity).toMatchObject([
+    { kind: 'received', amount: money, state: 'ready', tx: log.at(-1)!.tx },
+  ])
   const [part] = await his.plan('all')
   const { call } = await his.prove(part, SHOP)
   expect(await verify('transact_1x1', call.proof)).toBe(true)

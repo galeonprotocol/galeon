@@ -33,7 +33,16 @@ Chain, vault, token and version are always passed in. Nothing is global.
 | `scan`, `restore`       | Note discovery, balance and spent set, owner and rotation recovery, two-source restore                           |
 | `calls`, `registration` | What a deposit or withdrawal proof binds to, and the owner's signature that registers keys (EIP-712)             |
 | `public-return`         | The terms of a public return, and the owner's signature on a transaction to the vault                            |
+| `code`                  | The code a person shares to get paid: the owner's address in bech32m, with one prefix for each network           |
 | `circuits`, `prover`    | Inputs and expected public signals for `deposit`, `transact_1x1` and `ragequit`; the `Prover` interface          |
+
+## Code to get paid
+
+`encodeCode(owner, chain)` gives `galeontest1p…` on Base Sepolia, `galeon1p…` on Base and `galeonlocal1p…` on a chain of one's own computer. Ordinary wallets refuse it, which is the point: money sent to the owner's address doesn't enter the vault.
+
+It is [bech32m](https://github.com/bitcoin/bips/blob/master/bip-0350.mediawiki): the prefix, `1`, one character for the format version (1), 32 for the 20 bytes of the address and 6 for the checksum. `decodeCode(code, chain)` takes all lowercase or all uppercase, and refuses mixed case, another length, and any mistake in up to four characters. Its reasons are `code network` for a good code of another network, `code version` for a format it doesn't know, and `code` for the rest.
+
+The code doesn't name the vault. An owner has another address in each vault, so whoever pays looks up the registration first, and a code of another vault has none.
 
 ## Derivation
 

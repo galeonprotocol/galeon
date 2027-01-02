@@ -36,6 +36,7 @@ export {
   readPhrase,
   sameWord,
 } from './phrase.js'
+export { encodeCode, decodeCode } from './code.js'
 export {
   type Registration,
   type DeriveOptions,

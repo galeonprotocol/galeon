@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the recipient app does, without any screen. Screens draw `state` and call these methods,
 // so they can be replaced without touching this file.
-import { type Language, type Prover, readPhrase } from '@galeon/wallet-core'
+import { type Language, type Prover, encodeCode, readPhrase } from '@galeon/wallet-core'
 import { LIMITS, type Limits, withLimits } from '../vault/limits.js'
 import { RevertedError, type Vault } from '../vault/vault.js'
 import { WalletSession, type WalletView, newPhrase } from '../wallet/wallet-session.js'
+import { explorerPage } from '../wallet/explorer.js'
+import type { PublicReads } from '../wallet/public-reads.js'
 import { SMALL_PAYMENT } from '../wallet/settings.js'
 import { type Progress, Withdrawal } from '../wallet/withdrawal.js'
 import { choose } from '../wallet/choose.js'
@@ -32,10 +34,10 @@ export type Screen =
   | { readonly name: 'start'; readonly problem?: Problem }
   | WordsScreen
   | RestoreScreen
-  | { readonly name: 'receive' }
-  | { readonly name: 'activity' }
-  /** With a `problem`, the balance couldn't be read again and may be old. */
+  /** With a `problem`, the vault couldn't be read again, and what these three show may be old. */
   | { readonly name: 'home'; readonly problem?: Problem }
+  | { readonly name: 'receive'; readonly problem?: Problem }
+  | { readonly name: 'activity'; readonly problem?: Problem }
   /** What the person sees stays as it was when they opened the form. */
   | ({ readonly name: 'withdraw'; readonly problem?: Problem } & Offer)
   /** The payments that can be taken back in the open, for the person to choose one. */
@@ -73,6 +75,8 @@ export interface AppState {
   readonly wallet: WalletView
   /** The balance is from before something the person did, and hasn't been read again yet. */
   readonly outdated: boolean
+  /** Money at the person's own address, which isn't in the balance. Missing until it is known. */
+  readonly outside?: bigint
 }
 
 export interface WithdrawForm {
@@ -100,6 +104,8 @@ export interface Services {
   readonly prover: Prover
   /** Downloads what a withdrawal needs, so that it doesn't have to wait for it. */
   prepare?(): Promise<void>
+  /** Questions to the node about everyone. Without them, the app doesn't say what they answer. */
+  readonly reads?: PublicReads
 }
 
 /** Problems of a private withdrawal that trying again may not solve. Nothing is on its way. */
@@ -110,7 +116,8 @@ const NO_WAY_OUT: ReadonlySet<Problem> = new Set([
 export const canReturnInstead = (screen: Screen): boolean =>
   screen.name === 'stopped' && !screen.inPublic && NO_WAY_OUT.has(screen.problem)
 
-const EMPTY: WalletView = {
+/** What a wallet shows before its first read. Nobody knows yet whether it is true. */
+export const UNREAD: WalletView = {
   balance: 0n,
   available: 0n,
   small: 0n,
@@ -118,7 +125,16 @@ const EMPTY: WalletView = {
   setAside: 0,
   notes: [],
   returned: [],
+  activity: [],
 }
+
+/** Milliseconds between two looks at the money outside the vault. The question names everyone. */
+const LOOK_OUTSIDE_EVERY = 300_000
+
+/** Where the person only looks, so the app keeps reading the vault. */
+type Looking = Extract<Screen, { name: 'home' | 'receive' | 'activity' }>
+const isLooking = (screen: Screen): screen is Looking =>
+  ['home', 'receive', 'activity'].includes(screen.name)
 
 const offerOf = ({ available, small }: WalletView): Offer => ({ all: available - small, small })
 
@@ -127,13 +143,18 @@ export class App {
   readonly smallPayment: bigint
   readonly #services: Services
   readonly #changed: (state: AppState) => void
-  #state: AppState = { screen: { name: 'start' }, wallet: EMPTY, outdated: false }
+  #state: AppState = { screen: { name: 'start' }, wallet: UNREAD, outdated: false }
   #session: WalletSession | undefined
   #checking = false
   #asked = 0
   #shown = 0
   /** The first read that is new enough to say the balance is up to date. */
   #newEnough = 0
+  /** When it last asked about the money outside the vault. */
+  #lookedOutside = -Infinity
+  /** Public returns in the vault when it did. */
+  #returnsThen = 0
+  #learning = false
   /** Public returns the person was told about. */
   readonly #told = new Set<bigint>()
   #withdrawal:
@@ -156,9 +177,20 @@ export class App {
     this.#changed = changed
   }
 
-  /** What someone needs to pay this person. */
+  /** The person's own address. Money sent straight to it doesn't enter the vault. */
   get address(): string | undefined {
     return this.#session && formatAddress(this.#session.owner)
+  }
+
+  /** What someone needs to pay this person. */
+  get code(): string | undefined {
+    const { chain } = this.#services.vault.identity
+    return this.#session && encodeCode(this.#session.owner, chain)
+  }
+
+  /** Where anyone can look a transaction up, if the network has such a site. */
+  explorerPage(tx: string): string | undefined {
+    return explorerPage(this.#services.vault.identity.chain, tx)
   }
 
   get state(): AppState {
@@ -272,6 +304,11 @@ export class App {
     const { screen } = this.#state
     if (!this.#session || screen.name === 'wait') return
     if (screen.name === 'stopped' && screen.problem === 'unknown' && !screen.inPublic) return
+    // Nothing happened on these, so the balance is as good as it was.
+    if (isLooking(screen) && screen.name !== 'home' && !this.#state.outdated) {
+      this.#show({ ...screen, name: 'home' })
+      return this.check()
+    }
     this.#withdrawal = undefined
     this.#outdate()
     this.#show({ name: 'home' })
@@ -282,15 +319,15 @@ export class App {
     })
   }
 
-  /** Looks for news while the person waits at home. Meant to be called every few seconds. */
+  /** Looks for news while the person waits or looks around. Meant to be called every few seconds. */
   async check(): Promise<void> {
     const session = this.#session
-    if (!session || this.#checking || this.#state.screen.name !== 'home') return
+    if (!session || this.#checking || !isLooking(this.#state.screen)) return
     this.#checking = true
     const problem = await this.#refresh(session).then(() => undefined, problemOf)
     this.#checking = false
     const { screen } = this.#state
-    if (screen.name === 'home' && screen.problem !== problem) this.#show({ name: 'home', problem })
+    if (isLooking(screen) && screen.problem !== problem) this.#show({ ...screen, problem })
   }
 
   /** Back to the first screen, while there is no wallet yet. */
@@ -305,11 +342,13 @@ export class App {
   }
 
   openReceive(): void {
-    if (this.#state.screen.name === 'home') this.#show({ name: 'receive' })
+    const { screen } = this.#state
+    if (screen.name === 'home') this.#show({ ...screen, name: 'receive' })
   }
 
   openActivity(): void {
-    if (this.#state.screen.name === 'home') this.#show({ name: 'activity' })
+    const { screen } = this.#state
+    if (screen.name === 'home') this.#show({ ...screen, name: 'activity' })
   }
 
   openWithdraw(): void {
@@ -401,6 +440,8 @@ export class App {
 
   /** Why money can't go to this address, if it can't. The zero address isn't one either. */
   destinationProblem(text: string): Problem | undefined {
+    // Someone's code to get paid. It is an account, and ordinary transfers don't reach its balance.
+    if (/^\s*galeon[a-z]*1/i.test(text)) return 'account address'
     const destination = parseAddress(text)
     if (!destination) return 'address'
     // It would tie the withdrawal to the address that people pay.
@@ -493,6 +534,40 @@ export class App {
     for (const note of this.#told)
       if (!wallet.returned.some((r) => r.nullifier === note)) this.#told.delete(note)
     if (this.#state.screen.name === 'home') this.#tell()
+    void this.#lookOutside(session)
+    void this.#learnTimes(session)
+  }
+
+  /**
+   * Every few minutes, and after a public return of anyone, because it may be this person's. Nobody
+   * waits for this. Without an answer, what it said before stands.
+   */
+  async #lookOutside(session: WalletSession): Promise<void> {
+    const { reads } = this.#services
+    const now = performance.now()
+    const returns = session.publicReturns
+    const recent = now - this.#lookedOutside < LOOK_OUTSIDE_EVERY
+    if (!reads || (recent && returns === this.#returnsThen)) return
+    this.#lookedOutside = now
+    this.#returnsThen = returns
+    const outside = await session.outside(reads).catch(() => undefined)
+    // A later look counts more, also if its answer came first.
+    if (outside === undefined || now !== this.#lookedOutside) return
+    if (outside !== this.#state.outside) this.#set({ outside })
+  }
+
+  /**
+   * After every read, on any screen and whoever made the public returns. Asking only when one is
+   * this person's, or when they look at it, would tell the node so.
+   */
+  async #learnTimes(session: WalletSession): Promise<void> {
+    const { reads } = this.#services
+    if (!reads || this.#learning) return
+    this.#learning = true
+    const news = await session.learnTimes(reads).catch(() => false)
+    this.#learning = false
+    // Anywhere else, the next read shows them.
+    if (news && isLooking(this.#state.screen)) await this.#refresh(session).catch(() => {})
   }
 
   /**

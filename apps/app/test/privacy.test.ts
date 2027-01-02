@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { WalletEvent } from '@galeon/wallet-core'
+import { encodeCode } from '@galeon/wallet-core'
 import { describe, expect, it, vi } from 'vitest'
 import { App } from '../src/app/app.js'
 import { formatAddress } from '../src/app/format.js'
@@ -147,6 +148,8 @@ describe('before a send, in the app', () => {
     expect(app.preview({ amount: 'x' })).toMatchObject({ transfers: 0, others: undefined })
     expect(app.sentTo(SHOP)).toBe(false)
     expect(app.destinationProblem(at(luis.owner))).toBe('account address')
+    // The code he shares to get paid, as someone would paste it.
+    expect(app.destinationProblem(` ${encodeCode(luis.owner, 31337n)}`)).toBe('account address')
     for (const spy of asked) expect(spy).not.toHaveBeenCalled()
   })
 

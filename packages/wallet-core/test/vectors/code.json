@@ -1,0 +1,116 @@
+{
+  "codes": [
+    {
+      "chain": 8453,
+      "owner": "0x0000000000000000000000000000000000000001",
+      "code": "galeon1pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqplmnvqa"
+    },
+    {
+      "chain": 8453,
+      "owner": "0xffffffffffffffffffffffffffffffffffffffff",
+      "code": "galeon1pllllllllllllllllllllllllllllllllwuxk69"
+    },
+    {
+      "chain": 8453,
+      "owner": "0x90f8bf6a479f320ead074411a4b0e7944ea8c9c1",
+      "code": "galeon1pjrut76j8nueqatg8gsg6fv88j3823jwp0v8tk5"
+    },
+    {
+      "chain": 8453,
+      "owner": "0xffcf8fdee72ac11b5c542428b35eef5769c409f0",
+      "code": "galeon1pll8clhh89tq3khz5ys5txhh02a5ugz0swtv985"
+    },
+    {
+      "chain": 84532,
+      "owner": "0x0000000000000000000000000000000000000001",
+      "code": "galeontest1pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqp7ldh0v"
+    },
+    {
+      "chain": 84532,
+      "owner": "0xffffffffffffffffffffffffffffffffffffffff",
+      "code": "galeontest1pllllllllllllllllllllllllllllllll0ccd45"
+    },
+    {
+      "chain": 84532,
+      "owner": "0x90f8bf6a479f320ead074411a4b0e7944ea8c9c1",
+      "code": "galeontest1pjrut76j8nueqatg8gsg6fv88j3823jwpwgese9"
+    },
+    {
+      "chain": 84532,
+      "owner": "0xffcf8fdee72ac11b5c542428b35eef5769c409f0",
+      "code": "galeontest1pll8clhh89tq3khz5ys5txhh02a5ugz0s00j7g9"
+    },
+    {
+      "chain": 31337,
+      "owner": "0x0000000000000000000000000000000000000001",
+      "code": "galeonlocal1pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpgdzp7n"
+    },
+    {
+      "chain": 31337,
+      "owner": "0xffffffffffffffffffffffffffffffffffffffff",
+      "code": "galeonlocal1plllllllllllllllllllllllllllllllle2hmyt"
+    },
+    {
+      "chain": 31337,
+      "owner": "0x90f8bf6a479f320ead074411a4b0e7944ea8c9c1",
+      "code": "galeonlocal1pjrut76j8nueqatg8gsg6fv88j3823jwpc6kxg6"
+    },
+    {
+      "chain": 31337,
+      "owner": "0xffcf8fdee72ac11b5c542428b35eef5769c409f0",
+      "code": "galeonlocal1pll8clhh89tq3khz5ys5txhh02a5ugz0seaage6"
+    }
+  ],
+  "refused": [
+    {
+      "why": "the older checksum, bech32",
+      "reason": "code",
+      "code": "galeontest1pjrut76j8nueqatg8gsg6fv88j3823jwpm5fuu8"
+    },
+    {
+      "why": "version 0",
+      "reason": "code version",
+      "code": "galeontest1qjrut76j8nueqatg8gsg6fv88j3823jwp9kwm5w"
+    },
+    {
+      "why": "version 2",
+      "reason": "code version",
+      "code": "galeontest1zjrut76j8nueqatg8gsg6fv88j3823jwpnrfdwc"
+    },
+    {
+      "why": "five bytes short",
+      "reason": "code",
+      "code": "galeontest1pjrut76j8nueqatg8gsg6fv88xhl84h"
+    },
+    {
+      "why": "five bytes long",
+      "reason": "code",
+      "code": "galeontest1pjrut76j8nueqatg8gsg6fv88j3823jwpqqqqqqqqv89yr5"
+    },
+    {
+      "why": "the zero address",
+      "reason": "code",
+      "code": "galeontest1pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrfezj7"
+    },
+    {
+      "why": "a Bitcoin prefix",
+      "reason": "code",
+      "code": "bc1pjrut76j8nueqatg8gsg6fv88j3823jwpk6epqz"
+    },
+    {
+      "why": "a prefix of nobody",
+      "reason": "code",
+      "code": "galeontess1pjrut76j8nueqatg8gsg6fv88j3823jwpdrdw2t"
+    },
+    {
+      "why": "a code for Base",
+      "reason": "code network",
+      "code": "galeon1pjrut76j8nueqatg8gsg6fv88j3823jwp0v8tk5"
+    },
+    {
+      "why": "a code for a local chain",
+      "reason": "code network",
+      "code": "galeonlocal1pjrut76j8nueqatg8gsg6fv88j3823jwpc6kxg6"
+    }
+  ]
+}

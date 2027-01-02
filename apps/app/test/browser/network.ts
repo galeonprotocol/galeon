@@ -19,6 +19,7 @@ import { groth16Verifier } from '../double/verifier.js'
 import { testDeployment } from './deployment.js'
 
 const PAYER = 0xa11cen
+export const EXPLORER = 'https://explorer.invalid'
 const { identity } = deployed(testDeployment).network
 const verify = groth16Verifier({
   deposit: verificationKey('deposit'),
@@ -70,6 +71,12 @@ export async function otherAccount(host: string): Promise<string> {
   return formatAddress(owner)
 }
 
+/** Sends money straight to an address, as an ordinary wallet would. It never enters the vault. */
+export async function sendStraight(host: string, address: string, value: bigint) {
+  const { chain } = await networkAt(host)
+  chain.sendStraight(BigInt(address), value)
+}
+
 /** Gives the account at `address` some ETH on the network of `host`. */
 export async function fund(host: string, address: string) {
   const { accounts } = await networkAt(host)
@@ -95,6 +102,10 @@ export const testNetwork = (): Plugin => ({
   name: 'test-network',
   enforce: 'pre',
   transform(code, id) {
+    // A chain on this computer has no explorer, so the test gives it a made-up one.
+    if (id.endsWith('/src/wallet/explorer.ts')) {
+      return code.replace('new Map([', `new Map([[31337n, '${EXPLORER}'],`)
+    }
     if (!id.endsWith('/src/chain/deployment.ts')) return undefined
     const mine = JSON.stringify(import.meta.dirname + '/deployment.ts')
     const rest = code.replaceAll('export const deployment', 'export const published')

@@ -77,7 +77,6 @@ export const es = {
     ready: 'Ya puede enviar | su dinero.',
     partReady: 'Una parte | todavía está en revisión.',
     withdraw: 'Enviar',
-    address: 'Para que le paguen, | comparta este código:',
     check: 'Revisar otra vez',
     updating: 'Actualizando | su saldo…',
     setAside:
@@ -161,7 +160,7 @@ export const es = {
     unchecked: 'No pudimos revisar | que sigan registrados en la red.',
     restUnknown: 'Falta averiguar | qué pasó con el resto.',
     keepOpen:
-      'Averiguarlo puede tardar | cerca de una hora. Si cierra la página, | vuelva con sus 12 palabras | y espere una hora | antes de otro retiro.',
+      'Averiguarlo puede tardar | cerca de una hora. Si cierra la página, | vuelva con sus 12 palabras | y espere una hora | antes de otro envío.',
     retry: 'Intentar otra vez',
     check: 'Revisar ahora',
   },

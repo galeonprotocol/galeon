@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The organisation's side on a test network: pay a person, and approve the payment.
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { type Prover, WalletError, latestKeys, viewingKem } from '@galeon/wallet-core'
+import { type Prover, WalletError, decodeCode, latestKeys, viewingKem } from '@galeon/wallet-core'
 import { ERC20, createContract } from 'micro-eth-signer/abi.js'
+import { parseAddress } from '../../src/app/format.js'
 import { approvalSummary, parseApprovals } from '../../src/chain/approvals.js'
 import type { VaultBinding, VaultSettings } from '../../src/chain/binding.js'
 import { ChainVault } from '../../src/chain/chain-vault.js'
@@ -51,6 +52,32 @@ async function alone<T>(file: string, work: () => Promise<T>): Promise<T> {
     return await work()
   } finally {
     rmSync(lock, { force: true })
+  }
+}
+
+/** What is wrong with a code, for whoever pays. */
+const WRONG_CODE: Readonly<Record<string, string>> = {
+  code: 'that code has a mistake or a part is missing. Copy it again',
+  'code network': 'that code is for another network',
+  'code version': 'that code is of a newer kind. Update this script',
+}
+
+/**
+ * Who to pay, from a Galeon code for the network `chain`. For now it also takes an address, which
+ * has no check if it is written all in one case.
+ */
+export function payee(written: string, chain: bigint): bigint {
+  const text = written.trim()
+  if (/^0x/i.test(text)) {
+    const owner = parseAddress(text)
+    if (owner) return owner
+    throw new Error('that address is not complete or has a mistake')
+  }
+  try {
+    return decodeCode(text, chain)
+  } catch (err) {
+    const why = err instanceof WalletError && WRONG_CODE[err.reason]
+    throw why ? new Error(why, { cause: err }) : err
   }
 }
 

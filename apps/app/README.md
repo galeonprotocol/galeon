@@ -97,11 +97,11 @@ The vault is deployed with the public half of that seed. `organisation key` prin
 
 ```bash
 pnpm --filter @galeon/app organisation last
-pnpm --filter @galeon/app organisation pay 0x… 75
+pnpm --filter @galeon/app organisation pay galeontest1… 75
 pnpm --filter @galeon/app organisation approve 0x…
 ```
 
-`last` prints the address that registered most recently. Anyone can register, so compare it with the code on the person's phone before paying it. `pay` prints the transaction that `approve` needs. If a payment may have gone through without an answer, the script says so and names the transaction. Look it up before paying again.
+`last` prints the code of whoever registered most recently. Anyone can register, so compare all of it with the code on the person's screen before paying it. `pay` takes the code and refuses one with a mistake or for another network. For now it also takes an address, which has no check if it is written all in one case. `pay` prints the transaction that `approve` needs. If a payment may have gone through without an answer, the script says so and names the transaction. Look it up before paying again.
 
 `approve` writes the list of approvals to `apps/app/approvals.json`, and `preview` serves it. It stops if that list doesn't start with the approvals the vault already has, because publishing it would undo them. Only one `approve` runs at a time.
 
@@ -214,6 +214,24 @@ With the first two it suggests a round amount, only if more payments could be be
 It refuses the wallet's own address, which would tie the send to the person, and the vault's, which takes no transfers. It also refuses any registered Galeon account, because the app can't move ordinary transfers out of those. It knows the registrations up to its last read, and looks again when the person presses send.
 
 There is no sample address. Nobody would hold its key, so whatever was sent there would be lost. Instead, the form has a short answer on where to copy an address.
+
+## Getting paid and the activity
+
+- The person shares a code, not an address. Ordinary wallets refuse it, because money sent to the address itself stays outside the vault. [wallet-core](../../packages/wallet-core/README.md#code-to-get-paid) has the format.
+- The code contains the owner's address, so whoever has it can see on the chain when that address registered, its public returns and what was sent straight to it. Payments into the vault and private sends don't name it.
+- [qr](https://github.com/paulmillr/qr) draws the code on the device. It has no dependencies, and its licence is MIT or Apache 2.0.
+- The activity comes from the vault's history, so nothing is stored. What came in less what went out is always the balance. A send from several payments is several entries, because the chain has them as separate transfers and nothing says they belong together.
+- A receipt shared as text has the transaction's hash and no link, because messaging apps open links to preview them.
+
+Three questions aren't answered by the vault's events or its summary:
+
+| Question                                          | How it is asked                                                                                                                                                                   |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Money at the person's own address                 | The balances of everyone registered, through [Multicall3](https://www.multicall3.com), every five minutes, and after any public return in the vault. Every open app asks the same |
+| The time of a public return                       | The blocks of the newest 50 public returns in the vault, whoever made them, as soon as the app reads them and on any screen. Each has to have the hash that its event names       |
+| Whether the address has ETH, and its registration | By the person's own address, as before: when they create the wallet and when they take a payment back in the open                                                                 |
+
+`src/wallet/public-reads.ts` has the first two. With more than 2,000 people registered, the first isn't asked, because asking about some of them would say more about who asks.
 
 ## Taking a payment back in the open
 

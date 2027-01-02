@@ -199,7 +199,7 @@ export function Root({ app, state, leave, ...first }: RootProps) {
       {screen.name === 'words' && <Words {...{ app, screen }} />}
       {screen.name === 'restore' && <Restore {...{ app, screen }} />}
       {screen.name === 'receive' && <Receive app={app} />}
-      {screen.name === 'activity' && <Activity app={app} />}
+      {screen.name === 'activity' && <Activity {...{ app, state, screen }} />}
       {screen.name === 'home' && <Home {...{ app, state, screen }} />}
       {screen.name === 'withdraw' && <Withdraw {...{ app, state, screen, draft, setDraft }} />}
       {screen.name === 'return' && <PublicReturn {...{ app, screen }} />}

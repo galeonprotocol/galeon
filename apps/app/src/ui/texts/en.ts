@@ -76,7 +76,6 @@ export const en: Texts = {
     ready: 'You can send | your money now.',
     partReady: 'Part of it | is still being checked.',
     withdraw: 'Send',
-    address: 'To get paid, | share this code:',
     check: 'Check again',
     updating: 'Updating | your balance…',
     setAside:

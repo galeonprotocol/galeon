@@ -6,12 +6,12 @@ Fixed values for a vault contract and `@galeon/wallet-core`, so both can be show
 
 ## Reading them
 
-- Numbers are decimal strings, sizes and indexes included. Addresses, hashes and other bytes start with `0x`. The two older files differ: `calls.json` and `keys.json` also have plain JSON numbers, `calls.json` shortens the zero address to `0x0`, and `keys.json` writes addresses in decimal and `pub` without `0x`.
+- Numbers are decimal strings, sizes and indexes included. Addresses, hashes and other bytes start with `0x`. The two older files differ: `calls.json` and `keys.json` also have plain JSON numbers, as chains in `code.json`, `calls.json` shortens the zero address to `0x0`, and `keys.json` writes addresses in decimal and `pub` without `0x`.
 - An address counts as the integer it spells wherever it is hashed or used as a signal.
 - `r` is the order of the BLS12-381 scalar field, `modulus` in `poseidon.json`. Hash inputs and signals are below it. A larger one is refused, never reduced. The one exception is a context, which is a Keccak-256 hash modulo `r`.
 - Everything is big-endian.
 
-All files except `keys.json` describe one vault, `vault` in `notes.json`. Its chain and address are part of every context, so a contract under test has to run at that address and chain id.
+All files except `keys.json` and `code.json` describe one vault, `vault` in `notes.json`. Its chain and address are part of every context, so a contract under test has to run at that address and chain id.
 
 | File                 | What it holds                                                                                  |
 | -------------------- | ---------------------------------------------------------------------------------------------- |
@@ -25,6 +25,7 @@ All files except `keys.json` describe one vault, `vault` in `notes.json`. Its ch
 | `refusals.json`      | Calls a vault has to refuse, and why                                                           |
 | `calls.json`         | Contexts with fees and five outputs, the running hashes, and the signature that registers keys |
 | `keys.json`          | Wallet keys in several vaults                                                                  |
+| `code.json`          | Codes to get paid on three networks, and codes to refuse. Written by `code.py`                 |
 
 ## Formats
 
@@ -135,7 +136,7 @@ The wallet leaves some rules to the vault, so the vectors don't decide them. Amo
 
 ## Making them again
 
-`shared.py` writes every file in the first table except `proofs.json`, `calls.json` and `keys.json`. It uses Python's standard library and Foundry's `cast`, makes Poseidon's constants from the paper's generator, and shares no code with the package. `--check` compares the files with a new calculation. From this package's folder, `packages/wallet-core`:
+`shared.py` writes every file in the first table except `proofs.json`, `calls.json`, `keys.json` and `code.json`. It uses Python's standard library and Foundry's `cast`, makes Poseidon's constants from the paper's generator, and shares no code with the package. `--check` compares the files with a new calculation. From this package's folder, `packages/wallet-core`:
 
 ```bash
 python3 test/vectors/shared.py --check
