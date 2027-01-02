@@ -97,7 +97,7 @@ also mean that there is no vault at that address.
 
 Compare `vault` in `apps/app/src/chain/deployment.ts` with the record once more. Commit and push that file, and
 have the pull request reviewed. Go on with the reviewed commit, and **don't merge yet**: the merge publishes the
-website, which says that the first version is on a test network, so it waits for step 7.
+website, which says that the first version works, so it waits for step 7.
 
 **Undo:** `git restore apps/app/src/chain/deployment.ts` before the commit, or a revert after it.
 
