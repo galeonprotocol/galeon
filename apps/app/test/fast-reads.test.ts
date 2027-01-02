@@ -477,6 +477,8 @@ describe('what a node says over HTTP', () => {
       'Log response size exceeded. You can make eth_getLogs requests with up to a 2K block range',
       'block range is too wide',
       'query timeout exceeded',
+      'Max range: 3500',
+      'block range greater than 10000',
     ]) {
       expect(await ask(error(message))).toBe('TooLargeError')
       // Only a page of logs can be made smaller.
@@ -498,6 +500,7 @@ describe('what a node says over HTTP', () => {
       'block range extends beyond current head block: requested 100000004, head 79958371',
       'header not found',
       'invalid block range',
+      'out of gas: gas limit reached',
       undefined,
       5,
     ]) {

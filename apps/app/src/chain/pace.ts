@@ -25,7 +25,7 @@ export class NoAnswerError extends ConnectionError {}
 
 const BUSY = /\brate\b|too many requests|throttl|per (second|minute|day)|capacity|quota/i
 /** Too much of something that a smaller page has less of. */
-const MUCH = /too (large|big|wide|many|long)|more than|exceed|limit|maximum|up to/i
+const MUCH = /too (large|big|wide|many|long)|(more|greater) than|exceed|limit|\bmax|up to|at most/i
 const OF_A_PAGE = /\b(blocks?|range|logs?|results?|response|size)\b|query timeout/i
 /** The same words, about blocks that the node doesn't have yet. Asking for fewer won't help. */
 const NOT_THERE = /\bhead\b|beyond|future|unknown|not found/i
@@ -40,7 +40,9 @@ export function refused(method: string, error: unknown): ConnectionError {
   if (NOT_THERE.test(text)) return new ConnectionError()
   if (MUCH.test(text) && OF_A_PAGE.test(text))
     return method === 'eth_getLogs' ? new TooLargeError() : new ConnectionError()
-  return code === LIMIT || /exceed|limit/i.test(text) ? new BusyError() : new ConnectionError()
+  return code === LIMIT || (/exceed|limit/i.test(text) && !/\bgas\b/i.test(text))
+    ? new BusyError()
+    : new ConnectionError()
 }
 
 /** The pace of one read. Its requests share it, so when one is put off the others wait too. */

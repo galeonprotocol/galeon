@@ -68,7 +68,7 @@ const given = process.argv.slice(2).map(Number)
 for (const days of given.length ? given : [5, 30]) {
   const { number } = await new Rpc(node, 1).block('latest')
   const start = Math.min(network.startBlock, number - days * BLOCKS_A_DAY)
-  console.log(`\na vault ${days} days old`)
+  console.log(`\na vault ${((number - start) / BLOCKS_A_DAY).toFixed(0)} days old`)
   const stored = memory()
   const first = open(start, stored, now)
   await time('now, nothing on the device', first)
