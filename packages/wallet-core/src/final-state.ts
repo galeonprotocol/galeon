@@ -6,7 +6,7 @@ import { keccak, taggedHash } from './calls.js'
 import { check } from './errors.js'
 import { type WalletEvent, operations, spentNullifiers } from './events.js'
 import { type Canonical, same } from './transcript.js'
-import { type Trees, rootOf } from './trees.js'
+import { PrefixCache, type Trees, rootOf, withoutAdmits } from './trees.js'
 
 export interface TreeState {
   readonly size: number
@@ -65,6 +65,22 @@ export function deliveredHash(log: readonly WalletEvent[], before = NO_HASH): Ru
   return { count, running: toHex(h) }
 }
 
+const hashed = new PrefixCache<Pick<VaultState, 'nullifiers' | 'deliveries'>>()
+
+/** Both running hashes of `log`, carried on from those of an earlier log that it starts with. */
+function runningHashes(log: readonly WalletEvent[]): Pick<VaultState, 'nullifiers' | 'deliveries'> {
+  const events = withoutAdmits(log)
+  const known = hashed.find(events)
+  const rest = events.slice(known?.events.length ?? 0)
+  if (known && !rest.length) return known.value
+  const value = {
+    nullifiers: spentHash(spentNullifiers(rest), known?.value.nullifiers),
+    deliveries: deliveredHash(rest, known?.value.deliveries),
+  }
+  hashed.keep(events, value)
+  return value
+}
+
 const treeState = (t: Trees['state']): TreeState => ({ size: t.size, root: rootOf(t) })
 
 /** The vault state that `log` ends in, given its trees. */
@@ -73,8 +89,7 @@ export function vaultStateOf(trees: Trees, log: readonly WalletEvent[]): VaultSt
     keystore: treeState(trees.keystore),
     asp: treeState(trees.asp),
     state: treeState(trees.state),
-    nullifiers: spentHash(spentNullifiers(log)),
-    deliveries: deliveredHash(log),
+    ...runningHashes(log),
   }
 }
 

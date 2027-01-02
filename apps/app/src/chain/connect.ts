@@ -7,6 +7,7 @@ import { ChainVault } from './chain-vault.js'
 import { type Deployment, deployed } from './deployment.js'
 import { Rpc, httpTransport } from './rpc.js'
 import { relaySender } from './sender.js'
+import { DeviceLogs } from './stored-logs.js'
 
 export function connect(
   deployment: Deployment | undefined,
@@ -22,6 +23,7 @@ export function connect(
       rpc: new Rpc(httpTransport(network.rpcUrl), network.logRange),
       sender: relaySender(network.senderUrl),
       approvals: httpApprovals(network.approvalsUrl),
+      stored: new DeviceLogs(network.identity, network.startBlock),
     }),
     prover,
     prepare: () => prover.load('transact_1x1'),

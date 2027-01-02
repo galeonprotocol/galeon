@@ -26,12 +26,14 @@ import {
 } from '../vault/vault.js'
 import { LIMITS } from '../vault/limits.js'
 import { Account } from './account.js'
-import { type ReadApprovals, approvalSummary } from './approvals.js'
+import { ApprovalTree, type ReadApprovals } from './approvals.js'
 import type { OwnerRecord, Summary, TreeSummary, VaultBinding } from './binding.js'
-import { type PlacedLog, approvalEvents, walletEvents } from './events.js'
+import { approvalEvents } from './events.js'
 import type { Network } from './network.js'
-import { type Block, type Call, CallRefused, MOST_PAGES, type RawLog, type Rpc } from './rpc.js'
+import { type Block, type Call, CallRefused, type Rpc } from './rpc.js'
 import { CallReverted, NotSent, type Sender } from './sender.js'
+import type { StoredLogs } from './stored-logs.js'
+import { type Known, VaultLogs } from './vault-logs.js'
 
 export interface ChainVaultOptions {
   readonly network: Pick<Network, 'identity' | 'keystore' | 'startBlock' | 'readTag'>
@@ -39,21 +41,12 @@ export interface ChainVaultOptions {
   readonly binding: VaultBinding
   readonly sender: Sender
   readonly approvals: ReadApprovals
+  /** Where the device keeps a copy of the public logs. Without it, each visit reads them all. */
+  readonly stored?: StoredLogs
   /** Milliseconds between two looks for a receipt, and looks before giving up. */
   readonly wait?: { readonly every: number; readonly times: number }
   /** Milliseconds after which a read stops asking the node. */
   readonly readTime?: number
-}
-
-/**
- * Logs from earlier reads, up to and including block `read`. A read that ran out of time leaves what
- * it got, so they may be unchecked: every read checks all of its logs.
- */
-interface Known {
-  readonly logs: readonly PlacedLog[]
-  readonly read: number
-  /** Hash of block `read`. Missing before the first read. */
-  readonly hash?: string
 }
 
 /** A checked history and the block it ends at. */
@@ -73,14 +66,15 @@ interface Blocks {
 const SIGNATURE_TIME = 1800n
 /** Most a public return may cost the person, in wei: 0.005 ETH. */
 const MOST_GAS_COST = 5n * 10n ** 15n
-/** Requests for logs after which a long read keeps what it has. */
-const PAGES_KEPT = 20
 
 export class ChainVault implements PayingVault {
   readonly identity: VaultIdentity
   readonly #options: ChainVaultOptions
-  #known: Known
-  readonly #nothing: Known
+  readonly #logs: VaultLogs
+  readonly #approvals = new ApprovalTree()
+  /** The last log put together, to give the same one while nothing changes. */
+  #last:
+    { readonly events: readonly WalletEvent[]; readonly log: readonly WalletEvent[] } | undefined
   /** The read under way, and the one that starts after it. */
   #running: Promise<Reading> | undefined
   #next: Promise<Reading> | undefined
@@ -88,8 +82,10 @@ export class ChainVault implements PayingVault {
   constructor(options: ChainVaultOptions) {
     this.identity = options.network.identity
     this.#options = options
-    this.#nothing = { logs: [], read: options.network.startBlock - 1 }
-    this.#known = this.#nothing
+    const { startBlock } = options.network
+    const { decodeLog } = options.binding
+    const { stored } = options
+    this.#logs = new VaultLogs({ identity: this.identity, startBlock, decodeLog, stored })
   }
 
   async history(): Promise<VaultHistory> {
@@ -218,16 +214,16 @@ export class ChainVault implements PayingVault {
   }
 
   async #load(rpc: Rpc): Promise<Reading> {
-    const blocks = await this.#blocks(rpc)
-    const known = await this.#stillKnown(rpc, blocks.at)
-    try {
-      return await this.#check(rpc, blocks, known)
-    } catch (err) {
-      if (!(err instanceof WalletError)) throw err
-      this.#known = this.#nothing
-      if (known === this.#nothing) throw err
-      // This block may be on another branch, before the last one read. Read it all again, once.
-      return this.#check(rpc, blocks, this.#nothing)
+    const [blocks] = await Promise.all([this.#blocks(rpc), this.#logs.open()])
+    for (;;) {
+      const known = await this.#logs.start(rpc, blocks.at)
+      try {
+        return await this.#check(rpc, blocks, known)
+      } catch (err) {
+        // This block may be on another branch, before the last one read, or what the device kept is
+        // wrong. Read again from what was settled, and then from nothing.
+        if (!(err instanceof WalletError) || !this.#logs.forget(known)) throw err
+      }
     }
   }
 
@@ -244,71 +240,47 @@ export class ChainVault implements PayingVault {
     return { latest, at, settled }
   }
 
-  /** The logs from earlier reads, unless the chain dropped the block they end at. */
-  async #stillKnown(rpc: Rpc, at: Block): Promise<Known> {
-    const known = this.#known
-    if (known.hash === undefined || known.read > at.number) return known
-    const { hash } = known.read === at.number ? at : await rpc.block(known.read)
-    return hash === known.hash ? known : this.#nothing
-  }
-
   async #check(rpc: Rpc, { latest, at, settled }: Blocks, known: Known): Promise<Reading> {
     const { binding } = this.#options
     const to = this.identity.vault
-    const [summary, all] = await Promise.all([
+    const [summary, read] = await Promise.all([
       rpc.read({ to, data: binding.summary.encode() }, at).then(binding.summary.decode),
-      this.#logs(rpc, known, at),
+      this.#logs.upTo(rpc, known, at),
     ])
-    // What is known may reach further than this block, and the summary is for this one.
-    const logs = all.filter(({ raw }) => raw.blockNumber <= at.number)
-    const events = walletEvents(this.identity, logs)
-    const approved = await this.#approved(events, summary)
+    const approved = await this.#approved(read.events, summary)
     const state = stateOf(summary, approved.length > 0)
-    const log = [...events, ...approved]
+    const log = this.#log(read.events, approved)
     await verifyHistory(this.identity, log, { finalState: state })
-    this.#known = { logs, read: at.number, hash: at.hash }
+    this.#logs.keep(read, settled, this.#options.rpc)
     const end = { height: settled.number, time: settled.time }
     return { history: { log, state, time: latest.time, asOf: at.time, settled: end }, at }
   }
 
   /**
-   * The known logs and the new ones up to a block. They are asked for by number, so its hash has to
-   * be the same after.
+   * The events and then the approvals: the same list as last time when it has the same in it, so that
+   * whoever worked something out from it can tell.
    */
-  async #logs(rpc: Rpc, known: Known, at: Block): Promise<readonly PlacedLog[]> {
-    if (known.read >= at.number) return known.logs
-    if ((at.number - known.read) / rpc.logRange > MOST_PAGES) throw new ConnectionError()
-    let { logs, read } = known
-    while (read < at.number) {
-      const end = Math.min(at.number, read + rpc.logRange * PAGES_KEPT)
-      const raw = await rpc.logs(this.identity.vault, read + 1, end)
-      const { hash } = await rpc.block(end)
-      if (end === at.number && hash !== at.hash) throw new ConnectionError()
-      logs = [...logs, ...this.#placed(raw)]
-      read = end
-      if (end < at.number) this.#known = { logs, read, hash }
-    }
-    return logs
-  }
-
-  #placed(raw: readonly RawLog[]): PlacedLog[] {
-    return raw.flatMap((one) => {
-      const log = this.#options.binding.decodeLog(one)
-      return log ? [{ raw: one, log }] : []
-    })
+  #log(events: readonly WalletEvent[], leaves: readonly bigint[]): readonly WalletEvent[] {
+    const last = this.#last?.events === events ? this.#last.log : undefined
+    const before = last?.slice(events.length)
+    const same = before?.length === leaves.length
+    if (last && same && before.every((e, i) => e.kind === 'admit' && e.leaf === leaves[i]))
+      return last
+    const log = [...events, ...approvalEvents(this.identity, events, leaves)]
+    this.#last = { events, log }
+    return log
   }
 
   /**
    * The approvals behind the vault's root. If the list is missing or doesn't match, nothing
    * counts as approved: the money still shows, and waits.
    */
-  async #approved(log: readonly WalletEvent[], { approved }: Summary) {
-    if (approved.size === 0) return []
+  async #approved(events: readonly WalletEvent[], { approved }: Summary) {
+    if (approved.size === 0 || !events.length) return []
     const leaves = (await this.#options.approvals()).slice(0, approved.size)
-    const events = approvalEvents(this.identity, log, leaves)
-    const { root, size } = approvalSummary(leaves)
+    const { root, size } = this.#approvals.summary(leaves)
     const matches = size === approved.size && root === approved.root
-    return matches ? events : []
+    return matches ? leaves : []
   }
 
   /**

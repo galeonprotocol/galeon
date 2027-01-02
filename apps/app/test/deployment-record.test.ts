@@ -36,7 +36,7 @@ describe('the settings from a deployment record', () => {
     expect(networkFrom(record, RELAY)).toEqual({
       ...{ chain: 84532, vault: address('11'), token: address('22'), keystore: address('11') },
       ...{ version: 1, configId: record.configId, startBlock: 78_000_000, readTag: 'latest' },
-      ...{ rpcUrl: 'https://base-sepolia-rpc.publicnode.com', logRange: 10_000 },
+      ...{ rpcUrl: 'https://base-sepolia-rpc.publicnode.com', logRange: 50_000 },
       ...{ approvalsUrl: '/approvals.json', senderUrl: RELAY },
     })
   })

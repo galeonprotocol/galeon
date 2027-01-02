@@ -9,7 +9,7 @@
 - Public returns by anyone are read, through the vault's `PublicReturn` event.
 - A person can take a payment back in the open, from their own account and paying their own gas. It follows the rules of a withdrawal for lost answers. Tested with real proofs and signed transactions, against the vault double.
 - Received payments under 1 USDC stay out of withdrawals until the person adds them.
-- The circuit files download in the background once the wallet is created, and stay on the device for the next visit. The browser test checks that nothing else is stored.
+- The circuit files download in the background once the wallet is created, and stay on the device for the next visit.
 - The approved design in `src/ui`, for phones and computers, in Spanish and English. It follows the language of the device, and every screen has the switch.
 - One sky behind every screen: the balance is at night, where nobody sees it, and a withdrawal comes out into the day, where the amount and the address show. Help says so in words, and links to the site in its own tab. The engraving keeps one size on a phone and glides from screen to screen.
 - The balance starts covered. A withdrawal goes through amount, address and review. Each screen repeats what is already decided, so there is no step indicator. It refuses the wallet's own address and the vault's, and asks again before it repeats one that got money since the page opened. Mixed-case addresses must match their ERC-55 checksum.
@@ -19,6 +19,9 @@
 - arkworks on an isolated page, with a run through the real screens in Chrome.
 - A deployed vault over RPC: events, summary, key registration, withdrawal and a sender interface. Tested against a double with real proofs and signatures.
 - Calls go through the relay of `apps/relay`. Tested against the relay's own server on a local chain, with repeated calls, lost answers, reverts and expired calls.
+- A first read asks for 50,000 blocks at a time, four requests at once. It asks for fewer blocks when the node refuses that many, and waits when the node is busy. `pnpm --filter @galeon/app read-times` measures it.
+- The device keeps a copy of the vault's public logs, up to a finalized block, so coming back reads only what is new: what came after the last visit, and up to some three hours before it. [architecture.md](../../docs/architecture.md#what-the-device-keeps) has its rules. The browser test checks that the copy has what the node tells anyone, and that only it and the circuit files are stored.
+- The check every five seconds does again only the part of the work that is new: events, trees, running hashes and envelopes. Events are frozen, so a result can only be reused for the very same ones.
 - Reads are tied to one block by its hash, and only a finalized block ends a withdrawal whose answer was lost. Tested against a node that changes branch, mixes blocks, answers without end and swaps keys.
 - The encoding of the test vault, in `src/chain/galeon-vault.ts`, from the ABI in `packages/vault-abi`. Tested against viem and the shared vectors, valid and altered, and in the whole flow against a double with the same ABI.
 - New payments and new wallets stop when the vault runs a release that the app doesn't know. Reading and withdrawing go on.
@@ -38,8 +41,8 @@
 - Restore.
 - The app doesn't say so when the approvals list is missing or behind the vault. Everyone's money shows as waiting, so it also happens for a moment after each `approve`, until the new list is online.
 - A withdrawal of several payments goes to one address, so those transfers can be linked.
-- A first read asks for the logs one piece after another. With 10,000 blocks in each, that is some 43 requests for each day since the vault was deployed on Base, which has a block every 0.2 seconds. In about ten days it won't fit in the two minutes a read has. The next read carries on, but the app says meanwhile that there is no connection.
-- Every refresh opens all the envelopes again.
+- A first read takes 9 requests for each day since the vault was deployed on Base, which has a block every 0.2 seconds. The public node started to refuse requests after some 650 in 25 seconds, so a vault of a few months needs the history service for a first visit. Coming back doesn't.
+- Times of the reads and of the repeated check aren't measured on the reference phone.
 - An address written all in one case has no checksum, so only its length is checked.
 - The app can't tell whether an address belongs to another wallet of the same person. It only knows its own and the ones used since the page opened.
 - The language and the covered balance aren't remembered, because nothing about the person is stored.
@@ -54,6 +57,6 @@
 
 - Try the design with recipients, and with TalkBack on the reference phone.
 - Keys with a public setup record, [#92](https://github.com/galeonprotocol/galeon/issues/92). The test keys are a download that expires after 90 days.
-- Faster first reads, before they outgrow the two minutes.
+- First reads of an old vault from a history service.
 - The run on mobile data, with the download time.
 - Restore and receive links.

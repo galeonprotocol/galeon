@@ -27,7 +27,7 @@ export const deployment: Deployment | undefined = {
     startBlock: 79860830,
     readTag: 'latest',
     rpcUrl: 'https://base-sepolia-rpc.publicnode.com',
-    logRange: 10000,
+    logRange: 50000,
     approvalsUrl: '/approvals.json',
     senderUrl: 'https://galeon-relay-testnet.up.railway.app',
   },

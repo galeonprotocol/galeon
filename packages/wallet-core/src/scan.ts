@@ -17,6 +17,7 @@ import { type Note, NO_SOURCE, nullifier, precommitment, sameSource } from './no
 import { type EnvelopeOpener, checkOpener, localOpener } from './opener.js'
 import { type HistoryIndex, eventKey, historyReason, indexHistory } from './history-index.js'
 import { type Canonical, digest } from './transcript.js'
+import { PrefixCache, withoutAdmits } from './trees.js'
 import { fastestX25519 } from './x25519.js'
 
 /** Where an envelope sits: its event and output slot. */
@@ -175,12 +176,32 @@ export async function defaultOpener(): Promise<EnvelopeOpener> {
   return localOpener(await fastestX25519())
 }
 
+type SetAside = { readonly kind: 'set aside'; readonly reason: string }
+
 interface Pending {
   readonly e: OperationEvent
   readonly slot: number
   /** Index into the open jobs, or the reason the header was set aside. */
-  readonly job: number | { readonly kind: 'set aside'; readonly reason: string }
+  readonly job: number | SetAside
 }
+
+/** An envelope's plaintext, `null` if it was not for this key, or why its header was set aside. */
+interface Opened extends Omit<Pending, 'job'> {
+  readonly result: { readonly kind: 'opened'; readonly pt: Uint8Array | null } | SetAside
+}
+
+/** What a scan worked out from public events and one wallet's key. */
+interface Scanned {
+  readonly index: HistoryIndex
+  readonly opened: readonly Opened[]
+}
+
+/** In memory only, like the keys, and gone with them. */
+const scanned = new WeakMap<WalletKeys, PrefixCache<Scanned>>()
+/** What came out of it, for a scan without other accounts or a second source. */
+const results = new WeakMap<Scanned, ScanResult>()
+/** By commitment, because the same notes are summed up again and again. */
+const nullifiers = new WeakMap<WalletKeys, Map<bigint, bigint>>()
 
 /** Checks every header and lists the envelopes to open, in event order. */
 function collect(keys: WalletKeys, log: readonly WalletEvent[]) {
@@ -200,7 +221,67 @@ function collect(keys: WalletKeys, log: readonly WalletEvent[]) {
   return { pending, jobs }
 }
 
-/** Opens every envelope addressed to `keys`. Envelopes for other keys are skipped silently. */
+function joined<T>(
+  before: ReadonlyMap<string, readonly T[]>,
+  more: ReadonlyMap<string, readonly T[]>
+): ReadonlyMap<string, readonly T[]> {
+  const all = new Map(before)
+  for (const [key, list] of more) all.set(key, [...(all.get(key) ?? []), ...list])
+  return all
+}
+
+/** Opens the envelopes of `log` with an opener that passed its test. */
+async function openLog(
+  keys: WalletKeys,
+  log: readonly WalletEvent[],
+  given?: EnvelopeOpener
+): Promise<Opened[]> {
+  const { pending, jobs } = collect(keys, log)
+  const opener = given ?? (await defaultOpener())
+  await checkOpener(opener, keys.view)
+  const opened = await opener.openAll(keys.view, jobs)
+  check(opened.length === jobs.length, 'opener')
+  return pending.map(({ e, slot, job }) => ({
+    ...{ e, slot },
+    result: typeof job === 'number' ? { kind: 'opened', pt: opened[job] } : job,
+  }))
+}
+
+/**
+ * Opens and indexes what this wallet hasn't yet. With an opener of the caller's own nothing is kept,
+ * because only that opener can answer for what it opened.
+ */
+async function openOnce(
+  keys: WalletKeys,
+  log: readonly WalletEvent[],
+  given?: EnvelopeOpener
+): Promise<Scanned> {
+  if (given) return { index: indexHistory(keys, log), opened: await openLog(keys, log, given) }
+  const cache = scanned.get(keys) ?? new PrefixCache<Scanned>()
+  scanned.set(keys, cache)
+  const events = withoutAdmits(log)
+  const known = cache.find(events)
+  const rest = events.slice(known?.events.length ?? 0)
+  if (known && !rest.length) return known.value
+  const [index, opened] = [indexHistory(keys, rest), await openLog(keys, rest)]
+  const before = known?.value
+  const all = before
+    ? {
+        index: {
+          deposits: joined(before.index.deposits, index.deposits),
+          receipts: joined(before.index.receipts, index.receipts),
+        },
+        opened: [...before.opened, ...opened],
+      }
+    : { index, opened }
+  cache.keep(events, all)
+  return all
+}
+
+/**
+ * Opens every envelope addressed to `keys`. Envelopes for other keys are skipped silently. Those
+ * that an earlier scan with these keys opened aren't opened again, if their events are frozen.
+ */
 export async function scan(
   keys: WalletKeys,
   log: readonly WalletEvent[],
@@ -208,21 +289,21 @@ export async function scan(
 ): Promise<ScanResult> {
   const own = new Set([keys.owner, ...(options.accounts ?? [])])
   const disputed = options.disputed ?? new Set<string>()
-  const cx: ScanContext = { index: indexHistory(keys, log), keys, own, disputed }
   await checkViewingKey(keys.view)
-  const { pending, jobs } = collect(keys, log)
-  const opener = options.opener ?? (await defaultOpener())
-  await checkOpener(opener, keys.view)
-  const opened = await opener.openAll(keys.view, jobs)
-  check(opened.length === jobs.length, 'opener')
+  const work = await openOnce(keys, log, options.opener)
+  const plain = own.size === 1 && !disputed.size
+  const before = plain && results.get(work)
+  if (before) return before
+  const { index, opened } = work
+  const cx: ScanContext = { index, keys, own, disputed }
   const found: FoundNote[] = []
   const setAside: SetAsideEnvelope[] = []
   const byCommitment = new Map<bigint, FoundNote>()
   const nk = keys.nk
-  for (const { e, slot, job } of pending) {
+  for (const { e, slot, result } of opened) {
     const at = { height: e.height, tx: e.tx, index: e.index, slot }
-    const out = typeof job === 'number' ? settle(() => classify(cx, e, slot, opened[job])) : job
-    const mine = typeof job === 'number'
+    const mine = result.kind === 'opened'
+    const out = mine ? settle(() => classify(cx, e, slot, result.pt)) : result
     if (out.kind === 'set aside') setAside.push({ at, reason: out.reason, mine })
     if (out.kind !== 'note') continue
     const cm = e.outputs[slot].cm
@@ -235,7 +316,9 @@ export async function scan(
     found.push(f)
     byCommitment.set(cm, f)
   }
-  return { found, notes: found.map((f) => f.note), setAside }
+  const result = { found, notes: found.map((f) => f.note), setAside }
+  if (plain) results.set(work, result)
+  return result
 }
 
 /**
@@ -306,8 +389,11 @@ export function summarize(
 ): WalletSummary {
   const published = new Set(spentNullifiers(log))
   const nk = keys.nk
+  const known = nullifiers.get(keys) ?? new Map<bigint, bigint>()
+  nullifiers.set(keys, known)
   const rows = found.map(({ note, commitment, provenance }) => {
-    const nf = nullifier(nk, commitment)
+    const nf = known.get(commitment) ?? nullifier(nk, commitment)
+    known.set(commitment, nf)
     return { commitment, nullifier: nf, spent: published.has(nf), note, provenance }
   })
   const balance = rows.reduce((sum, r) => (r.spent ? sum : sum + r.note.value), 0n)

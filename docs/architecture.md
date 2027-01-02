@@ -158,14 +158,49 @@ service and the node are never given a way to spend it. This depends on two thin
 - **No server before it is needed.** Each one is something else to secure, pay for and
   watch.
 
+### What the device keeps
+
+The app stores two things, and both are public:
+
+- **The circuit files**, in Cache Storage. The [prover's README](../packages/prover/README.md#files-on-the-device)
+  has the details.
+- **A copy of the vault's logs**, in an IndexedDB database named after the chain and the vault. It has
+  the logs as the node gives them to anyone and the block they end at. No owner, address, note,
+  language or balance is marked as belonging to the person on this device. Whoever looks at the device
+  learns that the app was opened and when it last was, give or take three hours, and not which wallet was used.
+
+The rules for that copy:
+
+- Only blocks that the node calls finalized go in, and only after the whole history matched the
+  vault's summary.
+- It ends at a multiple of 50,000 blocks, and so does each piece of it. So it is the same on every
+  device that got that far and doesn't list earlier visits, and people who come back ask the node for
+  the same blocks as others who were there in those three hours.
+- What comes out goes through the checks of a node's answer, then its last block has to be in the chain,
+  and then the whole history has to match the vault's summary. A digest of each piece finds damage in
+  the fields that the summary doesn't cover. It doesn't stop someone who can write to the device.
+- A copy that is damaged, from another vault, ahead of the chain or on another branch isn't used. The
+  app reads everything from the node, and replaces the copy once that read is checked. So one wrong
+  answer can't destroy a good copy.
+- What a node said about a finalized block isn't asked for again. For what the summary doesn't cover,
+  the app trusts its node with or without a copy.
+- When only what came after the copy is wrong, such as a block that the chain dropped, the app goes back
+  to the last settled blocks and not to the start.
+- The app never needs it. Without storage, or without room, it reads from the node as before.
+- It asks for persistent storage only in browsers that decide without asking the person.
+
 ### Where the first version stops
 
 - **Approvals.** A vault takes up to 262,144 approved deposits. In today's format that
   list would be a file of about 20 MB, too much for a low-end device to download each
   time. The approval service has to publish it in parts.
-- **History.** The app stores only the public circuit files, so each time it opens it reads every event of
-  its vault, and that gets slower as the vault fills. With 10,000
-  blocks in each request, that is 43 requests for each day since the vault was deployed.
+- **History.** The first time a device opens the app, it reads every event of its vault, and that gets
+  slower as the vault ages. With 50,000 blocks in each request, that is 9 requests for each day since
+  the vault was deployed, four at a time. After that the device keeps
+  [a copy](#what-the-device-keeps) and asks only for what is new. The public node refuses whoever asks
+  too much. That happened after some 650 requests in 25 seconds, which is the history of some two months.
+  The app then waits and goes on, but a first visit to a vault of several months needs the history
+  service.
 - **The relay in memory.** The relay can keep its records in memory or in a database. In
   memory it has to run as one process, and a restart forgets the day's spending total
   and the calls it paid for.

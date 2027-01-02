@@ -13,7 +13,7 @@ import {
 } from './progress.js'
 import { type ReplayState, newReplay, rebuildReplay, replayDigest, replayEvent } from './replay.js'
 import { type Canonical, same } from './transcript.js'
-import { Trees, rootOf } from './trees.js'
+import { PrefixCache, Trees, rootOf, sharedTrees } from './trees.js'
 
 /** Sizes and roots of the trees and a running hash of the spent set at the end of a range. */
 export type Snapshot = {
@@ -82,7 +82,7 @@ export interface VerifyOptions {
 }
 
 export interface Verified {
-  /** Trees at the end of the log. */
+  /** Trees at the end of the log. Other logs may share them: read them, never change them. */
   readonly trees: Trees
   /** Index of the first event this run checked: 0 unless it resumed. */
   readonly resumedFrom: number
@@ -99,6 +99,37 @@ export function validateHistory(config: VaultConfig, log: readonly WalletEvent[]
   return s.trees
 }
 
+const replayed = new PrefixCache<{ readonly config: VaultConfig; readonly state: ReplayState }>()
+
+const copyOf = (s: ReplayState): ReplayState => ({
+  ...s,
+  txs: new Set(s.txs),
+  spent: new Set(s.spent),
+})
+
+/**
+ * Checks every event for the final-state check. Events that an earlier check of the same vault went
+ * through in the same order aren't gone through again. The approvals at the end always are, because
+ * they move when something new comes before them.
+ */
+function replayOnce(c: VaultConfig, log: readonly WalletEvent[]): void {
+  let end = log.length
+  while (end > 0 && log[end - 1].kind === 'admit') end--
+  const events = log.slice(0, end)
+  const found = replayed.find(events)
+  const known = found && same({ ...found.value.config }, { ...c }) ? found : undefined
+  const start = known?.events.length ?? 0
+  let s = known ? known.value.state : newReplay('final-state')
+  const replay = (from: number, to: number): void => {
+    if (from === to) return
+    s = copyOf(s)
+    for (let i = from; i < to; i++) replayEvent(c, s, log[i], log[i - 1])
+  }
+  replay(start, end)
+  if (start < end) replayed.keep(events, { config: c, state: s })
+  replay(end, log.length)
+}
+
 /** Checks the history, by default against the vault's final state, saving progress as it goes. */
 export async function verifyHistory(
   config: VaultConfig,
@@ -110,6 +141,12 @@ export async function verifyHistory(
   check(mode === 'full' || mode === 'final-state', 'check mode')
   check(mode === 'full' || options.finalState, 'final state')
   const store = options.progress
+  if (mode === 'final-state' && !store) {
+    replayOnce(c, log)
+    const trees = sharedTrees(log)
+    checkFinalState(trees, log, options.finalState as VaultState)
+    return { trees, resumedFrom: 0 }
+  }
   const every = Math.max(1, Math.floor(options.every ?? 1000))
   const { s, start, ...resumed } = await resume(c, log, mode, store)
   let prefix = store ? resumed.prefix : null
@@ -123,7 +160,7 @@ export async function verifyHistory(
     }
   }
   if (mode === 'full') return { trees: s.trees, resumedFrom: start }
-  const trees = Trees.of(log)
+  const trees = sharedTrees(log)
   checkFinalState(trees, log, options.finalState as VaultState)
   return { trees, resumedFrom: start }
 }
