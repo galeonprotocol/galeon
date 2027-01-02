@@ -50,6 +50,21 @@ export async function screenReader({ open, texts }) {
   await whole()
 
   await tap(texts.start.create)
+  await screen(texts.words.title)
+  await whole()
+  const words = await page.locator('.words strong').allTextContents()
+  await tap(texts.words.copied)
+  await app.answer(words.map(() => 'zzz'))
+  for (const time of ['first', 'second']) {
+    await said()
+    await tap(texts.words.confirm)
+    await page.waitForTimeout(50)
+    await says(texts.words.wrong('', true).split('. ')[1])
+    const field = page.getByRole('textbox').first()
+    assert.equal(await field.getAttribute('aria-describedby'), 'problem', time)
+  }
+  await app.answer(words)
+  await tap(texts.words.confirm)
   await page.getByText(texts.home.empty).waitFor()
   const approve = await app.paid()
   await approve()

@@ -21,16 +21,17 @@ export const en: Texts = {
     otherLanguage: 'Español',
   },
   exit: {
-    title: 'Exit and lose | this wallet?',
-    body: 'This page deletes the keys. The test money stays on the network, | and nobody can take it out again.',
-    stay: 'Stay',
-    leave: 'Exit and delete',
+    title: 'Close | the wallet?',
+    body: 'Your 12 words | open it again, | here or on another device. Have them with you | before you close it: nobody else | can give them to you.',
+    stay: 'Stay here',
+    leave: 'Close the wallet',
   },
   help: {
     title: 'Help',
     close: 'Got it',
     start: 'This is a test | and the money is not real. You can tap anything | without risk.',
-    home: 'USDC is digital money | meant to always be worth | one dollar. Keep this page open: | if you close or reload it, | you lose this wallet and its test money.',
+    home: 'USDC is digital money | meant to always be worth | one dollar. If you close or reload this page, | you come back to your wallet | with your 12 words.',
+    words: words.help,
     withdraw:
       'An address is like | an account number. If you use a new one each time, | it is harder to tell | that the withdrawals are yours.',
     wait: 'Your phone prepares the withdrawal | itself, so it takes | a few seconds. The keys to your money | never leave it.',
@@ -57,8 +58,8 @@ export const en: Texts = {
   },
   start: {
     title: 'Receive money | in private',
-    body: 'It is simple: a payment arrives | and you withdraw it. Each time you open it, | the test starts fresh.',
-    create: 'Start',
+    body: 'It is simple: a payment arrives | and you withdraw it.',
+    create: 'Create a wallet',
   },
   home: {
     title: 'Your balance',
@@ -123,9 +124,9 @@ export const en: Texts = {
     warning: 'Everyone will see forever | who paid you, how much | and your address.',
     changeWarning:
       'Everyone will see forever | the amount, your address | and that the withdrawal | it was left from | was yours. They can work out | who paid you.',
-    stays: 'You can’t move it later. Close the page | and it is lost.',
+    stays: 'It stays in your address. This app | cannot move it yet.',
     needs: 'To send it, your address | needs a little test ETH.',
-    done: 'The money is | in your address, | where everyone can see it. This test | cannot move it, | and when you close the page it is lost.',
+    done: 'The money is | in your address, | where everyone can see it. This app | cannot move it yet. Keep your 12 words.',
   },
   wait: {
     create: 'Creating | your wallet',
@@ -158,7 +159,7 @@ export const en: Texts = {
     unchecked: 'We could not check | that the network still has them on record.',
     restUnknown: 'We still have to find out | what happened to the rest.',
     keepOpen:
-      'Finding out can take | about an hour. If you close the page, | you lose this wallet.',
+      'Finding out can take | about an hour. If you close the page, | come back with your 12 words | and wait an hour | before another withdrawal.',
     retry: 'Try again',
     check: 'Check now',
   },

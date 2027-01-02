@@ -14,6 +14,7 @@
 - Test vectors that a vault contract can run too, in `test/vectors`: hashes, registrations, trees, envelopes, contexts, signals, at least one real proof per circuit, and 40 calls to refuse. The values that aren't proofs come from an independent calculation in Python. No contract has run them yet.
 - Public exits (`ExitEvent`) mark a note as spent. Empty deposits, repeated notes and oversized or replaced key records no longer stop a scan.
 - The terms of a public return and the transaction with which the owner sends it. The signature that lets someone else send it is missing.
+- `readPhrase` reads 12 words as people type them, in Spanish or English, and says what is wrong with them as a value, never in an error.
 - Restore of keys that were registered more than once.
 - A decryption engine that breaks during a scan is an error, not an empty wallet.
 - A reader for the files of the [history service](../../apps/history/README.md), for both of its streams, which checks every hash, count and place and can compare the events with the vault's summary. The app doesn't use it yet.

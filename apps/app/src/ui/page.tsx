@@ -61,7 +61,7 @@ function Help({ topic, closed }: { topic: Topic; closed: () => void }) {
           <Text text={answer} />
         </details>
       ))}
-      {/* In its own tab, because leaving this page deletes the wallet. */}
+      {/* In its own tab, because leaving this page closes the wallet. */}
       <a
         href={SITE}
         target="_blank"

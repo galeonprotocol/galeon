@@ -85,6 +85,9 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
   const page = await context.newPage()
   page.setDefaultTimeout(120_000)
   const messages = []
+  /** Everything the page asked for, with what it sent. */
+  const requests = []
+  page.on('request', (r) => requests.push(`${r.url()} ${r.postData() ?? ''}`))
   const cut = /ERR_INTERNET_DISCONNECTED/
   page.on('console', (m) => cut.test(m.text()) || messages.push(m.text()))
   page.on('pageerror', (e) => messages.push(String(e)))
@@ -171,6 +174,34 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
     const address = await page.getByText(/^0x[0-9a-f]{40}$/).textContent()
     return pay(host, address, value)
   }
+  /** Makes a wallet as a person with paper does. Returns its words. */
+  const create = async () => {
+    await tap(t.start.create)
+    await screen(t.words.title)
+    const words = await page.locator('.words strong').allTextContents()
+    assert.equal(words.length, 12)
+    await tap(t.words.copied)
+    await answer(words)
+    await tap(t.words.confirm)
+    return words
+  }
+  /** Writes the words the app asks for. */
+  const answer = async (words) => {
+    await screen(t.words.checkTitle)
+    const fields = page.getByRole('textbox')
+    assert.equal(await fields.count(), 3)
+    for (const field of await fields.all()) {
+      await field.fill(words[Number((await field.getAttribute('name')).split('-')[1]) - 1])
+    }
+  }
+  /** Comes back with these words, from the first screen. */
+  const comeBack = async (words) => {
+    await screen(t.start.title)
+    await tap(t.words.comeBack)
+    await screen(t.words.restoreTitle)
+    await page.getByRole('textbox').fill(words)
+    await tap(t.words.open)
+  }
   const funded = async () => fund(host, await page.getByText(WHOLE).textContent())
   return {
     context,
@@ -189,14 +220,18 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
     review,
     withdrawAll,
     paid,
+    create,
+    answer,
+    comeBack,
+    requests,
     t,
   }
 }
 
-/** From the first screen to an approved payment. */
-async function receive({ page, screen, tap, balance, paid, t }) {
+/** From the first screen to an approved payment. Returns the words of the wallet. */
+async function receive({ page, screen, create, balance, paid, t }) {
   await screen(t.start.title)
-  await tap(t.start.create)
+  const words = await create()
   await screen(t.home.title)
   await page.getByText(t.home.empty).waitFor()
   await screen(t.home.title)
@@ -207,6 +242,7 @@ async function receive({ page, screen, tap, balance, paid, t }) {
   await page.getByText(t.home.ready).waitFor()
   assert.equal(await page.getByText(t.usdc('75')).count(), 0, 'the balance starts covered')
   await balance('75')
+  return words
 }
 
 async function withdrawPart(app) {
@@ -468,6 +504,34 @@ async function storesOnly(page, files) {
   }))
   assert.deepEqual(kept, { others: [], found: wanted })
 }
+
+const bare = (word) => word.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+/**
+ * Whether two words of the phrase are next to each other in the address, the title, the page, its
+ * fields, what it logged or what it sent. One alone can be there by chance, such as "method".
+ */
+async function hasWords({ page, messages, requests }, words) {
+  const places = await page.evaluate(() => {
+    const { document, location, history, NodeFilter } = globalThis
+    const values = [...document.querySelectorAll('input, textarea')].map((e) => e.value)
+    const texts = []
+    const walker = document.createTreeWalker(document, NodeFilter.SHOW_TEXT)
+    while (walker.nextNode()) texts.push(walker.currentNode.data)
+    return [
+      ...[location.href, document.title, JSON.stringify(history.state)],
+      // Between two words there is a number, as in the list, or nothing, as in the fields.
+      ...[values.join('\n'), texts.join('\n'), document.documentElement.outerHTML],
+    ]
+  })
+  // Spaces and accents of an address come encoded.
+  const decode = (x) =>
+    x.replace(/(%[0-9a-f]{2})+/gi, (code) => Buffer.from(code.replaceAll('%', ''), 'hex'))
+  const text = [...places, ...messages, ...requests].map((x) => bare(decode(x))).join('\n')
+  const pairs = words.slice(1).map((word, i) => `${bare(words[i])}[^a-z]+${bare(word)}`)
+  return new RegExp(`\\b(${pairs.join('|')})\\b`).test(text)
+}
+const keepsSecret = async (app, words) =>
+  assert.equal(await hasWords(app, words), false, 'a word got out')
 const WITHDRAWAL = ['transact_1x1.wasm', 'transact_1x1.zkey']
 const RETURN = ['ragequit.wasm', 'ragequit.zkey']
 
@@ -484,14 +548,15 @@ function pagesAsked(page) {
 
 /**
  * The page was closed and is opened again. The files and the public logs are still there, and the
- * wallet isn't.
+ * words bring the wallet back.
  */
 async function nextVisit() {
   const first = await open()
-  await receive(first)
+  const words = await receive(first)
   await first.withdrawAll('75')
   await first.screen(texts.done.title)
   await storesOnly(first.page, WITHDRAWAL)
+  await keepsSecret(first, words)
   await first.page.close()
   const asked = []
   let logs = []
@@ -509,14 +574,161 @@ async function nextVisit() {
     undefined,
     first
   )
-  await receive(second) // it starts from the first screen, with a new wallet
+  await second.comeBack(words.join(' '))
+  await second.screen(texts.home.title)
+  await second.page.getByText(texts.home.empty).waitFor()
+  await (
+    await second.paid()
+  )()
+  await second.balance('75')
   await second.withdrawAll('75')
   await second.screen(texts.done.title)
   assert.deepEqual(asked, [], 'no circuit file is downloaded again')
   assert.ok(logs.length > 0 && Math.min(...logs) > 1, 'no log is read again')
   assert.deepEqual(second.messages, [])
   await storesOnly(second.page, WITHDRAWAL)
+  await keepsSecret(second, words)
   await second.context.close()
+}
+
+/** The words as a first-time user meets them: wrong answers, another look, and a lost connection. */
+async function newWords() {
+  const app = await open()
+  const { page, screen, tap, context } = app
+  const t = texts.words
+  const registered = () => app.requests.filter((r) => r.includes('/test/relay')).length
+  await screen(texts.start.title)
+  await tap(texts.start.create)
+  await screen(t.title)
+  const list = page.locator('.words')
+  assert.equal(await list.getAttribute('translate'), 'no')
+  assert.equal(await list.getAttribute('lang'), 'es')
+  const words = await page.locator('.words strong').allTextContents()
+  assert.equal(await hasWords(app, words), true, 'the check finds words that show')
+  // All of them show together, so that nobody misses the last ones.
+  await page.setViewportSize({ width: 360, height: 800 })
+  await app.inView(list, 'the list of words')
+  await page.setViewportSize({ width: 360, height: 640 })
+  assert.equal(await page.getByRole('button', { name: texts.dock.exit }).count(), 0)
+  // The app's language changes, and the words on the paper are still right.
+  await tap(texts.dock.otherLanguage)
+  await page.locator('html[lang=en]').waitFor()
+  assert.deepEqual(await page.locator('.words strong').allTextContents(), words)
+  await tap(english.dock.otherLanguage)
+  await page.getByRole('button', { name: t.copied, exact: true }).dblclick()
+  await screen(t.checkTitle)
+  await page.waitForTimeout(600)
+  assert.equal(await page.getByRole('alert').textContent(), '', 'a second tap does no harm')
+  await keepsSecret(app, words)
+  const field = page.getByRole('textbox').first()
+  await unassisted(field)
+  await tap(t.confirm)
+  await app.alert(t.wrong('', true).split('. ')[1])
+  await app.answer(words)
+  await field.fill('zzz')
+  // The keyboard takes half of the screen, and the button has to stay above it.
+  await page.setViewportSize({ width: 360, height: 341 })
+  await page.waitForTimeout(100)
+  await app.inView(field, 'the field above the keyboard')
+  await app.inView(page.getByRole('button', { name: t.confirm }), 'the button')
+  await page.setViewportSize({ width: 360, height: 640 })
+  await tap(t.confirm)
+  await app.alert(t.wrong('', false).split('. ')[1])
+  assert.equal(await field.getAttribute('aria-invalid'), 'true')
+  await tap(t.again)
+  await screen(t.title)
+  assert.deepEqual(await page.locator('.words strong').allTextContents(), words)
+  await tap(t.copied)
+  await app.answer(words)
+  await context.setOffline(true)
+  assert.equal(registered(), 0, 'nothing is registered before the words are checked')
+  await page.getByRole('textbox').last().press('Enter')
+  await screen(t.checkedTitle)
+  await app.alert(texts.problems.offline)
+  await context.setOffline(false)
+  await tap(t.retry)
+  await screen(texts.home.title)
+  assert.equal(registered(), 1)
+  await keepsSecret(app, words)
+  await context.close()
+}
+
+/** Keyboards and browsers neither correct nor remember what is written in this field. */
+async function unassisted(field) {
+  const names = ['autocomplete', 'autocorrect', 'autocapitalize', 'spellcheck', 'translate']
+  const values = await Promise.all(names.map((name) => field.getAttribute(name)))
+  assert.deepEqual(values, ['off', 'off', 'none', 'false', 'no'])
+}
+
+/** Closes the wallet and comes back, first on the same device and then on another one in English. */
+async function comingBack() {
+  const app = await open()
+  const { page, screen, tap, context, host } = app
+  const t = texts.words
+  const words = await receive(app)
+  const address = (await page.getByText(WHOLE).textContent()).slice(2)
+  await tap(texts.home.withdraw)
+  await page.getByLabel(texts.withdraw.part).check()
+  await page.getByLabel(texts.withdraw.amount).fill('30')
+  await app.review('30')
+  await tap(texts.withdraw.submit('30'))
+  await screen(texts.done.title)
+  await tap(texts.done.close)
+  await app.balance('45')
+  await tap(texts.dock.exit)
+  await page.getByText(texts.exit.body.split('. ')[0]).waitFor()
+  await tap(texts.exit.leave)
+  // Making the wallet named it, so a question about it would show below.
+  assert.ok(app.requests.some((request) => request.includes(address)))
+  app.requests.length = 0
+
+  const typed = words.map((word, i) => `${i + 1}. ${bare(word).toUpperCase()}`)
+  await app.comeBack('')
+  await app.alert(t.empty)
+  const field = page.getByRole('textbox')
+  await unassisted(field)
+  const refused = async (text, why) => {
+    await field.fill(text)
+    await tap(t.open)
+    await app.alert(why)
+  }
+  // Enter after a word starts a new line, as in a list, and only the last one opens the wallet.
+  await field.fill('')
+  await field.pressSequentially('uno')
+  await field.press('Enter')
+  assert.equal(await field.inputValue(), 'uno\n')
+  const many = Array.from({ length: 12 }, () => 'zzz').join(' ')
+  await field.fill(many)
+  assert.equal(await hasWords(app, ['zzz', 'zzz']), true, 'the check finds words in a field')
+  await field.press('Enter')
+  await app.alert(t.more('9'))
+  await refused(typed.with(4, 'zzz').join(' '), t.unknown('5\u00a0«zzz»', false).split('. ')[0])
+  await refused(typed.slice(1).join(' '), t.count('11').split('. ')[0])
+  await refused('ábaco '.repeat(12), t.mismatch.split('. ')[0])
+  await refused('ábaco '.repeat(11) + 'abierto', t.noWallet.split('. ')[0])
+  await context.setOffline(true)
+  await refused(typed.join('\n'), t.offline.split('. ')[0])
+  await context.setOffline(false)
+  await page.getByRole('button', { name: t.open }).dblclick()
+  await screen(texts.home.title)
+  await app.balance('45')
+  // Every question until here was the same for everyone.
+  assert.ok(app.requests.length > 0)
+  for (const request of app.requests) assert.equal(request.includes(address), false, request)
+  await app.withdrawAll('45')
+  await screen(texts.done.title)
+  await storesOnly(page, WITHDRAWAL)
+  await keepsSecret(app, words)
+  await context.close()
+
+  const wide = { locale: 'en-US', viewport: { width: 1280, height: 760 } }
+  const other = await open(undefined, undefined, wide, { host })
+  await other.comeBack(words.join(' '))
+  await other.screen(english.home.title)
+  await other.page.getByText(english.home.empty).waitFor()
+  assert.equal((await other.page.getByText(WHOLE).textContent()).slice(2), address)
+  await keepsSecret(other, words)
+  await other.context.close()
 }
 
 /** The browser refuses all storage, as some do in private windows. Nobody notices. */
@@ -780,7 +992,7 @@ async function inPublic() {
   const files = []
   page.on('request', (r) => r.url().includes('/ragequit.') && files.push(r.url()))
   await screen(texts.start.title)
-  await tap(texts.start.create)
+  await app.create()
   await screen(texts.home.title)
   await page.getByText(texts.home.empty).waitFor()
   assert.equal(await page.getByRole('button', { name: texts.return.open }).count(), 0)
@@ -1003,7 +1215,9 @@ const readAloud = () => screenReader({ open, texts })
 const scenarios = [
   stalledDownload,
   journey,
+  comingBack,
   nextVisit,
+  newWords,
   noStorage,
   wrongFile,
   failedDownload,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // One open wallet: what it holds, and the steps of taking money out. Keys live only in this
-// object. Nothing of it is stored or logged, so closing the page ends the wallet.
+// object. Nothing of it is stored or logged, so only the phrase opens the wallet again.
 import {
   type Language,
   type Note,
@@ -26,6 +26,7 @@ import {
   withdrawContext,
 } from '@galeon/wallet-core'
 import { generateMnemonic } from '@scure/bip39'
+import { wordlist as english } from '@scure/bip39/wordlists/english.js'
 import { wordlist as spanish } from '@scure/bip39/wordlists/spanish.js'
 import {
   ConnectionError,
@@ -41,10 +42,14 @@ import {
   withdrawTerms,
 } from '../vault/vault.js'
 import { type Amount, type Part, choose, type Choice } from './choose.js'
+import { findWallet } from './restore.js'
 import { SMALL_PAYMENT } from './settings.js'
 
-/** A new Spanish recovery phrase of 12 words. */
-export const newPhrase = (): string => generateMnemonic(spanish)
+const LISTS = { english, spanish }
+
+/** A new recovery phrase of 12 words. */
+export const newPhrase = (language: Language = 'spanish'): string =>
+  generateMnemonic(LISTS[language])
 
 /** Seconds a withdrawal has to land. As long as the vault accepts an old state. */
 const WITHDRAW_TIME = 1800n
@@ -126,20 +131,21 @@ export class WalletSession {
   #seen: VaultHistory | undefined
   /** Notes with a public return on its way, as far as anyone knows. */
   readonly #returning = new Set<bigint>()
-  /** Every public return it tried to send, with its amount, also after one failed. */
+  /** Public returns with their amounts: every one it tried, and those the vault shows. */
   readonly #tried = new Map<bigint, bigint>()
 
   private constructor(
     vault: Vault,
     prover: Prover,
     keys: WalletKeys,
-    smallPayment: bigint,
-    sign: SignOwnerCall
+    phrase: string,
+    { language = 'spanish', smallPayment = SMALL_PAYMENT }: SessionOptions
   ) {
+    const { index } = keys
     this.#vault = vault
     this.#prover = prover
     this.#keys = keys
-    this.#sign = sign
+    this.#sign = (call) => signOwnerCall(phrase, vault.identity, call, { language, index })
     this.#smallPayment = smallPayment
   }
 
@@ -148,9 +154,10 @@ export class WalletSession {
     vault: Vault,
     prover: Prover,
     phrase: string,
-    { language = 'spanish', smallPayment = SMALL_PAYMENT }: SessionOptions = {}
+    options: SessionOptions = {}
   ): Promise<WalletSession> {
     const { identity } = vault
+    const { language = 'spanish' } = options
     const keys = await deriveKeys(phrase, identity, { language })
     let failed: unknown = new ConnectionError(true)
     try {
@@ -164,8 +171,24 @@ export class WalletSession {
     // vault can say whether these keys are registered.
     const kept = await vault.viewingKey(keys.owner).catch(() => undefined)
     if (kept !== keys.registration.pub) throw failed
-    const signCall: SignOwnerCall = (call) => signOwnerCall(phrase, identity, call, { language })
-    return new WalletSession(vault, prover, keys, smallPayment, signCall)
+    return new WalletSession(vault, prover, keys, phrase, options)
+  }
+
+  /**
+   * Opens a wallet that the vault already has, from its phrase alone. It registers nothing, and
+   * fails as `findWallet` says.
+   */
+  static async resume(
+    vault: Vault,
+    prover: Prover,
+    phrase: string,
+    options: SessionOptions = {}
+  ): Promise<WalletSession> {
+    const { keys, history } = await findWallet(vault, phrase, options.language ?? 'spanish')
+    const session = new WalletSession(vault, prover, keys, phrase, options)
+    // The next answer may come from a node that is behind, and would show less money.
+    session.#seen = history
+    return session
   }
 
   /** Public address of the wallet's owner. Whoever pays this person needs it. */
@@ -397,6 +420,10 @@ export class WalletSession {
     const change = new Set(found.filter((f) => f.change).map((f) => f.commitment))
     const { rows, spent } = summarize(this.#keys, log, found)
     for (const nullifier of spent) this.#confirmed.add(nullifier)
+    // Only the owner can have sent these, maybe before the wallet was opened again.
+    const out = new Set(log.flatMap((e) => (e.kind === 'exit' ? [e.nullifier] : [])))
+    for (const { note, nullifier } of rows)
+      if (out.has(nullifier)) this.#tried.set(nullifier, note.value)
     const held: Held[] = rows
       .filter((r) => !r.spent && r.note.value > 0n)
       .map(({ note, nullifier, commitment }) => ({
