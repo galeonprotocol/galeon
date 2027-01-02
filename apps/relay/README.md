@@ -377,7 +377,8 @@ The file names are from the root of the repository. A maintainer pastes the two 
 | `PORT`                                 | Leave out. Railway sets it                                                                                  |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`  | `120`                                                                                                       |
 
-The gas and money limits haven't been measured with the vault's calls through Pimlico. If the relay answers
+On 2 January 2027 registrations and withdrawals went through Pimlico within these limits. Their gas isn't written
+down yet, so the limits stay generous. If the relay answers
 `too_much_gas` to a normal call, raise `RELAY_MAX_GAS`.
 
 ### On Vercel

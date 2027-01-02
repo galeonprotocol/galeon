@@ -13,14 +13,14 @@
 - End-to-end tests with the real EntryPoint, Pimlico's bundler and its paymaster contract on a local chain.
 
 - Every setting for Railway and for the first test vault, and a second set of limits for a demo day. Tests start the relay with both.
-- Online on Railway since 2 January 2027, for the first test vault. It reaches the node, the vault and Pimlico.
+- Online on Railway since 2 January 2027, for the first test vault. It reaches the node, the vault and Pimlico, and that day it sent registrations and two private withdrawals from the published app, paid by Pimlico.
 
 ## Not done
 
-- No registration or withdrawal sent through Pimlico's service yet. The test for it needs a key, so it is skipped by default.
+- The automated test against Pimlico's own service needs a key, so it is skipped by default.
 - The limit by client is off. Railway's client header has to be [checked there](README.md#check-the-header-first) first.
 - Not run on Vercel. `vercel.json` and `api/relay.js` follow its documentation.
-- The relay sent the vault's calls on a local copy of Base Sepolia, paid from a test account. Their gas through Pimlico isn't measured, so the gas and money limits are placeholders.
+- The gas of the vault's calls through Pimlico isn't written down, so the gas and money limits are placeholders.
 - No security review.
 
 ## Next

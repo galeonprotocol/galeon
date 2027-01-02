@@ -5,11 +5,11 @@ and its list of approvals as one static site, `app.galeonprotocol.org`. Railway 
 Everything is for test money only.
 
 Only a maintainer does this. Paste secrets straight into the hosts, never into a file of this repository, a
-message or an issue. Steps 1 to 3 were done on 2 January 2027. The rest hasn't been tried on the real hosts yet, so correct this page as you go.
+message or an issue. Steps 1 to 7 were done on 2 January 2027, except the run on mobile data. Correct this page if something has changed.
 
 ## Before you start
 
-- The vault's public deployment record, with `status` as `finished` and `release` as 1, and its check passed. The
+- The vault's public [deployment record](deployments/base-sepolia-v1.json), with `status` as `finished` and `release` as 1, and its check passed. The
   package that checks it can be newer than the one that deployed it, but only the package that started a deployment
   can finish it.
 - A computer with this repository and what the [app's README](../apps/app/README.md#run-it) asks for: Node 26,
@@ -20,8 +20,8 @@ message or an issue. Steps 1 to 3 were done on 2 January 2027. The rest hasn't b
   a little Base Sepolia ETH, and the payer also needs some of the record's `addresses.token`, the test USDC.
 - An Android phone with Chrome 146 or later.
 
-Use one computer and one checkout for everything: the published folder and the list of approvals live there. Until
-step 8 it stays on the branch of this change, `feat/test-network-launch`. Build what the app needs:
+Use one computer and one checkout for everything: the published folder and the list of approvals live there. Build
+what the app needs:
 
 ```bash
 pnpm install --frozen-lockfile
@@ -54,7 +54,7 @@ read -rs GALEON_PAYER_KEY && export GALEON_PAYER_KEY
 ## 2. Railway: the relay
 
 1. Make an empty project with one empty service. Either connect it to this repository, on the branch
-   `feat/test-network-launch`, or upload a clean clone of the reviewed commit with `railway up`, which needs no access
+   `main`, or upload a clean clone of the reviewed commit with `railway up`, which needs no access
    to GitHub. Copy the [settings](../apps/relay/README.md#on-railway) from the relay's README.
 2. **Try the build first**, with no variables but `RAILPACK_NODE_VERSION`, because Railway picks the versions. The build
    log should name Node 26 and pnpm 12.30.1, and the relay should then stop with
@@ -185,14 +185,11 @@ Publishing replaces nothing else in the folder.
 
 ## 8. Merge
 
-1. Correct what is no longer true, in one commit: that the relay, the app and the whole flow haven't run on the real
-   hosts, a deployed vault or a phone. Those lines are in `apps/relay/README.md`, `apps/relay/PROGRESS.md`,
-   `apps/app/PROGRESS.md`, `docs/qa-plan.md` and this guide, which should then say `main` in place of the branch.
-2. Have that last commit reviewed, then merge.
-3. Change Railway's branch to `main`. If that deploys the relay again, repeat the request of step 2.
+For another vault, correct the lines that name the one before, in `README.md`, the `PROGRESS.md` files of the app and
+the relay, and the [QA plan](qa-plan.md). Add its record to `docs/deployments`, have that commit reviewed, then merge.
 
-**You see** the website say that the first version is on a test network. The app needs no new deployment.
-**Undo:** revert the merge. The app and the relay go on.
+The merge publishes the website. The app and the relay need no new deployment, and reverting the merge doesn't change
+them.
 
 ## 9. Before you invite people
 

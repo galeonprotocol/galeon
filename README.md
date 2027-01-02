@@ -4,7 +4,7 @@
 
 Galeon protects both sides of a payment: who receives and where the money goes next, with compliance built in.
 
-> **Status (December 2026).** Prototype. The first vault of the 2027 design is on Base Sepolia, a test network, with test money only, and the [launch guide](docs/launch-test-network.md) puts its app and relay online. The rest of the [design](docs/decisions/0001-2027-architecture.md), with Base as its primary network, is only partly built. The 2025 prototype is kept at the tag [`mantle-legacy-v1`](https://github.com/galeonprotocol/galeon/releases/tag/mantle-legacy-v1) and is no longer on `main`. Its contracts remain deployed on Mantle mainnet, unmaintained and unaudited, and nothing will be migrated from them. The hosted backend is paused. **Galeon's code has not been audited.** Website: [galeonprotocol.org](https://www.galeonprotocol.org).
+> **Status (January 2027).** Prototype. The first vault of the 2027 design is on Base Sepolia, a test network, with test money only ([deployment record](docs/deployments/base-sepolia-v1.json)). Its app is at [app.galeonprotocol.org](https://app.galeonprotocol.org). The rest of the [design](docs/decisions/0001-2027-architecture.md), with Base as its primary network, is only partly built. The 2025 prototype is kept at the tag [`mantle-legacy-v1`](https://github.com/galeonprotocol/galeon/releases/tag/mantle-legacy-v1) and is no longer on `main`. Its contracts remain deployed on Mantle mainnet, unmaintained and unaudited, and nothing will be migrated from them. The hosted backend is paused. **Galeon's code has not been audited.** Website: [galeonprotocol.org](https://www.galeonprotocol.org).
 
 ## Overview
 
