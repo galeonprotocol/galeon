@@ -124,7 +124,7 @@ export const HOW = {
     {
       n: '02',
       name: 'Out of reach',
-      mono: 'Shared pool · first version on a test network',
+      mono: 'Shared pool · first version working',
       line: 'Payments sit in a shared pool, and the chain stops showing which deposit paid which withdrawal.',
       text: 'Your device proves that the money came from an approved deposit without saying which one. The contract checks the proof. You can take out all or part. Matching amounts or times, or a small pool, can still hint at which one.',
     },
@@ -246,7 +246,7 @@ export const TRUST = {
     ],
   },
   qualifier:
-    'The first version is on a test network, with test money only and no audit. It cannot restore a wallet yet, and with few deposits a withdrawal can show which one paid it. Money taken out in public costs a little ETH, and this version cannot move it any further.',
+    'The first version uses only test money until an outside review is done. It cannot restore a wallet yet, and with few deposits a withdrawal can show which one paid it. Money taken out in public costs a little ETH, and this version cannot move it any further.',
   link: {
     label: 'Risks and what is not done yet',
     href: `${LINKS.design}#risks`,
