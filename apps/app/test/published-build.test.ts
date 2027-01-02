@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { type Plugin, type PluginOption, build, loadConfigFromFile } from 'vite'
 import { afterAll, describe, expect, it } from 'vitest'
 import { copyProver, needsVault, onlyAppCode, strangersIn } from '../scripts/lib/published-build.js'
-import { type Deployment, deployment } from '../src/chain/deployment.js'
+import type { Deployment } from '../src/chain/deployment.js'
 import { galeonVault } from '../src/chain/galeon-vault.js'
 import { testDeployment } from './browser/deployment.js'
 
@@ -38,8 +38,14 @@ describe('the published build', () => {
     expect(names(config.worker?.plugins?.())).toContain('only-app-code')
   })
 
-  it.skipIf(deployment !== undefined)('stops while there is no vault', async () => {
-    const run = build({ root: app, logLevel: 'silent', build: { outDir, emptyOutDir: true } })
+  it('stops while there is no vault', async () => {
+    const run = build({
+      root: app,
+      mode: 'browser-test',
+      logLevel: 'silent',
+      plugins: [needsVault(undefined)],
+      build: { outDir, emptyOutDir: true, copyPublicDir: false },
+    })
     await expect(run).rejects.toThrow('There is no vault to talk to')
   })
 

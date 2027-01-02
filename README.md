@@ -43,7 +43,7 @@ This is the 2027 design. Of its new contracts, only the [first test vault](./pac
 ```
 galeon/
 ├── apps/
-│   ├── app/                 # Recipient app in Spanish, for a test vault
+│   ├── app/                 # Recipient app in Spanish and English, for a test vault
 │   ├── relay/               # Sends people's calls to the test vault, with the gas sponsored
 │   └── site/                # Public site (galeonprotocol.org)
 ├── packages/

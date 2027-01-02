@@ -46,7 +46,7 @@ CI reports coverage without a minimum. The author gives the numbers before and a
 ## Not tested yet
 
 - **The whole flow, automatically.** It passed by hand on Base Sepolia on 2 January 2027, on a Galaxy A07, with the published app, the relay and Pimlico: one wallet, one payment and two private withdrawals. The automated tests use a double, so they don't show what the contract does.
-- **The real hosts.** Nothing checks them automatically, and the test that asks Pimlico for a price is skipped without a key. The run over mobile data is still to be done.
+- **The real hosts.** Nothing checks them automatically, and the test that asks Pimlico to price and sponsor a call is skipped without a key. The run over mobile data is still to be done.
 - **Phones in CI.** Proof times on the reference phone were [measured by hand](../packages/prover/README.md#speed-and-memory). [#28](https://github.com/galeonprotocol/galeon/issues/28) lists the phone runs that are left and will set the time budget. The times with the circuit files stored on the phone are still to be measured, [#94](https://github.com/galeonprotocol/galeon/issues/94).
 - **Other browsers.** CI runs Chrome only. It tests the path Safari and Firefox take, snarkjs on a page without isolation, but not in those browsers.
 - **Accessibility and people.** The run in Chrome checks part of what a screen reader gets. Nobody has used the app with one on a phone, and no recipient has tried it.

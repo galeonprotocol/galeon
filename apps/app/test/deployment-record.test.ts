@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { networkFrom, withVault } from '../scripts/lib/deployment-record.js'
-import { type Deployment, deployed } from '../src/chain/deployment.js'
+import { type Deployment, deployed, deployment } from '../src/chain/deployment.js'
 import { galeonVault } from '../src/chain/galeon-vault.js'
 
 const address = (byte: string) => '0x' + byte.repeat(20)
@@ -21,6 +21,17 @@ const other = (change: object) => () => networkFrom({ ...record, ...change }, RE
 const at = (change: object) => other({ addresses: { ...record.addresses, ...change } })
 
 describe('the settings from a deployment record', () => {
+  it('are the ones the app has, from the public record of the vault it uses', () => {
+    const root = join(import.meta.dirname, '..')
+    const source = readFileSync(join(root, 'src/chain/deployment.ts'), 'utf8')
+    const file = join(root, '../../docs/deployments/base-sepolia-v1.json')
+    const network = networkFrom(
+      JSON.parse(readFileSync(file, 'utf8')),
+      String(deployment!.network.senderUrl)
+    )
+    expect(withVault(source, network)).toBe(source)
+  })
+
   it('takes the proxy, which also keeps the owner records', () => {
     expect(networkFrom(record, RELAY)).toEqual({
       ...{ chain: 84532, vault: address('11'), token: address('22'), keystore: address('11') },
