@@ -14,8 +14,8 @@
     "@next/eslint-plugin-next": "^16.5.3",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-prettier": "^5.5.7",
-    "globals": "^17.15.0",
-    "typescript-eslint": "^8.76.0"
+    "globals": "^17.15.1",
+    "typescript-eslint": "^8.79.0"
   },
   "peerDependencies": {
     "eslint": "^10.0.0",

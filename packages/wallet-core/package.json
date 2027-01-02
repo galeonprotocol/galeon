@@ -29,7 +29,7 @@
   },
   "dependencies": {
     "@hpke/chacha20poly1305": "1.8.1",
-    "@hpke/core": "1.10.1",
+    "@hpke/core": "1.11.0",
     "@hpke/dhkem-x25519": "1.8.1",
     "@noble/ciphers": "2.5.0",
     "@noble/curves": "2.5.0",
@@ -37,7 +37,7 @@
     "@scure/bip32": "2.5.0",
     "@scure/bip39": "2.5.0",
     "@zk-kit/lean-imt": "2.2.5",
-    "libsodium-wrappers": "0.8.4",
+    "libsodium-wrappers": "0.9.0",
     "micro-eth-signer": "0.21.0",
     "poseidon-bls12381": "1.0.2"
   },
@@ -46,9 +46,9 @@
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.1.2",
     "tsup": "9.0.0",
-    "tsx": "4.23.16",
+    "tsx": "4.23.18",
     "typescript": "6.0.3",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }
