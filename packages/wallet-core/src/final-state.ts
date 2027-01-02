@@ -30,13 +30,14 @@ export interface VaultState {
   readonly deliveries: RunningHash
 }
 
-const START = new Uint8Array(32)
+/** Where both running hashes start. */
+export const NO_HASH: RunningHash = Object.freeze({ count: 0, running: toHex(new Uint8Array(32)) })
 
-/** The vault's running hash of spent nullifiers. */
-export function spentHash(nullifiers: readonly bigint[]): RunningHash {
-  let h: Uint8Array = START
+/** The vault's running hash of spent nullifiers, from the start or going on from `before`. */
+export function spentHash(nullifiers: readonly bigint[], before = NO_HASH): RunningHash {
+  let h = fromHex(before.running)
   for (const x of nullifiers) h = taggedHash('spent', h, x)
-  return { count: nullifiers.length, running: toHex(h) }
+  return { count: before.count + nullifiers.length, running: toHex(h) }
 }
 
 /**
@@ -47,10 +48,13 @@ export function spentHash(nullifiers: readonly bigint[]): RunningHash {
 const envelopeHash = (text: string): Uint8Array =>
   keccak(/^([0-9a-f]{2})*$/.test(text) ? fromHex(text) : utf8ToBytes(text))
 
-/** The vault's running hash of outputs. It catches an envelope that is missing or altered. */
-export function deliveredHash(log: readonly WalletEvent[]): RunningHash {
-  let h: Uint8Array = START
-  let count = 0
+/**
+ * The vault's running hash of outputs, from the start or going on from `before`. It catches an
+ * envelope that is missing or altered.
+ */
+export function deliveredHash(log: readonly WalletEvent[], before = NO_HASH): RunningHash {
+  let h = fromHex(before.running)
+  let { count } = before
   for (const e of operations(log)) {
     e.outputs.forEach(({ leaf, cm }, slot) => {
       check(typeof e.envelopes[slot] === 'string', 'output count')

@@ -105,6 +105,7 @@ pnpm test         # Run tests
 | [Stealth](./packages/stealth)                       | ERC-5564 scheme 1, not audited              |
 | [App](./apps/app)                                   | For a test network only, not reviewed       |
 | [Relay](./apps/relay)                               | For a test network only, not audited        |
+| [History service](./apps/history)                   | Built, not online or used by the app        |
 | [Site](./apps/site)                                 | Public site                                 |
 | `packages/eslint-config`                            | Shared tooling                              |
 

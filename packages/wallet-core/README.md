@@ -29,6 +29,7 @@ Chain, vault, token and version are always passed in. Nothing is global.
 | `envelope`, `opener`    | Envelope header, HPKE seal and open and every rejection; batch opening in this thread or on workers              |
 | `events`                | Neutral event shapes, the `EventSource` interface and an in-memory source                                        |
 | `history`, `trees`      | Replay of finalized events, the keystore, association set and state trees, snapshots, saved restore progress     |
+| `history-reader`        | Reader for the files of the [history service](../../apps/history/README.md), one at a time and checked           |
 | `scan`, `restore`       | Note discovery, balance and spent set, owner and rotation recovery, two-source restore                           |
 | `calls`, `registration` | What a deposit or withdrawal proof binds to, and the owner's signature that registers keys (EIP-712)             |
 | `public-return`         | The terms of a public return, and the owner's signature on a transaction to the vault                            |

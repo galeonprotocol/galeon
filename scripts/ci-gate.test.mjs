@@ -12,6 +12,7 @@ const jobs = [
   'test-circuits',
   'test-contracts',
   'test-relay',
+  'test-history',
   'test-site',
   'proofs',
 ]

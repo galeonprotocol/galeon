@@ -12,6 +12,7 @@ galeon/
 │   ├── site/                # Public site (exists)
 │   ├── app/                 # Recipient wallet (exists)
 │   ├── relay/               # Sends calls with the gas sponsored (exists)
+│   ├── history/             # Serves the vault's public events in files (exists)
 │   └── dashboard/           # Organization dashboard (planned)
 ├── packages/
 │   ├── wallet-core/         # Wallet logic (exists)
@@ -45,6 +46,12 @@ galeon/
   convenience and people can go around it. Its
   [README](../apps/relay/README.md) says what the relay, the bundler and the
   paymaster can each see.
+
+- **`apps/history`** publishes the vault's public events in fixed files, the same for
+  everyone, so that a low-end device doesn't have to read the chain from the start. It
+  takes no question about a person, and nobody needs it to get money out. It is built and
+  tested, and neither online nor used by the app. Its
+  [README](../apps/history/README.md) says what it learns and what it could fake.
 
 ### Rules for the MVP
 

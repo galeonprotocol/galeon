@@ -15,6 +15,7 @@
 - The terms of a public return and the transaction with which the owner sends it. The signature that lets someone else send it is missing.
 - Restore of keys that were registered more than once.
 - A decryption engine that breaks during a scan is an error, not an empty wallet.
+- A reader for the files of the [history service](../../apps/history/README.md), for both of its streams, which checks every hash, count and place and can compare the events with the vault's summary. The app doesn't use it yet.
 
 ## Next
 
