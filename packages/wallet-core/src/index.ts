@@ -27,6 +27,7 @@ export {
   signOwnerCall,
 } from './public-return.js'
 export { type Language, phraseLanguage } from './phrase.js'
+export { encodeCode, decodeCode } from './code.js'
 export {
   type Registration,
   type DeriveOptions,

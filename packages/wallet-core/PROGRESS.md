@@ -14,6 +14,7 @@
 - Public exits (`ExitEvent`) mark a note as spent. Empty deposits, repeated notes and oversized or replaced key records no longer stop a scan.
 - The terms of a public return and the transaction with which the owner sends it. The signature that lets someone else send it is missing.
 - Restore of keys that were registered more than once.
+- The code a person shares to get paid, in `src/code.ts`: bech32m with a prefix for each network. Tested with values from an independent calculation in Python, and with every single-character mistake in them.
 - A decryption engine that breaks during a scan is an error, not an empty wallet.
 
 ## Next

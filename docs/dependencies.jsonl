@@ -336,7 +336,7 @@
 {"id":"ethers@6.13.5","license":"MIT","flags":["MIT"],"prod":["@galeon/app","@galeon/prover","@galeon/wallet-core"],"dev":["@galeon/circuits"]}
 {"id":"eventemitter3@5.0.1","license":"MIT","flags":["MIT"],"prod":["@galeon/relay"],"dev":[]}
 {"id":"expect-type@1.4.0","license":"Apache-2.0","flags":[],"prod":[],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/stealth","@galeon/wallet-core"]}
-{"id":"fast-check@5.0.1","license":"MIT","flags":["MIT"],"prod":[],"dev":["@galeon/stealth"]}
+{"id":"fast-check@5.0.1","license":"MIT","flags":["MIT"],"prod":[],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/stealth","@galeon/wallet-core"]}
 {"id":"fast-deep-equal@3.1.3","license":"MIT","flags":["MIT"],"prod":["@galeon/eslint-config"],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/site","@galeon/stealth","@galeon/wallet-core","galeon"]}
 {"id":"fast-diff@1.3.0","license":"Apache-2.0","flags":[],"prod":["@galeon/eslint-config"],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/site","@galeon/stealth","@galeon/wallet-core","galeon"]}
 {"id":"fast-glob@3.3.1","license":"MIT","flags":["MIT"],"prod":["@galeon/eslint-config"],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/site","@galeon/stealth","@galeon/wallet-core","galeon"]}
@@ -456,8 +456,9 @@
 {"id":"prettier-plugin-tailwindcss@0.8.1","license":"MIT","flags":["MIT"],"prod":[],"dev":["galeon"]}
 {"id":"prettier@3.10.3","license":"MIT","flags":["MIT"],"prod":["@galeon/eslint-config"],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/site","@galeon/stealth","@galeon/wallet-core","galeon"]}
 {"id":"punycode@2.3.1","license":"MIT","flags":["MIT"],"prod":["@galeon/eslint-config"],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/site","@galeon/stealth","@galeon/wallet-core","galeon"]}
-{"id":"pure-rand@8.4.2","license":"MIT","flags":["MIT"],"prod":[],"dev":["@galeon/stealth"]}
+{"id":"pure-rand@8.4.2","license":"MIT","flags":["MIT"],"prod":[],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/stealth","@galeon/wallet-core"]}
 {"id":"qified@0.10.1","license":"MIT","flags":["MIT"],"prod":["@galeon/eslint-config"],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/site","@galeon/stealth","@galeon/wallet-core","galeon"]}
+{"id":"qr@0.7.2","license":"(MIT OR Apache-2.0)","flags":["MIT"],"prod":["@galeon/app"],"dev":[]}
 {"id":"queue-microtask@1.2.3","license":"MIT","flags":["MIT"],"prod":["@galeon/eslint-config"],"dev":["@galeon/app","@galeon/circuits","@galeon/prover","@galeon/relay","@galeon/site","@galeon/stealth","@galeon/wallet-core","galeon"]}
 {"id":"r1csfile@0.0.49","license":"GPL-3.0","flags":["GPL-family"],"prod":["@galeon/app","@galeon/circuits","@galeon/prover"],"dev":[]}
 {"id":"react-dom@19.3.1","license":"MIT","flags":["MIT"],"prod":["@galeon/site"],"dev":[]}
