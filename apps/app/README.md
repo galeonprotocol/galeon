@@ -91,11 +91,11 @@ The vault is deployed with the public half of that seed. `organisation key` prin
 
 ```bash
 pnpm --filter @galeon/app organisation last
-pnpm --filter @galeon/app organisation pay 0x… 75
+pnpm --filter @galeon/app organisation pay galeontest1… 75
 pnpm --filter @galeon/app organisation approve 0x…
 ```
 
-`last` prints the address that registered most recently. Anyone can register, so compare it with the code on the person's phone before paying it. `pay` prints the transaction that `approve` needs. If a payment may have gone through without an answer, the script says so and names the transaction. Look it up before paying again.
+`last` prints the code of whoever registered most recently. Anyone can register, so compare all of it with the code on the person's screen before paying it. `pay` takes the code and refuses one with a mistake or for another network. For now it also takes an address, which has no check if it is written all in one case. `pay` prints the transaction that `approve` needs. If a payment may have gone through without an answer, the script says so and names the transaction. Look it up before paying again.
 
 `approve` writes the list of approvals to `apps/app/approvals.json`, and `preview` serves it. It stops if that list doesn't start with the approvals the vault already has, because publishing it would undo them. Only one `approve` runs at a time.
 
@@ -174,6 +174,24 @@ Vite builds the app into static files, because it has no server and no pages to 
 - A withdrawal is done only when the vault shows it, whatever the sender answered. With `latest`, the chain can still drop its block, and then the money is back in the balance. With `readTag` set to `safe` or `finalized` that takes many minutes, and until then the app says it doesn't know.
 - The circuit files, about 29 MB, start to download once the wallet is created, and the screen doesn't wait for them. If that fails before a withdrawal needs them, the withdrawal downloads them. A withdrawal already waiting for them stops, and trying again downloads them. A slow download carries on while data keeps coming. After 30 seconds without any, it is tried once more, and then the withdrawal stops with the money in place. The files stay in the browser's storage for the next visit, and are checked each time they are read. If the browser has no room or blocks storage, they are gone when the page closes. The [prover's README](../../packages/prover/README.md#files-on-the-device) has the details.
 - A circuit file with the wrong hash is refused, and the money stays in the balance. The hashes are fixed when the app is built.
+
+## Getting paid and the activity
+
+- The person shares a code, not an address. Ordinary wallets refuse it, because money sent to the address itself stays outside the vault. [wallet-core](../../packages/wallet-core/README.md#code-to-get-paid) has the format.
+- The code contains the owner's address, so whoever has it can see on the chain when that address registered, its public returns and what was sent straight to it. Payments into the vault and private withdrawals don't name it.
+- [qr](https://github.com/paulmillr/qr) draws the code on the device. It has no dependencies, and its licence is MIT or Apache 2.0.
+- The activity comes from the vault's history, so nothing is stored. What came in less what went out is always the balance. A withdrawal from several payments is several entries, because the chain has them as separate transfers and nothing says they belong together.
+- A receipt shared as text has the transaction's hash and no link, because messaging apps open links to preview them.
+
+Three questions aren't answered by the vault's events or its summary:
+
+| Question                                          | How it is asked                                                                                                                                                                   |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Money at the person's own address                 | The balances of everyone registered, through [Multicall3](https://www.multicall3.com), every five minutes, and after any public return in the vault. Every open app asks the same |
+| The time of a public return                       | The blocks of the newest 50 public returns in the vault, whoever made them, as soon as the app reads them and on any screen. Each has to have the hash that its event names       |
+| Whether the address has ETH, and its registration | By the person's own address, as before: when they create the wallet and when they take a payment back in the open                                                                 |
+
+`src/wallet/public-reads.ts` has the first two. With more than 2,000 people registered, the first isn't asked, because asking about some of them would say more about who asks.
 
 ## Taking a payment back in the open
 

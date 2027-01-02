@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { inspect } from 'node:util'
-import { Trees, vaultStateOf } from '@galeon/wallet-core'
+import { Trees, encodeCode, vaultStateOf } from '@galeon/wallet-core'
 import { Transaction, addr } from 'micro-eth-signer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Account } from '../src/chain/account.js'
@@ -13,6 +13,7 @@ import {
   approvalsJson,
   checkNetwork,
   commands,
+  payee,
   readApprovals,
   vaultApprovals,
 } from '../scripts/lib/commands.js'
@@ -347,6 +348,38 @@ describe('checking a deployment', () => {
       return owner ? record(result, { registered: true }) : result
     }
     await expect(early({}, somebody)).rejects.toThrow('owner record')
+  })
+})
+
+describe('who to pay', () => {
+  const owner = BigInt('0x90f8bf6a479f320ead074411a4b0e7944ea8c9c1')
+  const TEST = 84532n
+  const code = encodeCode(owner, TEST)
+
+  it('comes from the code on the screen, and for now from an address', async () => {
+    const { chain, run } = await organisation()
+    const app = new App({ vault: chain.connect(), prover }, () => {})
+    await app.create()
+    expect(payee(app.code!, VAULT.chain)).toBe(await run.lastOwner())
+    expect(payee(app.address!, VAULT.chain)).toBe(await run.lastOwner())
+    for (const text of [code, ` ${code}\n`]) expect(payee(text, TEST)).toBe(owner)
+  })
+
+  it('is nobody if something is wrong with it, and it says what', () => {
+    const swapped = code.slice(0, -1) + (code.endsWith('q') ? 'p' : 'q')
+    for (const text of [
+      '',
+      'ana',
+      swapped,
+      code.slice(0, -1),
+      code + 'q',
+      `${code.slice(0, 9)} ${code.slice(9)}`,
+    ])
+      expect(() => payee(text, TEST)).toThrow('has a mistake or a part is missing')
+    expect(() => payee(encodeCode(owner, 8453n), TEST)).toThrow('another network')
+    for (const text of ['0x', '0x12', '0x' + '0'.repeat(40), hexAddress(owner).replace('b', 'B')])
+      expect(() => payee(text, TEST)).toThrow('not complete or has a mistake')
+    expect(() => payee(code, 1n)).toThrow('code chain')
   })
 })
 

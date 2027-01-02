@@ -73,12 +73,27 @@ function News({ state: { wallet } }: { state: AppState }) {
   )
 }
 
+/** Money that went straight to the person's address. The amount is covered with the balance. */
+function Outside({ state: { outside }, shown }: { state: AppState; shown: boolean }) {
+  const { texts, money } = useUi()
+  const t = texts.receive
+  if (!outside) return null
+  return (
+    <div class="outside">
+      <Text strong text={shown ? t.outsideOf(money(outside)) : t.outside} />
+      <Text text={t.outsideWhy} />
+      <Text text={t.outsideNext} />
+    </div>
+  )
+}
+
 interface HomeProps {
   readonly app: App
   readonly state: AppState
   readonly screen: Extract<Screen, { name: 'home' }>
 }
 
+/** One main action: to send the money there is, or to get some. The rest stays quiet. */
 function Actions({ app, state, screen }: HomeProps) {
   const { texts } = useUi()
   const t = texts.home
@@ -86,11 +101,18 @@ function Actions({ app, state, screen }: HomeProps) {
   // Money that isn't approved has only this way out.
   const canReturn = !problem && !state.outdated && state.wallet.balance > state.wallet.available
   const canWithdraw = !problem && !state.outdated && state.wallet.available > 0n
+  // While the balance is read, nobody knows which one it will be, so neither takes its place.
+  const receiveFirst = !problem && !state.outdated && !canWithdraw
   return (
     <>
       {problem && <Button onClick={() => app.home()} text={t.check} />}
       {canWithdraw && <Button onClick={() => app.openWithdraw()} text={t.withdraw} />}
+      {receiveFirst && <Button onClick={() => app.openReceive()} text={texts.receive.open} />}
       {canReturn && <Button quiet onClick={() => void app.openReturn()} text={texts.return.open} />}
+      {!receiveFirst && (
+        <Button quiet half onClick={() => app.openReceive()} text={texts.receive.open} />
+      )}
+      <Button quiet half onClick={() => app.openActivity()} text={texts.activity.open} />
     </>
   )
 }
@@ -127,10 +149,7 @@ export function Home({ app, state, screen }: HomeProps) {
       {known && state.wallet.setAside > 0 && <Text text={t.setAside} />}
       {problem && <Text text={t.outdated} />}
       <Alert problem={problem} />
-      <div>
-        <Text text={t.address} />
-        <p class="code">{app.address}</p>
-      </div>
+      <Outside {...{ state }} shown={shown || (known && balance === 0n)} />
     </Page>
   )
 }

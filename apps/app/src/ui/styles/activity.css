@@ -1,0 +1,40 @@
+/* The list of what came in and went out, and the receipt of each. */
+.entries {
+  list-style: none;
+}
+.entries li + li {
+  border-top: 1px solid var(--rule);
+}
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 16px;
+  align-items: baseline;
+  width: 100%;
+  min-height: 72px;
+  align-content: center;
+  padding: 14px 0;
+  line-height: 1.2;
+  text-align: left;
+}
+.entry .sum {
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.entry .detail {
+  grid-column: 1 / -1;
+  color: var(--ink-2);
+  font-size: 1rem;
+}
+.lookup {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.lookup .link {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+}

@@ -3,15 +3,19 @@ import type { CircuitFiles } from '@galeon/prover'
 import { render } from 'preact'
 import { App, type AppState } from './app/app.js'
 import { connect } from './chain/connect.js'
-import { deployment } from './chain/deployment.js'
+import { deployed, deployment } from './chain/deployment.js'
+import { Rpc, httpTransport } from './chain/rpc.js'
 import { cannotStart, Root } from './ui/screens.js'
 import { pickLanguage } from './ui/texts/index.js'
+import { publicReads } from './wallet/public-reads.js'
 import '@fontsource/atkinson-hyperlegible-next/latin-400.css'
 import '@fontsource/atkinson-hyperlegible-next/latin-600.css'
 import './ui/styles/base.css'
 import './ui/styles/withdraw.css'
 import './ui/styles/screens.css'
 import './ui/styles/wide.css'
+import './ui/styles/receive.css'
+import './ui/styles/activity.css'
 
 /** Addresses and hashes of the files the proofs need, fixed when the app is built. */
 declare const __CIRCUIT_FILES__: Record<'transact_1x1' | 'ragequit', CircuitFiles>
@@ -39,7 +43,10 @@ async function start(): Promise<void> {
     root.dataset.engine = services.prover.engine // for the browser test and for checking a phone
     if (app) render(<Root {...{ app, state, language, leave }} />, root)
   }
-  const opened = new App(services, draw)
+  const { network } = deployed(deployment)
+  const rpc = new Rpc(httpTransport(network.rpcUrl), network.logRange)
+  const reads = publicReads(rpc, network.identity.token)
+  const opened = new App({ ...services, reads }, draw)
   app = opened
   root.replaceChildren() // the loading message
   draw(opened.state)

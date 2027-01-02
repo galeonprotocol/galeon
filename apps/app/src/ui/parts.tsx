@@ -10,12 +10,14 @@ interface ButtonProps {
   readonly text: string
   readonly onClick: () => void
   readonly quiet?: boolean
+  /** Shares its line with another one, where both fit. */
+  readonly half?: boolean
 }
 
-export const Button = ({ text, onClick, quiet = false }: ButtonProps) => (
+export const Button = ({ text, onClick, quiet = false, half = false }: ButtonProps) => (
   <button
     type="button"
-    class={quiet ? 'quiet' : 'main'}
+    class={[quiet ? 'quiet' : 'main', half && 'half'].filter(Boolean).join(' ')}
     onClick={onClick}
     // Holding Enter would press it again and again, also after it turns into another button.
     onKeyDown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()}

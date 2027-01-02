@@ -27,6 +27,10 @@
 - One command writes a deployed vault into `src/chain/deployment.ts`, from the public record of its deployment.
 - A CI job with the published test keys of `packages/circuits`, the ones the vault verifies with.
 
+- Getting paid: a code that ordinary wallets refuse, with Copy, Share where the device has a share sheet, and a QR code drawn on the device. The browser test reads the drawing back.
+- Home has one main action, to withdraw when there is money and to get paid otherwise. Getting paid and the activity are one tap away.
+- The activity, rebuilt from the vault's history, with a receipt for each entry. Tested with real proofs through a payment, its approval, a part, several payments at once and a public return, and that the same words give the same list.
+- Money that went straight to the person's address shows on home, apart from the balance. The app asks the node for the balances of everyone registered at once, in the same words for every person. Tested against a double of Multicall3.
 - Online at [app.galeonprotocol.org](https://app.galeonprotocol.org) since 2 January 2027, with the first test vault. That day the whole flow passed on a Galaxy A07: a wallet in 5 seconds, a payment of 5 USDC, and private withdrawals of 2 and 3 USDC in 18 and 14 seconds. 14 and 10 of those were the proof. The person paid no gas.
 
 ## Not done
@@ -34,6 +38,11 @@
 - No automated test runs the contract's own code.
 - The vault's `paused` and `switchedOff` flags aren't read. The first vault never sets them.
 - A public return through the relay. The person's address needs ETH, which people don't have.
+- The destination of a private withdrawal in the activity. The vault's event names it, but the history the app reads drops it. The receipt says so and points to the explorer.
+- The app checks the money at the person's address every five minutes and after any public return in the vault, and not at all with more than 2,000 people registered.
+- The time of a public return shows a moment later than the rest, and only for the newest 50 in the vault.
+- While the list of approvals can't be read, the activity shows approved payments as being checked, like home.
+- No camera reads the QR code yet, neither in the app nor in the script that pays. Not tried with a phone's camera.
 - Moving money out of the person's own address. The app can't, so what a public return puts there is lost when the page closes.
 - Restore.
 - The app doesn't say so when the approvals list is missing or behind the vault. Everyone's money shows as waiting, so it also happens for a moment after each `approve`, until the new list is online.
@@ -56,4 +65,4 @@
 - Keys with a public setup record, [#92](https://github.com/galeonprotocol/galeon/issues/92). The test keys are a download that expires after 90 days.
 - Faster first reads, before they outgrow the two minutes.
 - The run on mobile data, with the download time.
-- Restore and receive links.
+- Restore.

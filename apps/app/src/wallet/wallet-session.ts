@@ -40,7 +40,9 @@ import {
   neverSent,
   withdrawTerms,
 } from '../vault/vault.js'
+import { type Activity, activityOf } from './activity.js'
 import { type Amount, type Part, choose, type Choice } from './choose.js'
+import { type PublicReads, heldOutside, learnTimes } from './public-reads.js'
 import { SMALL_PAYMENT } from './settings.js'
 
 /** A new Spanish recovery phrase of 12 words. */
@@ -76,6 +78,8 @@ export interface WalletView {
   readonly notes: readonly (Choice & Pick<Held, 'change' | 'returning'>)[]
   /** Public returns of this wallet that the vault shows. The money is at the owner's address. */
   readonly returned: readonly Part[]
+  /** What came in and what went out, newest first. */
+  readonly activity: readonly Activity[]
 }
 
 /** A proved withdrawal, ready to send. It can be sent again without paying twice. */
@@ -128,6 +132,8 @@ export class WalletSession {
   readonly #returning = new Set<bigint>()
   /** Every public return it tried to send, with its amount, also after one failed. */
   readonly #tried = new Map<bigint, bigint>()
+  /** Times the history doesn't have, by block hash. */
+  readonly #times = new Map<string, bigint>()
 
   private constructor(
     vault: Vault,
@@ -174,7 +180,7 @@ export class WalletSession {
   }
 
   async view(): Promise<WalletView> {
-    const { log, held, payments, setAside } = await this.#load()
+    const { log, held, payments, setAside, activity } = await this.#load()
     const out = new Set(log.flatMap((e) => (e.kind === 'exit' ? [e.nullifier] : [])))
     const tried = [...this.#tried].map(([nullifier, amount]) => ({ nullifier, amount }))
     const ready = held.filter((h) => h.approved)
@@ -188,7 +194,26 @@ export class WalletSession {
         ...{ nullifier, approved, small, change, returning, note: { value } },
       })),
       returned: tried.filter((r) => out.has(r.nullifier)),
+      activity,
     }
+  }
+
+  /** Public returns in the vault so far, whoever made them. */
+  get publicReturns(): number {
+    return this.#seen?.log.filter((e) => e.kind === 'exit').length ?? 0
+  }
+
+  /**
+   * What the owner holds of the token at their own address, outside the vault. `undefined` before
+   * the first read of the vault, or if the node can't be asked without naming this person.
+   */
+  async outside(reads: PublicReads): Promise<bigint | undefined> {
+    return this.#seen && heldOutside(reads, this.#seen.log, this.owner)
+  }
+
+  /** Looks up times that the vault's history lacks. If it says there are new ones, a view has them. */
+  async learnTimes(reads: PublicReads): Promise<boolean> {
+    return this.#seen !== undefined && learnTimes(reads, this.#seen.log, this.#times)
   }
 
   /** The withdrawals it takes to pay out `amount`. Each one spends a single note. */
@@ -407,7 +432,12 @@ export class WalletSession {
         change: change.has(commitment),
         returning: this.#returning.has(nullifier),
       }))
-    return { log, held, payments, time, setAside: setAside.filter((x) => x.mine).length }
+    const activity = activityOf({
+      ...{ owner: this.owner, log, found, rows, approved },
+      timeOf: (e) => this.#times.get(e.blockHash),
+    })
+    const unusable = setAside.filter((x) => x.mine).length
+    return { log, held, payments, time, setAside: unusable, activity }
   }
 }
 

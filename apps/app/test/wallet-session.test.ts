@@ -19,7 +19,7 @@ describe('receiving', () => {
     const ana = await wallet()
     expect(await ana.view()).toEqual({
       ...{ balance: 0n, available: 0n, small: 0n, payments: [], setAside: 0, notes: [] },
-      returned: [],
+      ...{ returned: [], activity: [] },
     })
 
     const tx = await organisation.pay(ana.owner, 75n * USDC)

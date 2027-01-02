@@ -19,6 +19,7 @@ import { CallRefused, type Call, Rpc, type Transport, hexAddress } from '../../s
 import { ConnectionError, type Receipt } from '../../src/vault/vault.js'
 import { type Log, answer, callOf, logOf, proofOf, refuse } from './abi.js'
 import type { SimulatedVault } from './simulated-vault.js'
+import { MULTICALL, balancesAnswer } from './token.js'
 
 const number = (x: number) => '0x' + x.toString(16)
 const bare = (hex: unknown) => (hex as string).slice(2)
@@ -143,6 +144,10 @@ export function chainOver(
   const published = () => list?.() ?? leaves
   const receipts = new Map<string, unknown>()
   const seen: string[] = []
+  /** Money that went straight to an address, outside the vault. */
+  const straight = new Map<bigint, bigint>()
+  /** Whose balances were asked for, one list for each call. */
+  const balancesAsked: (readonly bigint[])[] = []
   const log = async () => (await vault.history()).log
 
   async function run(on: SimulatedVault, { data, from }: Pick<Call, 'data' | 'from'>) {
@@ -200,6 +205,12 @@ export function chainOver(
     { to, data, from }: { to: string; data: string; from?: string },
     block: 'latest' | { readonly blockHash: string }
   ) {
+    if (BigInt(to) === MULTICALL) {
+      const held = (x: bigint) => (straight.get(x) ?? 0n) + vault.paidTo(x)
+      const { answer: balances, asked } = balancesAnswer(identity.token, data, held)
+      balancesAsked.push(asked)
+      return balances
+    }
     // Any other address has no contract, and a node answers with nothing.
     if (BigInt(to) !== identity.vault) return '0x'
     const { name, args } = callOf(data)
@@ -318,5 +329,11 @@ export function chainOver(
     broken = typeof release === 'function' ? release : undefined
     fixed.release = release
   }
-  return { connect, transport, send, as, approve, leaves, seen, network, upgrade }
+  /** A transfer of an ordinary wallet, which the vault never sees. */
+  const sendStraight = (to: bigint, value: bigint) =>
+    void straight.set(to, (straight.get(to) ?? 0n) + value)
+  return {
+    ...{ connect, transport, send, as, approve, leaves, seen, network, upgrade },
+    ...{ sendStraight, balancesAsked },
+  }
 }

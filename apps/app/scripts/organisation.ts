@@ -3,20 +3,21 @@
 //   pnpm --filter @galeon/app organisation key
 //   pnpm --filter @galeon/app organisation check
 //   pnpm --filter @galeon/app organisation last
-//   pnpm --filter @galeon/app organisation pay <address> <amount>
+//   pnpm --filter @galeon/app organisation pay <code> <amount>
 //   pnpm --filter @galeon/app organisation approve <transaction>
 // It uses src/chain/deployment.ts and takes its test keys from the environment. `check` needs none,
 // and `key` needs only the approval seed.
 // See the README.
 import { join } from 'node:path'
-import { formatAddress, parseAddress, parseAmount } from '../src/app/format.js'
+import { encodeCode } from '@galeon/wallet-core'
+import { parseAmount } from '../src/app/format.js'
 import { deployed, deployment } from '../src/chain/deployment.js'
 import { httpTransport } from '../src/chain/rpc.js'
 import { ConnectionError } from '../src/vault/vault.js'
-import { approvalKeys, checkNetwork, commands } from './lib/commands.js'
+import { approvalKeys, checkNetwork, commands, payee } from './lib/commands.js'
 import { nodeProver } from './lib/prover.js'
 
-const usage = 'use: key, check, last, pay <address> <amount> or approve <transaction>'
+const usage = 'use: key, check, last, pay <code> <amount> or approve <transaction>'
 const root = join(import.meta.dirname, '..')
 const approvalsFile = join(root, 'approvals.json')
 
@@ -49,12 +50,17 @@ async function main([command, first, second]: string[]): Promise<void> {
     approvalSeed: secret('GALEON_APPROVAL_SEED'),
   })
   if (command === 'last') {
-    console.log(formatAddress(await run.lastOwner()))
-    console.log("Anyone can register. Compare it with the person's phone before paying.")
+    console.log(encodeCode(await run.lastOwner(), network.identity.chain))
+    console.log(
+      'Anyone can register. Compare all of it with the code the person sees before paying.'
+    )
   } else if (command === 'pay') {
-    const owner = parseAddress(first ?? '')
     const value = parseAmount(second ?? '')
-    if (!owner || !value) throw new Error(usage)
+    if (!first || !value) throw new Error(usage)
+    const { chain } = network.identity
+    const owner = payee(first, chain)
+    // An address in one case hides a mistyped digit, and its code shows it.
+    if (/^0x/i.test(first.trim())) console.error(`Paying ${encodeCode(owner, chain)}`)
     console.log('0x' + (await run.pay(owner, value)))
   } else if (command === 'approve' && first) {
     console.log((await run.approve(first)) ? 'approved' : 'not approved: unknown payer')

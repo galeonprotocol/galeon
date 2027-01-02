@@ -13,7 +13,9 @@ import { keyFile } from '../../scripts/lib/keys.ts'
 import { en } from '../../src/ui/texts/en.ts'
 import { es } from '../../src/ui/texts/es.ts'
 import { testDeployment } from './deployment.ts'
-import { fund, pay, testNetwork } from './network.ts'
+import { decodeCode } from '@galeon/wallet-core'
+import { EXPLORER, fund, pay, sendStraight, testNetwork } from './network.ts'
+import { receiveAndActivity } from './receive-activity.mjs'
 import { screenReader } from './screen-reader.mjs'
 
 /** The texts as people read them, without the marks for line breaks. */
@@ -166,16 +168,24 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
     await review(amount)
     await tap(t.withdraw.submit(amount))
   }
-  /** Pays the address on the screen. Returns what approves the payment. */
-  const paid = async (value = 75_000_000n) => {
-    const address = await page.getByText(/^0x[0-9a-f]{40}$/).textContent()
-    return pay(host, address, value)
+  /** The address in the code that the person shares. Goes to its screen and back home. */
+  const address = async () => {
+    await tap(t.receive.open)
+    await screen(t.receive.title)
+    const code = await page.locator('.groups').textContent()
+    await tap(t.dock.back)
+    await screen(t.home.title)
+    return '0x' + decodeCode(code, 31337n).toString(16).padStart(40, '0')
   }
-  const funded = async () => fund(host, await page.getByText(WHOLE).textContent())
+  /** Pays the person on the screen. Returns what approves the payment. */
+  const paid = async (value = 75_000_000n) => pay(host, await address(), value)
+  const funded = async () => fund(host, await address())
+  const straight = async (value) => sendStraight(host, await address(), value)
   return {
     context,
     host,
     funded,
+    straight,
     page,
     messages,
     screen,
@@ -922,6 +932,8 @@ async function largeText() {
 }
 
 const readAloud = () => screenReader({ open, texts })
+const gettingPaid = () =>
+  receiveAndActivity({ open, texts, receive, storesOnly, files: WITHDRAWAL, explorer: EXPLORER })
 
 /** The first one mostly waits, so it starts first. */
 const scenarios = [
@@ -942,6 +954,7 @@ const scenarios = [
   otherLanguage,
   largeText,
   readAloud,
+  gettingPaid,
 ]
 /** Each one makes proofs, so a computer with few cores can't run them all at once. */
 const together = Math.max(3, availableParallelism() - 3)
