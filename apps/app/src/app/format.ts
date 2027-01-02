@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Reads what people type, and writes amounts and addresses the way they are shown.
 import { keccak } from '@galeon/wallet-core'
-import { ADDRESS_LIMIT } from '../vault/vault.js'
 
 /** USDC has six decimals. */
 const UNIT = 1_000_000n
@@ -44,9 +43,3 @@ export function parseAddress(text: string): bigint | undefined {
 
 export const formatAddress = (address: bigint): string =>
   '0x' + address.toString(16).padStart(40, '0')
-
-/** An address nobody has used, to try a withdrawal with. Nobody holds its key. */
-export function testAddress(): bigint {
-  const bytes = crypto.getRandomValues(new Uint8Array(20))
-  return bytes.reduce((x, byte) => (x << 8n) | BigInt(byte), 0n) % ADDRESS_LIMIT
-}

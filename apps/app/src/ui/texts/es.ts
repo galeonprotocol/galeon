@@ -8,8 +8,8 @@ import { es as receive } from './receive.js'
 import { es as words } from './words.js'
 
 export const es = {
-  loading: 'Abriendo la prueba…',
-  noStart: 'Esta prueba no se pudo abrir en este navegador. Ábrala en Chrome actualizado.',
+  loading: 'Abriendo Galeon…',
+  noStart: 'Galeon no se pudo abrir en este navegador. Ábralo en Chrome actualizado.',
   testNetwork: 'Red de pruebas. No es dinero real.',
   back: 'Volver al inicio',
   usdc: (amount: string) => `${amount} USDC`,
@@ -30,23 +30,24 @@ export const es = {
   help: {
     title: 'Ayuda',
     close: 'Entendido',
-    start: 'Esta es una prueba | y el dinero no es real. Puede tocar todo | sin riesgo.',
+    start:
+      'Por ahora, Galeon funciona | en una red de pruebas, | con dinero que no es real. No envíe aquí | dinero de verdad.',
     home: 'USDC es dinero digital | que busca valer | siempre un dólar. Deje esta página abierta: | si la cierra o la recarga, | pierde esta billetera y su dinero de prueba.',
     withdraw:
-      'Una dirección es como | un número de cuenta. Si usa una nueva cada vez, | es más difícil saber | que los retiros son suyos.',
-    wait: 'Su teléfono prepara el retiro | él mismo, y por eso tarda | unos segundos. Las claves de su dinero | nunca salen de él.',
+      'Una dirección es como | un número de cuenta. Si usa una nueva cada vez, | es más difícil saber | que los envíos son suyos.',
+    wait: 'El envío se prepara | en su propio dispositivo, | y por eso tarda | unos segundos. Las claves de su dinero | nunca salen de ahí.',
     return:
-      'La revisión confirma | que el pago se puede retirar | en privado. Si no quiere esperarla, | puede sacar su dinero igual, | pero todos verán, | para siempre, | que era suyo.',
+      'Cuando termine la revisión, | podrá enviar el dinero | sin mostrar | de qué pago salió, | aunque pueden quedar pistas. Si no quiere esperar, | puede sacarlo igual, | pero todos verán, | para siempre, | que era suyo.',
     questions: [
       {
         question: '¿Quién puede ver | mi dinero?',
         answer:
-          'Su saldo está guardado | como de noche: | no se ve desde afuera. Quien le paga | sabe cuánto le envió.',
+          'Su saldo está guardado | como de noche: | no se ve desde afuera. De cada pago | se ve quién lo hizo | y cuánto envió, | pero no a quién. Quien le paga | sí sabe que es para usted.',
       },
       {
-        question: '¿Qué se ve | cuando retiro?',
+        question: '¿Qué se ve | cuando envío?',
         answer:
-          'El retiro sale a la luz: | se ven el monto, la dirección y la hora, | pero no de qué billetera salió. Aun así quedan pistas. Por ejemplo, que la use poca gente, | retirar justo lo que le pagaron, | hacerlo enseguida | o repetir la dirección.',
+          'El envío sale a la luz: | se ven el monto, la dirección y la hora, | pero no de qué pago salió. Aun así quedan pistas. Por ejemplo, que la use poca gente, | enviar justo lo que le pagaron, | hacerlo enseguida | o repetir la dirección.',
       },
     ],
     site: 'Conocer Galeon',
@@ -58,7 +59,7 @@ export const es = {
   },
   start: {
     title: 'Reciba dinero | en privado',
-    body: 'Es simple: le llega un pago | y lo retira. Cada vez que la abre, | la prueba empieza de cero.',
+    body: 'Es simple: le llega un pago | y usted lo envía | a donde quiera. Por ahora, su billetera dura | mientras esta página | esté abierta.',
     create: 'Empezar',
   },
   home: {
@@ -70,11 +71,11 @@ export const es = {
     covered: 'Saldo tapado',
     empty: 'Todavía no | le ha llegado dinero',
     emptyHint: 'Cuando llegue un pago, | lo verá aquí.',
-    reviewing: 'Estamos revisando su pago | para que lo retire en privado.',
-    returning: 'Falta confirmar | un retiro sin privacidad.',
-    ready: 'Ya puede retirar | su dinero.',
+    reviewing: 'Estamos revisando su pago. Cuando esté listo, | podrá enviarlo.',
+    returning: 'Falta confirmar | el dinero que sacó | a la vista de todos.',
+    ready: 'Ya puede enviar | su dinero.',
     partReady: 'Una parte | todavía está en revisión.',
-    withdraw: 'Retirar',
+    withdraw: 'Enviar',
     address: 'Para que le paguen, | comparta este código:',
     check: 'Revisar otra vez',
     updating: 'Actualizando | su saldo…',
@@ -85,7 +86,7 @@ export const es = {
   withdraw: {
     amountName: 'Monto',
     destinationName: 'Dirección',
-    title: '¿Cuánto | quiere retirar?',
+    title: '¿Cuánto | quiere enviar?',
     allName: 'Todo',
     all: (amount: string) => `Todo, ${amount} USDC`,
     small: (amount: string, limit: string) =>
@@ -96,67 +97,66 @@ export const es = {
     next: 'Seguir',
     nextWith: (amount: string) => `Seguir con ${amount} USDC`,
     destination: (amount: string) => `¿A dónde | envía ${amount} USDC?`,
-    destinationHint: 'Pegue la dirección | donde quiere recibirlo.',
-    made: 'Usar una inventada para la prueba',
-    filled: 'Ya hay una dirección en el campo.',
-    used: 'Ya envió dinero | a esta dirección. Si la repite, | es más fácil saber | que los retiros son suyos.',
+    destinationHint: 'Pegue la dirección | de quien lo recibe. Puede ser otra suya.',
+    where: '¿Dónde encuentro | una dirección?',
+    whereAnswer:
+      'Abra la billetera | o la plataforma de criptomonedas | donde quiere recibir el dinero. Elija recibir USDC | en la red Base | y copie la dirección. Si elige otra red, | el dinero se puede perder. Este es dinero de prueba, | así que una plataforma | no lo sumará a su cuenta.',
+    used: 'Ya envió dinero | a esta dirección. Si la repite, | es más fácil saber | que los envíos son suyos.',
     change: 'Usar otra',
     repeat: 'Repetirla',
     placeholder: 'Empieza por 0x',
     review: 'Revise | antes de enviar',
-    to: 'Llega a',
     left: 'Le quedan',
     transfers: (count: number) =>
       `Su dinero sale en ${count} envíos | a esta dirección. Cualquiera puede ver | que llegan al mismo lugar.`,
-    final: 'Un retiro | no se puede devolver.',
-    submit: (amount: string) => `Retirar ${amount} USDC`,
+    final: 'Un envío | no se puede deshacer.',
+    submit: (amount: string) => `Enviar ${amount} USDC`,
   },
   return: {
-    open: 'Retirar sin privacidad',
-    title: (amount: string) => `Retirar ${amount} USDC | sin privacidad`,
+    open: 'Sacarlo a la vista de todos',
+    title: (amount: string) => `Sacar ${amount} USDC | a la vista de todos`,
     choose: 'Elija el pago',
     waiting: 'En revisión',
     checked: 'Ya revisado',
     returning: 'Enviado, sin confirmar',
     unknown: 'Se cortó la conexión | al enviarlo.',
     again:
-      'Si no llegó, | puede intentarlo otra vez. Solo puede salir una vez, | y siempre a su dirección. Por ahora | no puede salir | con privacidad.',
+      'Si no llegó, | puede intentarlo otra vez. Solo puede salir una vez, | y siempre a su dirección. Mientras tanto, | no puede enviarlo | a otra dirección.',
     yours: 'Su dirección',
-    warning: 'Todos verán para siempre | quién le pagó, cuánto | y su dirección.',
-    changeWarning:
-      'Todos verán para siempre | el monto, su dirección | y que fue suyo el retiro | del que sobró. Pueden deducir | quién le pagó.',
     stays: 'Luego no podrá moverlo. Al cerrar la página, | se pierde.',
     needs: 'Para enviarlo, su dirección | necesita un poco de ETH de prueba.',
-    done: 'El dinero está | en su dirección, | a la vista de todos. Esta prueba | no puede moverlo, | y al cerrar la página se pierde.',
+    stoppedTitle: 'No terminamos | de sacarlo',
+    doneTitle: 'El dinero | ya está afuera',
+    done: 'El dinero está | en su dirección, | a la vista de todos. Por ahora | esta aplicación no puede moverlo, | y al cerrar la página se pierde.',
   },
   wait: {
     create: 'Creando | su billetera',
-    prepare: 'Preparando | su retiro',
-    'prepare again': 'Preparando su retiro | otra vez',
-    send: 'Enviando | su retiro',
-    check: 'Revisando | su retiro',
-    part: (part: number, parts: number) => `Envío ${part} de ${parts}.`,
+    prepare: 'Preparando | su envío',
+    'prepare again': 'Preparando su envío | otra vez',
+    send: 'Enviando | su dinero',
+    check: 'Revisando | su envío',
+    part: (part: number, parts: number) => `Parte ${part} de ${parts}.`,
     again: 'Hubo un cambio | y hay que prepararlo de nuevo. Va bien.',
     seconds: 'Son unos segundos.',
     usual: 'Suele tardar | unos 10 segundos. Deje la pantalla abierta.',
-    slow: 'En este teléfono | tarda un poco más. Va bien, | deje la pantalla abierta.',
+    slow: 'Está tardando | un poco más. Va bien, | deje la pantalla abierta.',
   },
   done: {
-    title: 'Retiro listo',
+    title: 'Envío listo',
     to: 'Se envió a',
     close: 'Listo',
   },
   stopped: {
-    title: 'El retiro | no ha terminado',
-    unknownTitle: 'No sabemos | si el retiro salió',
+    title: 'El envío | no ha terminado',
+    unknownTitle: 'No sabemos | si el dinero salió',
     nothingSent: 'No se envió nada. Su dinero | sigue en su saldo.',
     partSent: (sent: string, amount: string) => `Ya se enviaron ${sent} de ${amount} USDC.`,
     restKept: 'El resto | sigue en su saldo.',
-    unsureTitle: 'Falta confirmar | el retiro',
+    unsureTitle: 'Falta confirmar | el envío',
     unsure:
-      'Todo el dinero salió, | pero no pudimos revisar | que siga registrado en la red. No haga otro retiro todavía.',
+      'Todo el dinero salió, | pero no pudimos revisar | que siga registrado en la red. No haga otro envío todavía.',
     limited:
-      'El servicio que envía los retiros | llegó a su límite de hoy. No haga otro retiro | ni cierre esta página.',
+      'El servicio que hace los envíos | llegó a su límite de hoy. No haga otro envío | ni cierre esta página.',
     unchecked: 'No pudimos revisar | que sigan registrados en la red.',
     restUnknown: 'Falta averiguar | qué pasó con el resto.',
     keepOpen:
@@ -167,25 +167,27 @@ export const es = {
   problems: {
     amount: 'Escriba un monto, | por ejemplo 25 o 25,50.',
     'amount changed': 'Su saldo cambió. Revise el monto | y siga otra vez.',
-    'only small': 'Lo que puede retirar ahora | son pagos pequeños. Agréguelos | para retirarlos.',
+    'only small': 'Lo que puede enviar ahora | son pagos pequeños. Agréguelos | para enviarlos.',
     'needs small':
       'Para ese monto | hacen falta sus pagos pequeños. Agréguelos | o escriba un monto menor.',
     address: 'Esa dirección | no está completa | o tiene un error. Cópiela otra vez.',
     'own address': 'Esa dirección | es de esta misma billetera. Use otra.',
     'vault address': 'Esa dirección | es del sistema, no de una persona. Use otra.',
+    'account address':
+      'Esa dirección | es de una cuenta de Galeon. Todavía no se puede enviar dinero | a esas cuentas desde aquí, | porque no podrían usarlo. Pida una dirección | de otra billetera.',
     balance: 'No tiene tanto dinero. Escriba un monto menor.',
-    waiting: 'Una parte de su dinero | todavía está en revisión. Espere | o retire menos.',
+    waiting: 'Una parte de su dinero | todavía está en revisión. Espere | o envíe menos.',
     returning:
-      'Una parte de su dinero | quizá salió sin privacidad | y falta confirmarla. Retire menos.',
+      'Una parte de su dinero | quizá ya salió | a la vista de todos, | y falta confirmarla. Envíe menos.',
     'high price': 'Enviarlo | cuesta demasiado ahora. Intente más tarde.',
     offline: 'Se quedó sin internet.',
-    unknown: 'Se cortó la conexión | al enviarlo. No haga otro retiro: | primero revisamos este.',
-    expired: 'El retiro | no alcanzó a salir a tiempo.',
+    unknown: 'Se cortó la conexión | al enviarlo. No haga otro envío: | primero revisamos este.',
+    expired: 'El envío | no alcanzó a salir a tiempo.',
     changed: 'Hubo muchos cambios | mientras lo preparábamos.',
     download: 'No se pudo descargar | un archivo. Revise su internet.',
     file: 'Un archivo de la aplicación | llegó dañado | y no lo usamos.',
     spent: 'Ese dinero ya salió | de esta billetera. Revise su saldo.',
-    sender: 'El servicio | que envía los retiros | no está disponible. Intente más tarde.',
+    sender: 'El servicio | que hace los envíos | no está disponible. Intente más tarde.',
     refused:
       'La red rechazó el envío, | que gastó un poco | de su ETH de prueba. Su dinero | sigue en su saldo.',
     'no gas':
@@ -193,7 +195,7 @@ export const es = {
     create: 'No se pudo crear | la billetera. Intente otra vez.',
     update:
       'El sistema cambió | y esta aplicación todavía no | está al día. Por ahora | no se pueden crear billeteras. Intente más tarde.',
-    failed: 'Algo falló | en este teléfono. Intente otra vez.',
+    failed: 'Algo falló | en este dispositivo. Intente otra vez.',
   } satisfies Record<Problem, string>,
   words,
   receive,

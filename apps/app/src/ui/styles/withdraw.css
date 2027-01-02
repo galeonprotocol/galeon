@@ -1,4 +1,4 @@
-/* A withdrawal. */
+/* Sending money. */
 .task main {
   gap: 24px;
   padding-top: 32px;
@@ -72,10 +72,6 @@
   overflow-wrap: anywhere;
   resize: none;
 }
-.field .link {
-  margin-top: 4px;
-  font-size: 1rem;
-}
 .field.number {
   display: flex;
   gap: 12px;
@@ -109,24 +105,91 @@
   }
 }
 
-/* What a return in the open gives up. Its button comes after it, never over it. */
-.warnings {
-  display: grid;
-  gap: 16px;
-  padding: 16px;
+/* What others will see. The button comes after it, never over it. */
+.public {
+  padding: 18px 20px;
 }
-.warnings p {
+.public h2 {
+  margin-bottom: 14px;
+  font: 600 1.25rem/1.2 var(--body-font);
+  letter-spacing: -0.01em;
+  word-spacing: 0;
+}
+.public .line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+  line-height: 1.3;
+}
+.public dt {
+  color: var(--ink-2);
+}
+/* The name and whether it shows share a line, and what it says goes below. */
+.public .seen {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  font-size: 1rem;
+}
+.public .seen .icon {
+  width: 20px;
+  height: 20px;
+}
+.public .what {
+  flex-basis: 100%;
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 600;
+}
+.public .full {
+  display: block;
+}
+.public dl {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+}
+.public > p {
+  margin-top: 16px;
+}
+.caution {
   display: grid;
   grid-template-columns: 22px 1fr;
   gap: 12px;
   align-items: center;
   color: var(--ink);
 }
-.warnings p + p {
-  padding-top: 16px;
-  border-top: 1px solid var(--rule);
-}
-.page:has(.warnings) main {
+.page:has(.public) main {
   flex-basis: auto;
+  gap: 18px;
+  padding-top: 22px;
+  padding-bottom: 8px;
   overflow: visible;
+}
+
+/* A short answer under the field, closed until someone asks. */
+.where summary {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 48px;
+  color: var(--sea);
+  font-weight: 600;
+  cursor: pointer;
+}
+.where p {
+  padding: 10px 0 6px;
+}
+/* On a computer, the card and its button fit together on a common laptop. */
+@media (min-width: 860px) {
+  .page:has(.public) h1 {
+    font-size: 2.5rem;
+  }
+  .page:has(.public) .actions {
+    padding-top: 24px;
+  }
 }

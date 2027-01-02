@@ -8,6 +8,7 @@ import { WalletSession, type WalletView, newPhrase } from '../wallet/wallet-sess
 import { SMALL_PAYMENT } from '../wallet/settings.js'
 import { type Progress, Withdrawal } from '../wallet/withdrawal.js'
 import { choose } from '../wallet/choose.js'
+import { type Clue, clues, isAccount, othersBehind, roundAmount } from '../wallet/privacy.js'
 import { formatAddress, parseAddress, parseAmount } from './format.js'
 import { type Problem, problemOf } from './problem.js'
 
@@ -73,6 +74,18 @@ export interface WithdrawForm {
   /** Lets the withdrawal use the small payments too. */
   readonly small?: boolean
   readonly destination: string
+}
+
+/** What a send will look like, by the balance on the screen and the history already read. */
+export interface Preview {
+  /** How many transfers it takes. */
+  readonly transfers: number
+  /** The most other payments that could be behind it, if that is known. */
+  readonly others?: number
+  /** What ties it to a payment of this person. */
+  readonly clues: readonly Clue[]
+  /** A round amount that more payments could be behind. */
+  readonly round?: bigint
 }
 
 /** What the app needs from the outside. */
@@ -246,6 +259,9 @@ export class App {
         await this.#refresh(session)
         return refuse('amount changed', offerOf(this.#state.wallet))
       }
+      // Planning read the vault again, and the address may have registered meanwhile.
+      const wrongNow = this.destinationProblem(form.destination)
+      if (wrongNow) return refuse(wrongNow)
       this.#withdrawal = { run, destination }
     } catch (err) {
       const problem = problemOf(err)
@@ -310,16 +326,31 @@ export class App {
     if (!destination) return 'address'
     // It would tie the withdrawal to the address that people pay.
     if (destination === this.#session?.owner) return 'own address'
-    return destination === this.#services.vault.identity.vault ? 'vault address' : undefined
+    if (destination === this.#services.vault.identity.vault) return 'vault address'
+    return isAccount(this.#session?.log ?? [], destination) ? 'account address' : undefined
   }
 
-  /** How many transfers a withdrawal takes, by the balance on the screen. */
-  transfers({ amount, small }: Pick<WithdrawForm, 'amount' | 'small'>): number {
+  /** Whether this wallet already sent money to this address, as far as its history shows. */
+  sentTo(destination: bigint): boolean {
+    return this.#session?.sentTo(destination) ?? false
+  }
+
+  /** What others could work out from a send, before it goes out. It asks nobody anything. */
+  preview({ amount, small }: Pick<WithdrawForm, 'amount' | 'small'>): Preview {
     const value = amount === 'all' ? 'all' : parseAmount(amount)
+    const { wallet } = this.#state
+    const log = this.#session?.log ?? []
     try {
-      return value ? choose(this.#state.wallet.notes, value, small).length : 0
+      const split = (x: bigint | 'all') => choose(wallet.notes, x, small).map((p) => p.amount)
+      const sent = value ? split(value) : []
+      return {
+        transfers: sent.length,
+        others: othersBehind(log, sent),
+        clues: clues(wallet, sent),
+        round: roundAmount(log, wallet, sent, split),
+      }
     } catch {
-      return 0 // sending says what is wrong
+      return { transfers: 0, clues: [] } // sending says what is wrong
     }
   }
 

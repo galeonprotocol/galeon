@@ -271,7 +271,7 @@ describe('a read that is behind', () => {
       ['61', 0],
       ['x', 0],
     ] as const
-    for (const [amount, count] of cases) expect(app.transfers({ amount })).toBe(count)
+    for (const [amount, count] of cases) expect(app.preview({ amount }).transfers).toBe(count)
   })
 
   it('pays a part again if the chain dropped it before the end', async () => {

@@ -2,7 +2,7 @@
 // Builds the app and goes through it in Chrome, as a person would, against the network in
 // network.ts. Needs the download of packages/circuits and the prover's `build:wasm` and `build`.
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +13,7 @@ import { keyFile } from '../../scripts/lib/keys.ts'
 import { en } from '../../src/ui/texts/en.ts'
 import { es } from '../../src/ui/texts/es.ts'
 import { testDeployment } from './deployment.ts'
-import { fund, pay, testNetwork } from './network.ts'
+import { fund, otherAccount, pay, testNetwork } from './network.ts'
 import { screenReader } from './screen-reader.mjs'
 
 /** The texts as people read them, without the marks for line breaks. */
@@ -64,6 +64,9 @@ const direct = (route) => {
   url.hostname = '127.0.0.1'
   return { url: url.href, headers: { ...route.request().headers(), host } }
 }
+
+/** An address that nobody used before. */
+const newAddress = () => '0x' + randomBytes(20).toString('hex')
 
 let opened = 0
 
@@ -152,11 +155,20 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
     if (!(await shown.isVisible())) await tap(t.home.showLabel)
     await page.getByRole('main').getByText(t.usdc(amount), { exact: true }).waitFor()
   }
+  /** From the amount to the address. An amount that gives a clue takes a second decision. */
+  const choose = async (amount) => {
+    await tap(t.withdraw.nextWith(amount))
+    const keep = page.getByRole('button', { name: t.privacy.keep, exact: true })
+    const heading = page.getByRole('heading', { name: t.withdraw.destination(amount), exact: true })
+    await keep.or(heading).waitFor()
+    if (await keep.isVisible()) await keep.click()
+    await screen(t.withdraw.destination(amount))
+  }
   /** From the amount to the review, with what is chosen by default. */
   const review = async (amount) => {
-    await tap(t.withdraw.nextWith(amount))
-    await screen(t.withdraw.destination(amount))
-    if (!(await page.getByRole('textbox').inputValue())) await tap(t.withdraw.made)
+    await choose(amount)
+    const address = page.getByRole('textbox')
+    if (!(await address.inputValue())) await address.fill(newAddress())
     await tap(t.withdraw.next)
     await screen(t.withdraw.review)
   }
@@ -186,6 +198,7 @@ async function open(prepare = async () => {}, port = portOf(server), options = {
     seen,
     inView,
     sky,
+    choose,
     review,
     withdrawAll,
     paid,
@@ -209,7 +222,7 @@ async function receive({ page, screen, tap, balance, paid, t }) {
   await balance('75')
 }
 
-async function withdrawPart(app) {
+async function withdrawPart(app, other) {
   const { page, screen, tap } = app
   await app.sky(0)
   await tap(texts.home.withdraw)
@@ -253,7 +266,13 @@ async function withdrawPart(app) {
   await tap(texts.withdraw.next)
   await app.alert(texts.problems.address.split('. ')[0])
   await page.setViewportSize({ width, height })
-  await tap(texts.withdraw.made)
+  // Another Galeon account can't use money that arrives this way. This one is registered.
+  await page.getByRole('textbox').fill(other)
+  await tap(texts.withdraw.next)
+  for (const part of texts.problems['account address'].split('. ')) await app.alert(part)
+  await page.getByText(texts.withdraw.where).click()
+  for (const part of texts.withdraw.whereAnswer.split('. ')) await page.getByText(part).waitFor()
+  await page.getByRole('textbox').fill(newAddress())
   // The button that sends the money comes up in the same place, and the second tap must miss it.
   await page.getByRole('button', { name: texts.withdraw.next, exact: true }).dblclick()
   await screen(texts.withdraw.review)
@@ -269,6 +288,7 @@ async function withdrawPart(app) {
   await tap(texts.dock.back)
   assert.equal(await page.getByLabel(texts.withdraw.amount).inputValue(), '30,50')
   await app.review('30,50')
+  await showsWhatIsPublic(app, '30,50')
   const destination = await reviewed(page)
   await tap(texts.withdraw.submit('30,50'))
   await screen(texts.wait.prepare)
@@ -280,6 +300,35 @@ async function withdrawPart(app) {
   await tap(texts.done.close)
   await app.balance('44,50')
   return destination
+}
+
+/** The card before the button: what shows, what doesn't, and the count, all in words. */
+async function showsWhatIsPublic({ page, t }, amount) {
+  const card = page.locator('.public')
+  await card.getByRole('heading', { name: t.privacy.title }).waitFor()
+  const lines = await card.locator('.line').allInnerTexts()
+  const shown = lines.map((line) =>
+    line
+      .replaceAll('\u00a0', ' ')
+      .split(/\n+/)
+      .map((x) => x.trim())
+  )
+  const { from, deducible, origin, to, public: seen, amount: name, time } = t.privacy
+  const address = await card.getByText(WHOLE).textContent()
+  assert.deepEqual(shown, [
+    [from, deducible, origin],
+    [to, seen, address],
+    [name, seen, t.usdc(amount)],
+    [time, seen],
+  ])
+  // One payment arrived on this network, so there is no other.
+  await card.getByText(t.privacy.others(0).split('. ')[0]).waitFor()
+  await card.getByText(t.privacy.notYet).waitFor()
+  const [bottom, top] = await page.evaluate(() => {
+    const box = (x) => globalThis.document.querySelector(x).getBoundingClientRect()
+    return [box('.public').bottom, box('.actions').top]
+  })
+  assert.ok(top >= bottom, 'the button covers the card')
 }
 
 const WHOLE = /^0x[0-9a-f]{40}$/
@@ -315,6 +364,20 @@ async function cutAfterProof({ page, context }, sent = 0, meanwhile = async () =
 async function withdrawRest(app, destination) {
   const { page, screen, tap, context } = app
   await tap(texts.home.withdraw)
+  // It is all that is left of a single payment, and the app says so once.
+  const keep = page.getByRole('button', { name: texts.privacy.keep, exact: true })
+  await tap(texts.withdraw.nextWith('44,50'))
+  for (const part of [texts.privacy.everything, texts.privacy.clue]) await app.seen(part)
+  assert.equal(await page.getByText(texts.privacy.same).count(), 0)
+  await page.waitForTimeout(600) // a tap right after the warning doesn't count
+  await tap(texts.privacy.change)
+  await page.getByLabel(texts.withdraw.amount).waitFor()
+  assert.equal(await page.getByLabel(texts.withdraw.amount).inputValue(), '')
+  await page.getByLabel(texts.withdraw.all('44,50'), { exact: true }).check()
+  await tap(texts.withdraw.nextWith('44,50'))
+  await keep.click()
+  await screen(texts.withdraw.destination('44,50'))
+  await tap(texts.dock.back)
   await tap(texts.withdraw.nextWith('44,50'))
   await screen(texts.withdraw.destination('44,50'))
   // The vault refuses its own address, so the app says so before it proves anything.
@@ -325,15 +388,19 @@ async function withdrawRest(app, destination) {
   await page.getByRole('textbox').fill(destination)
   await tap(texts.withdraw.next)
   await page.getByText(texts.withdraw.used.split('. ')[0]).waitFor()
-  await tap(texts.withdraw.repeat)
-  await screen(texts.withdraw.review)
-  await tap(texts.dock.back)
-  await page.getByRole('textbox').fill(destination)
-  await tap(texts.withdraw.next)
   await page.waitForTimeout(600) // a tap right after the warning doesn't count
   await tap(texts.withdraw.change)
   assert.equal(await page.getByRole('textbox').inputValue(), '')
-  await tap(texts.withdraw.made)
+  await page.getByRole('textbox').fill(destination)
+  await tap(texts.withdraw.next)
+  await tap(texts.withdraw.repeat)
+  await screen(texts.withdraw.review)
+  // It was said once, so the same address goes on now.
+  await tap(texts.dock.back)
+  await tap(texts.withdraw.next)
+  await screen(texts.withdraw.review)
+  await tap(texts.dock.back)
+  await page.getByRole('textbox').fill(newAddress())
   await tap(texts.withdraw.next)
   await screen(texts.withdraw.review)
   assert.notEqual(await reviewed(page), destination)
@@ -474,10 +541,11 @@ async function journey() {
   const { page, messages } = app
   const keys = []
   page.on('request', (r) => r.url().endsWith('/transact_1x1.zkey') && keys.push(r.url()))
+  const other = await otherAccount(app.host)
   await receive(app)
   assert.equal(keys.length, 1, 'the download starts with the wallet')
   assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true)
-  await withdrawRest(app, await withdrawPart(app))
+  await withdrawRest(app, await withdrawPart(app, other))
   assert.equal(keys.length, 1, 'the files are downloaded once')
   assert.equal(app.marks.size, 1, `the engraving changes size: ${[...app.marks]}`)
 
@@ -650,7 +718,7 @@ async function partSent() {
   await app.balance('75')
   // What was sent went to this address, and the warning has to fit on this phone too.
   await tap(texts.home.withdraw)
-  await tap(texts.withdraw.nextWith('75'))
+  await app.choose('75')
   await tap(texts.withdraw.next)
   await app.alert(texts.problems.address.split('. ')[0])
   await page.getByRole('textbox').fill(destination)
@@ -712,14 +780,25 @@ async function inPublic() {
   await tap(texts.return.open)
   await screen(texts.return.title('75'))
   // Before anything can be confirmed, it says who will see it and that the money stays there.
-  await app.inView(page.locator('.warnings'), 'what it gives up')
-  await page.locator('.warnings').getByText(texts.return.warning).waitFor()
-  await page.locator('.warnings').getByText(texts.return.stays.split('. ')[1]).waitFor()
-  await app.inView(page.getByText(texts.return.needs), 'the line about ETH')
-  await app.inView(page.getByRole('button', { name: texts.return.open }), 'the button')
+  const card = page.locator('.public')
+  await card.getByText(texts.privacy.open.from).waitFor()
+  await card.getByText(texts.privacy.open.nothingHidden).waitFor()
+  assert.equal(await card.getByText(texts.privacy.public, { exact: true }).count(), 4)
+  assert.equal(await card.getByText(texts.privacy.hidden).count(), 0)
+  await page.getByText(texts.return.stays.split('. ')[1]).waitFor()
+  const order = await page.evaluate(() =>
+    ['.public', '.caution', '.caution + p', '.actions'].map(
+      (x) => globalThis.document.querySelector(x).getBoundingClientRect().top
+    )
+  )
+  assert.deepEqual(
+    order,
+    order.toSorted((a, b) => a - b),
+    'the button comes last'
+  )
   assert.deepEqual(files, [])
   await tap(texts.return.open)
-  await screen(texts.stopped.title)
+  await screen(texts.return.stoppedTitle)
   await app.alert(texts.problems['no gas'])
   await page.getByText(texts.stopped.nothingSent.split('. ')[0]).waitFor()
   // The whole address to send the ETH to is right there, also on the narrowest phone.
@@ -733,7 +812,7 @@ async function inPublic() {
   await screen(texts.return.title('75'))
   await page.getByText(texts.return.needs).waitFor({ state: 'detached' })
   await page.getByRole('button', { name: texts.return.open }).dblclick()
-  await screen(texts.done.title)
+  await screen(texts.return.doneTitle)
   await page.getByText(texts.return.done).waitFor()
   await page.getByText(texts.usdc('0'), { exact: true }).waitFor()
   assert.equal(new Set(files).size, files.length, 'the files are downloaded once')
@@ -764,7 +843,7 @@ async function inPublic() {
   await tap(texts.withdraw.nextWith('20'))
   await screen(texts.return.title('20'))
   const [warnings, button] = await page.evaluate(() =>
-    ['.warnings', '.actions'].map((x) => {
+    ['.caution', '.actions'].map((x) => {
       const { top, bottom } = globalThis.document.querySelector(x).getBoundingClientRect()
       return { top, bottom }
     })
@@ -773,7 +852,7 @@ async function inPublic() {
   await page.evaluate(() => (globalThis.document.documentElement.style.fontSize = ''))
   // The one that was chosen goes out, and not the first of the list.
   await tap(texts.return.open)
-  await screen(texts.done.title)
+  await screen(texts.return.doneTitle)
   await page.locator('.amount', { hasText: texts.usdc('20') }).waitFor()
   await page.locator('.row', { hasText: texts.withdraw.left + texts.usdc('75') }).waitFor()
   await storesOnly(page, [...WITHDRAWAL, ...RETURN])
@@ -803,8 +882,8 @@ async function leftover() {
   await tap(texts.return.open)
   await screen(texts.return.title('45'))
   // It also shows whose the earlier withdrawal was, so the warning is another one.
-  for (const part of texts.return.changeWarning.split('. ')) {
-    await page.locator('.warnings').getByText(part).waitFor()
+  for (const part of texts.privacy.open.fromChange.split('. ')) {
+    await page.locator('.public').getByText(part).waitFor()
   }
   let held
   await page.route('**/test/rpc', (route) => {
@@ -828,7 +907,7 @@ async function leftover() {
   await page.unroute('**/test/rpc')
   // It was only late. Home doesn't just show the money as gone, because closing the page loses it.
   await page.evaluate((body) => globalThis.fetch('/test/rpc', { method: 'POST', body }), held)
-  await screen(texts.done.title)
+  await screen(texts.return.doneTitle)
   await page.getByText(texts.return.done).waitFor()
   await tap(texts.done.close)
   await page.getByText(texts.home.empty).waitFor()

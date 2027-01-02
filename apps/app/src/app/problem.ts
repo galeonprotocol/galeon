@@ -12,6 +12,8 @@ export type Problem =
   | 'own address'
   /** The vault's address. Money sent there couldn't come out again, so the vault refuses it. */
   | 'vault address'
+  /** A registered Galeon account. The app can't move an ordinary transfer out of one. */
+  | 'account address'
   /** "All" is no longer the amount the form showed. */
   | 'amount changed'
   /** "All" leaves small payments out, and nothing else is approved. */

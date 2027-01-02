@@ -1,6 +1,6 @@
 # @galeon/app
 
-The recipient app: a person creates a wallet, receives a payment and withdraws all or part of it. It is made for low-end Android devices and speaks Spanish and English.
+The recipient app: a person creates a wallet, receives a payment and sends all or part of it to another address. The screens say "send". The code and this document also call it a withdrawal, because the money leaves the vault. It is made for low-end Android devices and speaks Spanish and English.
 
 > **For a test network only.** Every screen says so. The proofs are real, but anyone who built the proving keys could forge one. Nothing here has had a security review. Do not use it with real funds.
 
@@ -175,9 +175,32 @@ Vite builds the app into static files, because it has no server and no pages to 
 - The circuit files, about 29 MB, start to download once the wallet is created, and the screen doesn't wait for them. If that fails before a withdrawal needs them, the withdrawal downloads them. A withdrawal already waiting for them stops, and trying again downloads them. A slow download carries on while data keeps coming. After 30 seconds without any, it is tried once more, and then the withdrawal stops with the money in place. The files stay in the browser's storage for the next visit, and are checked each time they are read. If the browser has no room or blocks storage, they are gone when the page closes. The [prover's README](../../packages/prover/README.md#files-on-the-device) has the details.
 - A circuit file with the wrong hash is refused, and the money stays in the balance. The hashes are fixed when the app is built.
 
+## What others will see
+
+Before the button, a card says what a send shows. The address, the amount and the time are public. Which payment it came from isn't shown, unless the count below is zero: then the card says that it can be worked out. Each line says so in words.
+
+Under them comes a count: "At most N other payments could be the one behind this." `src/wallet/privacy.ts` works it out on the device, from the public history the app already downloaded to read the balance. Nothing is asked about the person, the amount or the address. N is the number of payments of at least that amount, or the number of approved payments if that is smaller, minus the payment itself. With several transfers it goes by the biggest one, which has the fewest.
+
+- It is a ceiling. The real number can't be higher and is usually lower, because time, amounts that match and repeated addresses rule out more, and the app can't say by how much.
+- It counts payments and not people. Several can be for one person, also for this one, and some may have left already.
+- It isn't a score, and a high number doesn't mean that a send is private. On a test network the payments are tests, so the card always adds that this won't hide anyone yet.
+- If the history lacks the payment itself, the card leaves the count out.
+
+The form warns before three things that make a send easier to trace, and offers a safer choice as the main button. Each warning shows once for the same amount or address:
+
+- The amount, or one of its transfers, is the same as a payment received.
+- Everything is being sent, and the wallet received only one payment.
+- This wallet already sent money to that address. The history that the app keeps leaves it out, but the change of each send depends on it, so the wallet can check its own history.
+
+With the first two it suggests a round amount, only if more payments could be behind the transfers it would take.
+
+It refuses the wallet's own address, which would tie the send to the person, and the vault's, which takes no transfers. It also refuses any registered Galeon account, because the app can't move ordinary transfers out of those. It knows the registrations up to its last read, and looks again when the person presses send.
+
+There is no sample address. Nobody would hold its key, so whatever was sent there would be lost. Instead, the form has a short answer on where to copy an address.
+
 ## Taking a payment back in the open
 
-A public return pays a whole payment to the person's own registered address and needs no approval. Everyone can see that the payment was theirs, so the private withdrawal stays the main way out. The app offers the return for money that isn't approved, and after a private withdrawal that stopped with nothing on its way. The screen says what will be seen before the button. For what is left of an earlier withdrawal, it also says that the return shows whose that withdrawal was.
+A public return pays a whole payment to the person's own registered address and needs no approval. Everyone can see that the payment was theirs, so the private withdrawal stays the main way out. The app offers the return for money that isn't approved, and after a private withdrawal that stopped with nothing on its way. The same card says before the button that nothing is hidden. For what is left of an earlier withdrawal, it also says that the return shows whose that withdrawal was.
 
 - The person's own account sends it and pays the gas. The vault takes the call from nobody else, so it is tried at the node first. Without enough ETH, nothing is sent. The screen says beforehand that ETH is needed, unless it knows that the address has some.
 - It is the same machine as a withdrawal, in `src/wallet/withdrawal.ts`: one call at a time, and the vault has the last word on a lost answer. Repeating a return can't do harm, because the vault takes it once and pays only this person. So the person can leave while an answer is missing, and until the vault shows it, no private withdrawal uses that payment. If the return lands later, home says that the money arrived, because closing the page loses it. The payment is free again if the transaction fails in a block, because then none before it can land either.

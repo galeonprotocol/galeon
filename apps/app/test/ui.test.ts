@@ -41,6 +41,22 @@ describe('texts', () => {
     for (const [path, text] of languages.flat()) expect(text, path).not.toMatch(words)
   })
 
+  it('speak of sending, on any device, and not of a guided test', () => {
+    const words = /retir|withdr|teléfono|phone|esta prueba|this test\b|inventad|made-up|showcase/i
+    for (const [path, text] of languages.flat()) expect(text, path).not.toMatch(words)
+  })
+
+  it('never give the privacy of a send as a score', () => {
+    for (const { privacy } of Object.values(LANGUAGES)) {
+      for (const [path, text] of all(privacy)) {
+        expect(text, path).not.toMatch(/%|\b(high|safe|anonymous|alta|segur[oa]|anónim[oa])\b/i)
+      }
+      expect(privacy.others(0)).not.toMatch(/0/)
+      expect(privacy.others(1)).toMatch(/1 other payment |otro pago /)
+      expect(privacy.others(7)).toMatch(/7 (other payments|pagos) /)
+    }
+  })
+
   it('mark phrases with single spaces', () => {
     for (const [path, text] of languages.flat()) {
       expect(plain(text), path).not.toMatch(/\||\s{2}/)
