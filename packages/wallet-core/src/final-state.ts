@@ -6,7 +6,7 @@ import { keccak, taggedHash } from './calls.js'
 import { check } from './errors.js'
 import { type WalletEvent, operations, spentNullifiers } from './events.js'
 import { type Canonical, same } from './transcript.js'
-import { type Trees, rootOf } from './trees.js'
+import { PrefixCache, type Trees, rootOf, withoutAdmits } from './trees.js'
 
 export interface TreeState {
   readonly size: number
@@ -30,13 +30,13 @@ export interface VaultState {
   readonly deliveries: RunningHash
 }
 
-const START = new Uint8Array(32)
+const START: RunningHash = Object.freeze({ count: 0, running: '00'.repeat(32) })
 
-/** The vault's running hash of spent nullifiers. */
-export function spentHash(nullifiers: readonly bigint[]): RunningHash {
-  let h: Uint8Array = START
+/** The vault's running hash of spent nullifiers, from the start or carried on from `before`. */
+export function spentHash(nullifiers: readonly bigint[], before = START): RunningHash {
+  let h = fromHex(before.running)
   for (const x of nullifiers) h = taggedHash('spent', h, x)
-  return { count: nullifiers.length, running: toHex(h) }
+  return { count: before.count + nullifiers.length, running: toHex(h) }
 }
 
 /**
@@ -47,10 +47,13 @@ export function spentHash(nullifiers: readonly bigint[]): RunningHash {
 const envelopeHash = (text: string): Uint8Array =>
   keccak(/^([0-9a-f]{2})*$/.test(text) ? fromHex(text) : utf8ToBytes(text))
 
-/** The vault's running hash of outputs. It catches an envelope that is missing or altered. */
-export function deliveredHash(log: readonly WalletEvent[]): RunningHash {
-  let h: Uint8Array = START
-  let count = 0
+/**
+ * The vault's running hash of outputs, from the start or carried on from `before`. It catches an
+ * envelope that is missing or altered.
+ */
+export function deliveredHash(log: readonly WalletEvent[], before = START): RunningHash {
+  let h = fromHex(before.running)
+  let { count } = before
   for (const e of operations(log)) {
     e.outputs.forEach(({ leaf, cm }, slot) => {
       check(typeof e.envelopes[slot] === 'string', 'output count')
@@ -61,6 +64,22 @@ export function deliveredHash(log: readonly WalletEvent[]): RunningHash {
   return { count, running: toHex(h) }
 }
 
+const hashed = new PrefixCache<Pick<VaultState, 'nullifiers' | 'deliveries'>>()
+
+/** Both running hashes of `log`, carried on from those of an earlier log that it starts with. */
+function runningHashes(log: readonly WalletEvent[]): Pick<VaultState, 'nullifiers' | 'deliveries'> {
+  const events = withoutAdmits(log)
+  const known = hashed.find(events)
+  const rest = events.slice(known?.events.length ?? 0)
+  if (known && !rest.length) return known.value
+  const value = {
+    nullifiers: spentHash(spentNullifiers(rest), known?.value.nullifiers),
+    deliveries: deliveredHash(rest, known?.value.deliveries),
+  }
+  hashed.keep(events, value)
+  return value
+}
+
 const treeState = (t: Trees['state']): TreeState => ({ size: t.size, root: rootOf(t) })
 
 /** The vault state that `log` ends in, given its trees. */
@@ -69,8 +88,7 @@ export function vaultStateOf(trees: Trees, log: readonly WalletEvent[]): VaultSt
     keystore: treeState(trees.keystore),
     asp: treeState(trees.asp),
     state: treeState(trees.state),
-    nullifiers: spentHash(spentNullifiers(log)),
-    deliveries: deliveredHash(log),
+    ...runningHashes(log),
   }
 }
 

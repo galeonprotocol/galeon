@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The few JSON-RPC calls the app makes. Every answer comes from outside, so each is checked.
 import { ConnectionError } from '../vault/vault.js'
+import { BusyError, NoAnswerError, Pace, TooLargeError, paced, refused } from './pace.js'
 
 export interface RawLog {
   readonly address: string
@@ -51,6 +52,9 @@ export const MOST_PAGES = 20_000
 
 const HEX = /^0x[0-9a-f]*$/i
 
+/** First pause after a node puts a request off, in milliseconds. */
+const PAUSE_MS = 500
+
 /** The JSON of an answer. Stops downloading one that is too long. */
 export async function readJson(response: Response, most = MOST_BYTES): Promise<unknown> {
   const reader = response.body?.getReader()
@@ -62,7 +66,7 @@ export async function readJson(response: Response, most = MOST_BYTES): Promise<u
     size += value.length
     if (size > most) {
       await reader?.cancel().catch(() => {})
-      throw new ConnectionError()
+      throw new TooLargeError()
     }
     parts.push(value)
   }
@@ -72,7 +76,7 @@ export async function readJson(response: Response, most = MOST_BYTES): Promise<u
 export function httpTransport(url: string, fetcher: typeof fetch = fetch): Transport {
   let id = 0
   return async (method, params, signal) => {
-    let reply: { result?: unknown; error?: { data?: unknown } } | null
+    let reply: { result?: unknown; error?: { data?: unknown; message?: unknown } } | null
     const limit = AbortSignal.timeout(TIMEOUT_MS)
     try {
       const response = await fetcher(url, {
@@ -81,14 +85,19 @@ export function httpTransport(url: string, fetcher: typeof fetch = fetch): Trans
         body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }),
         signal: signal ? AbortSignal.any([signal, limit]) : limit,
       })
+      if (response.status === 429) throw new BusyError()
+      if (response.status === 413) throw new TooLargeError()
       reply = (await readJson(response)) as typeof reply
-    } catch {
-      throw new ConnectionError()
+    } catch (err) {
+      if (err instanceof ConnectionError) throw err
+      // One that took too long isn't asked for again in the same read.
+      throw limit.aborted ? new ConnectionError() : new NoAnswerError()
     }
     const data = reply?.error?.data
     if (typeof data === 'string' && HEX.test(data)) throw new CallRefused(data)
-    // Limits, overload and a node that is behind all pass with time, like a bad connection.
-    if (!reply || reply.error || reply.result === undefined) throw new ConnectionError()
+    if (reply?.error) throw refused(method, reply.error)
+    // A node that is behind catches up with time, like a bad connection.
+    if (!reply || reply.result === undefined) throw new ConnectionError()
     return reply.result
   }
 }
@@ -126,6 +135,31 @@ function parseLog(x: unknown): RawLog {
   }
 }
 
+/**
+ * A list of logs as a node gives it, which should be all of `address` from `start` to `end`. In
+ * order, and with nothing in them that the app has no use for.
+ */
+export function parseLogs(found: unknown, address: bigint, start: number, end: number): RawLog[] {
+  expect(Array.isArray(found))
+  const own = hexAddress(address)
+  const logs = found.map(parseLog)
+  expect(logs.every((l) => l.address === own && l.blockNumber >= start && l.blockNumber <= end))
+  return logs.sort((a, b) => a.blockNumber - b.blockNumber || a.index - b.index)
+}
+
+/** A log in the form that `parseLogs` takes. */
+export const logJson = (log: RawLog): object => ({
+  ...{ address: log.address, topics: log.topics, data: log.data },
+  ...{ blockNumber: hexNumber(log.blockNumber), blockHash: '0x' + log.blockHash },
+  ...{ transactionHash: '0x' + log.tx, logIndex: hexNumber(log.index) },
+})
+
+/** Logs of some blocks in a row, in order. `end` is the last of those blocks. */
+export interface Page {
+  readonly end: number
+  readonly logs: readonly RawLog[]
+}
+
 /** A block. Two can have the same number, one on each branch, but never the same hash. */
 export interface Block {
   readonly number: number
@@ -135,18 +169,22 @@ export interface Block {
 }
 
 export class Rpc {
+  /** Less than `logRange` once the node refused that many. */
+  #range: number
+
   constructor(
     readonly transport: Transport,
     /** Most blocks to ask logs for in one request. */
-    readonly logRange: number
-  ) {}
+    readonly logRange: number,
+    readonly pace = new Pace(PAUSE_MS)
+  ) {
+    this.#range = logRange
+  }
 
-  /** The same node, for work that ends when `signal` does. */
+  /** The same node for one read, which ends when `signal` does. It waits when the node is busy. */
   until(signal: AbortSignal): Rpc {
-    return new Rpc(async (method, params) => {
-      expect(!signal.aborted)
-      return this.transport(method, params, signal)
-    }, this.logRange)
+    const pace = new Pace(this.pace.first)
+    return new Rpc(paced(this.transport, pace, signal), this.logRange, pace)
   }
 
   /** For everything but a trial call: a node that refuses a read has given no answer. */
@@ -183,20 +221,38 @@ export class Rpc {
     return hex(await this.transport('eth_call', [tx, 'latest']))
   }
 
-  /** Every log of `address` in `from..to`, in order. */
-  async logs(address: bigint, from: number, to: number): Promise<RawLog[]> {
-    const out: RawLog[] = []
-    const own = hexAddress(address)
-    for (let start = from; start <= to; start += this.logRange) {
-      const end = Math.min(to, start + this.logRange - 1)
-      const range = { address: own, fromBlock: hexNumber(start), toBlock: hexNumber(end) }
-      const found = await this.#ask('eth_getLogs', [range])
-      expect(Array.isArray(found))
-      const logs = found.map(parseLog)
-      expect(logs.every((l) => l.address === own && l.blockNumber >= start && l.blockNumber <= end))
-      out.push(...logs)
+  /** Every log of `address` in `from..to`, in order. A few pages are on their way at once. */
+  async *pages(address: bigint, from: number, to: number): AsyncGenerator<Page, void> {
+    const coming: Promise<Page>[] = []
+    for (let next = from; next <= to || coming.length;) {
+      while (next <= to && coming.length < this.pace.together) {
+        const end = Math.min(to, next + this.#range - 1)
+        const page = this.#page(address, next, end)
+        page.catch(() => {}) // heard when its turn comes, if an earlier one doesn't fail first
+        coming.push(page)
+        next = end + 1
+      }
+      yield await (coming.shift() as Promise<Page>)
     }
-    return out.sort((a, b) => a.blockNumber - b.blockNumber || a.index - b.index)
+  }
+
+  /** One page, in as many requests as the node makes it take. */
+  async #page(address: bigint, from: number, to: number): Promise<Page> {
+    const logs: RawLog[] = []
+    for (let start = from; start <= to;) {
+      const end = Math.min(to, start + this.#range - 1)
+      const blocks = { fromBlock: hexNumber(start), toBlock: hexNumber(end) }
+      try {
+        const found = await this.#ask('eth_getLogs', [{ address: hexAddress(address), ...blocks }])
+        logs.push(...parseLogs(found, address, start, end))
+        start = end + 1
+      } catch (err) {
+        if (!(err instanceof TooLargeError) || start === end) throw err
+        // The pages after this one start smaller too, until the next read.
+        this.#range = Math.min(this.#range, Math.ceil((end - start + 1) / 2))
+      }
+    }
+    return { end: to, logs }
   }
 
   /** What an account has, in wei. */

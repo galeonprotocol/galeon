@@ -12,8 +12,8 @@ const WANTED = { status: 'finished', network: 'base-sepolia', chainId: 84532, re
 const APP = 'https://app.galeonprotocol.org'
 /** Needs no key, and allows any site to ask. */
 const RPC_URL = 'https://base-sepolia-rpc.publicnode.com'
-/** It answered for this many blocks at once on 30 December 2026. */
-const LOG_RANGE = 10_000
+/** It answers for this many blocks at once, and for no more, as of 2 January 2027. */
+const LOG_RANGE = 50_000
 
 type Fields = Readonly<Record<string, unknown>>
 export type NetworkFile = Deployment['network']

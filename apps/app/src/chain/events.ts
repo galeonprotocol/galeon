@@ -31,7 +31,7 @@ export function walletEvents(vault: VaultIdentity, logs: readonly PlacedLog[]): 
     }
     const made = log.kind === 'keys' ? [] : notes.map((n) => n.note)
     if (log.kind !== 'keys') notes = []
-    events.push(eventOf(vault, position(vault, raw, made[0]?.time ?? 0n), log, made))
+    events.push(frozen(eventOf(vault, position(vault, raw, made[0]?.time ?? 0n), log, made)))
   }
   if (notes.length) throw new WalletError('unclaimed note')
   return events
@@ -55,6 +55,14 @@ const position = (vault: VaultIdentity, raw: RawLog, time: bigint): EventPositio
 
 /** Envelopes and keys as the wallet reads them: hex in lowercase, whatever the decoder gives. */
 const lower = (hex: string): string => hex.toLowerCase()
+
+/** Frozen with everything in it, so that the wallet can rely on what it worked out before. */
+function frozen<T extends object>(x: T): T {
+  for (const inner of Object.values(x)) {
+    if (typeof inner === 'object' && inner !== null) frozen(inner)
+  }
+  return Object.freeze(x)
+}
 
 function eventOf(
   vault: VaultIdentity,
@@ -110,5 +118,5 @@ export function approvalEvents(
     { address: '', topics: [], data: '', blockNumber: height, tx, index, blockHash },
     last.time
   )
-  return leaves.map((leaf, i) => ({ ...at, index: index + 1 + i, kind: 'admit', leaf }))
+  return leaves.map((leaf, i) => frozen({ ...at, index: index + 1 + i, kind: 'admit', leaf }))
 }

@@ -7,6 +7,7 @@
 - Keys and owner addresses that differ in every vault, bound to chain, vault address and version. Test values from an independent calculation in Python.
 - Faster restore: trees built once and cached, indexed scan, WebAssembly X25519 and workers, resumable progress, the final-state check as the default, and all deposit fields compared across sources.
 - A test open through the chosen opener before each scan.
+- Repeated checks and scans of a growing history, over frozen events, do only the work for what is new.
 - Envelope format version 2 with a KEM id: X25519 HPKE implemented, hybrid X25519 + ML-KEM and seed-key self-notes reserved and rejected (#75).
 - A prover for the `Prover` interface, in `packages/prover`.
 - The contexts of deposits and withdrawals, the running hashes of spent notes and deliveries, and the owner's registration signature, checked against values from Foundry's `cast`.

@@ -361,11 +361,63 @@ async function asksBeforeClosing({ page, screen, context }) {
   await reload
 }
 
+const LOGS = `galeon-public-logs/31337/${testDeployment.network.vault}`
+
 /**
- * Everything the browser keeps for the app is these circuit files, byte for byte as published. The
- * name of each one is its hash, and nothing else comes with it.
+ * The copy of the vault's logs is what the node tells anyone who asks, and nothing else: the same
+ * logs, with the same fields, of the same blocks.
+ */
+async function storesPublicLogs(page) {
+  const look = () =>
+    page.evaluate(async (name) => {
+      const answer = (request) =>
+        new Promise((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result)
+          request.onerror = () => reject(request.error)
+        })
+      const names = (await globalThis.indexedDB.databases()).map((x) => x.name)
+      if (!names.includes(name)) return { names, stores: [], pieces: [] }
+      const db = await answer(globalThis.indexedDB.open(name))
+      const stores = [...db.objectStoreNames]
+      const pieces = await answer(db.transaction('pieces').objectStore('pieces').getAll())
+      db.close()
+      return { names, stores, pieces }
+    }, LOGS)
+  let kept = await look()
+  for (let i = 0; i < 50 && !kept.pieces.length; i++) {
+    await page.waitForTimeout(100)
+    kept = await look()
+  }
+  const { pieces, ...rest } = kept
+  assert.deepEqual(rest, { names: [LOGS], stores: ['pieces'] })
+  assert.equal(pieces[0].from, testDeployment.network.startBlock)
+  for (const { from, to, hash, sum, logs, ...more } of pieces) {
+    assert.deepEqual(more, {})
+    assert.match(sum, /^[0-9a-f]{64}$/)
+    const ask = (method, params) =>
+      page.evaluate(
+        async (body) => {
+          const response = await globalThis.fetch('/test/rpc', { method: 'POST', body })
+          return (await response.json()).result
+        },
+        JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
+      )
+    const hex = (n) => '0x' + n.toString(16)
+    const { vault: address } = testDeployment.network
+    const range = { address, fromBlock: hex(from), toBlock: hex(to) }
+    const found = await ask('eth_getLogs', [range])
+    assert.ok(found.length > 0)
+    assert.deepEqual(JSON.parse(logs), found)
+    assert.equal('0x' + hash, (await ask('eth_getBlockByNumber', [hex(to), false])).hash)
+  }
+}
+
+/**
+ * Everything the browser keeps for the app is the copy of the public logs and these circuit files,
+ * byte for byte as published. The name of each one is its hash, and nothing else comes with it.
  */
 async function storesOnly(page, files) {
+  await storesPublicLogs(page)
   const sha256 = (name) =>
     createHash('sha256')
       .update(readFileSync(keyFile(name)))
@@ -373,14 +425,12 @@ async function storesOnly(page, files) {
   const pinned = files.map(sha256).sort()
   const look = () =>
     page.evaluate(async () => {
-      const { localStorage, sessionStorage, indexedDB, caches, document, navigator, crypto } =
-        globalThis
+      const { localStorage, sessionStorage, caches, document, navigator, crypto } = globalThis
       const folder = await navigator.storage.getDirectory()
       const workers = await navigator.serviceWorker.getRegistrations()
       const others = [
         ...Object.entries(localStorage),
         ...Object.entries(sessionStorage),
-        ...(await indexedDB.databases()).map((x) => x.name),
         ...(document.cookie ? [document.cookie] : []),
         ...(await Array.fromAsync(folder.keys())),
         ...workers.map((x) => x.scope),
@@ -414,7 +464,21 @@ async function storesOnly(page, files) {
 const WITHDRAWAL = ['transact_1x1.wasm', 'transact_1x1.zkey']
 const RETURN = ['ragequit.wasm', 'ragequit.zkey']
 
-/** The page was closed and is opened again. The files are still there, and the wallet isn't. */
+/** First block of each request for logs that a page makes. */
+function pagesAsked(page) {
+  const asked = []
+  page.on('request', (request) => {
+    if (!request.url().endsWith('/test/rpc')) return
+    const { method, params } = request.postDataJSON()
+    if (method === 'eth_getLogs') asked.push(Number(params[0].fromBlock))
+  })
+  return asked
+}
+
+/**
+ * The page was closed and is opened again. The files and the public logs are still there, and the
+ * wallet isn't.
+ */
 async function nextVisit() {
   const first = await open()
   await receive(first)
@@ -423,8 +487,10 @@ async function nextVisit() {
   await storesOnly(first.page, WITHDRAWAL)
   await first.page.close()
   const asked = []
+  let logs = []
   const second = await open(
     async (page) => {
+      logs = pagesAsked(page)
       const cdp = await first.context.newCDPSession(page)
       await cdp.send('Network.clearBrowserCache')
       await page.route('**/circuits/**', (route) => {
@@ -440,6 +506,7 @@ async function nextVisit() {
   await second.withdrawAll('75')
   await second.screen(texts.done.title)
   assert.deepEqual(asked, [], 'no circuit file is downloaded again')
+  assert.ok(logs.length > 0 && Math.min(...logs) > 1, 'no log is read again')
   assert.deepEqual(second.messages, [])
   await storesOnly(second.page, WITHDRAWAL)
   await second.context.close()
@@ -447,7 +514,9 @@ async function nextVisit() {
 
 /** The browser refuses all storage, as some do in private windows. Nobody notices. */
 async function noStorage() {
-  const blocked = `Object.defineProperty(globalThis, 'caches', { get() { throw new Error('blocked') } });`
+  const block = (name) =>
+    `Object.defineProperty(globalThis, '${name}', { get() { throw new Error('blocked') } });`
+  const blocked = block('caches') + block('indexedDB')
   let workers = 0
   const app = await open(async (page) => {
     await page.addInitScript(blocked)

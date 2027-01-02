@@ -87,6 +87,8 @@ The same keys can be registered twice. `recover` steps back from the expected ro
 
 Trees are built once per log, leaves first and each level after, and reused by `transactInputs` and `ragequitInputs` until history is appended.
 
+An app that checks and scans the same history again and again can freeze its events, with everything in them. Then `verifyHistory`, `treesOf`, `vaultStateOf` and `scan` carry on from the last log that started with the very same events, and do only the work for what came after. The result is the same as from nothing, and `test/carry-on.test.ts` compares both. Events that aren't frozen are worked through each time. What a scan keeps stays in memory and goes away with the keys. `scan` keeps nothing when it gets an `opener`, and with `accounts` it opens no envelope twice but sorts the notes again.
+
 ## Scan
 
 One envelope never stops a scan.
@@ -120,7 +122,7 @@ pnpm --filter @galeon/wallet-core lint
 pnpm --filter @galeon/wallet-core test
 ```
 
-`WALLET_LARGE=1` adds a restore test on 10,000 generated payments (minutes). `pnpm --filter @galeon/wallet-core bench:restore -- --old <path to the old src/index.ts> 1000 10000` prints restore times for the old path and each new one; it is not run in CI.
+`WALLET_LARGE=1` adds a restore test on 10,000 generated payments (minutes). `pnpm --filter @galeon/wallet-core bench:restore -- --old <path to the old src/index.ts> 1000 10000` prints restore times for the old path and each new one; it is not run in CI. `bench:check` prints the time of a repeated check and scan.
 
 The tests use a public test phrase, never for real funds: `ábaco` eleven times, then `abierto`.
 

@@ -13,6 +13,7 @@
     "dev:demo": "vite",
     "build:demo": "vite build",
     "preview": "vite preview",
+    "read-times": "tsx scripts/read-times.ts",
     "vault:use": "tsx scripts/use-vault.ts",
     "host:app": "vite build && tsx scripts/hosting.ts app",
     "host:approvals": "tsx scripts/hosting.ts approvals",

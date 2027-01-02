@@ -425,7 +425,7 @@ describe('a read', () => {
       await new Promise((done) => setTimeout(done, 4))
       return Number(fromBlock) < 100 ? chain.transport(method, params) : []
     }
-    const mine = chain.connect({ rpc: new Rpc(slow, 100), readTime: 300 })
+    const mine = chain.connect({ rpc: new Rpc(slow, 100), readTime: 120 })
     let read: VaultHistory | undefined
     while (!read && late < 20) {
       read = await mine.history().catch((err: unknown) => {
@@ -437,7 +437,7 @@ describe('a read', () => {
     expect(late).toBeGreaterThan(0)
     expect(read?.log.map((e) => e.tx)).toEqual(log.map((e) => e.tx))
     // Each try got further, and asked again for no more than it had not kept.
-    expect(asked.length).toBeLessThan(200 + 21 * late)
+    expect(asked.length).toBeLessThan(200 + 13 * late)
   })
 
   it('does not start with more requests than any vault needs', async () => {

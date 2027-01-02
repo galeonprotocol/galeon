@@ -9,7 +9,7 @@ import { walletEvents } from '../src/chain/events.js'
 import { galeonVault } from '../src/chain/galeon-vault.js'
 import { type Deployment, deployed } from '../src/chain/deployment.js'
 import { parseNetwork } from '../src/chain/network.js'
-import { CallRefused, type RawLog, Rpc, httpTransport } from '../src/chain/rpc.js'
+import { CallRefused, type Page, type RawLog, Rpc, httpTransport } from '../src/chain/rpc.js'
 import { CallReverted, NotSent, relaySender } from '../src/chain/sender.js'
 import { ConnectionError, DailyLimitError } from '../src/vault/vault.js'
 import { VAULT, refusal } from './setup.js'
@@ -155,7 +155,10 @@ describe('the node', () => {
       const at = (blockNumber: string, logIndex: string) => ({ ...log, blockNumber, logIndex })
       return [at(toBlock, '0x2'), at(toBlock, '0x1'), at(fromBlock, '0x3')]
     }, 10)
-    const found = await rpc.logs(5n, 1, 25)
+    const pages: Page[] = []
+    for await (const page of rpc.pages(5n, 1, 25)) pages.push(page)
+    expect(pages.map(({ end }) => end)).toEqual([10, 20, 25])
+    const found = pages.flatMap(({ logs }) => logs)
     expect(asked).toEqual([
       [1, 10],
       [11, 20],
@@ -180,9 +183,12 @@ describe('the node', () => {
       { data: 'zz' },
       { removed: true },
     ]) {
-      await expect(answers([{ ...log, ...change }]).logs(5n, 1, 9)).rejects.toThrow(ConnectionError)
+      const first = answers([{ ...log, ...change }])
+        .pages(5n, 1, 9)
+        .next()
+      await expect(first).rejects.toThrow(ConnectionError)
     }
-    await expect(answers({}).logs(5n, 1, 9)).rejects.toThrow(ConnectionError)
+    await expect(answers({}).pages(5n, 1, 9).next()).rejects.toThrow(ConnectionError)
     await expect(answers(null).block('latest')).rejects.toThrow(ConnectionError)
     await expect(answers('0x1').call({ to: 5n, data: '0x' })).rejects.toThrow(ConnectionError)
     await expect(answers({ status: null }).receipt('ab')).rejects.toThrow(ConnectionError)

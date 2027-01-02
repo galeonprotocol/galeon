@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { resolve } from 'node:path'
 import { addr } from 'micro-eth-signer'
-import { type Call, Rpc, httpTransport } from '../../src/chain/rpc.js'
+import { type Call, type RawLog, Rpc, httpTransport } from '../../src/chain/rpc.js'
 
 const folder = resolve(import.meta.dirname, '../../../relay')
 
@@ -45,7 +45,7 @@ export async function startRelays() {
   )
   const chain = await code.startLocalChain()
   const transport = httpTransport(chain.rpcUrl)
-  const rpc = new Rpc(transport, 10_000)
+  const rpc = new Rpc(transport, 50_000)
   const target = BigInt(chain.target)
   const servers: Server[] = []
 
@@ -85,8 +85,10 @@ export async function startRelays() {
     /** Whether each operation of this account worked, in order. */
     const operations = async () => {
       const { number } = await rpc.block('latest')
-      const logs = await rpc.logs(ENTRY_POINT, 0, number)
-      const own = logs.filter((l) => l.topics.length === 4 && BigInt(l.topics[2]) === account)
+      const own: RawLog[] = []
+      for await (const { logs } of rpc.pages(ENTRY_POINT, 0, number)) {
+        own.push(...logs.filter((l) => l.topics.length === 4 && BigInt(l.topics[2]) === account))
+      }
       return own.map((l) => BigInt('0x' + l.data.slice(66, 130)) === 1n)
     }
     const setBalance = async (value: bigint) => {

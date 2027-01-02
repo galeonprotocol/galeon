@@ -9,10 +9,27 @@ import { TIMEOUT_MS, readJson } from './rpc.js'
 export type ReadApprovals = () => Promise<readonly bigint[]>
 
 /** What the vault should hold for this list. */
-export function approvalSummary(leaves: readonly bigint[]): TreeSummary {
-  const { asp } = new Trees()
-  if (leaves.length) asp.insertMany([...leaves])
-  return { root: rootOf(asp), size: asp.size }
+export const approvalSummary = (leaves: readonly bigint[]): TreeSummary =>
+  new ApprovalTree().summary(leaves)
+
+/** Summaries of a list that grows. Only what is new in it is worked out. */
+export class ApprovalTree {
+  #leaves: readonly bigint[] = []
+  #asp = new Trees().asp
+
+  summary(leaves: readonly bigint[]): TreeSummary {
+    const known = this.#leaves
+    const starts = known.length <= leaves.length && known.every((leaf, i) => leaf === leaves[i])
+    const asp = starts ? this.#asp : new Trees().asp
+    const rest = starts ? leaves.slice(known.length) : [...leaves]
+    // Nothing is known until all of it is in the tree.
+    this.#leaves = []
+    this.#asp = new Trees().asp
+    if (rest.length) asp.insertMany(rest)
+    this.#leaves = [...leaves]
+    this.#asp = asp
+    return { root: rootOf(asp), size: asp.size }
+  }
 }
 
 export function parseApprovals(json: unknown): readonly bigint[] {

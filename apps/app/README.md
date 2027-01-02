@@ -4,7 +4,7 @@ The recipient app: a person creates a wallet, receives a payment and withdraws a
 
 > **For a test network only.** Every screen says so. The proofs are real, but anyone who built the proving keys could forge one. Nothing here has had a security review. Do not use it with real funds.
 
-Nothing about the person is stored. The browser keeps only the public circuit files, so the next visit doesn't download them again. The keys live in memory, so closing or reloading the page ends the wallet, and the browser asks before that happens. The recovery phrase is never shown, because this version can't restore a wallet from it.
+Nothing about the person is stored. The browser keeps only the public circuit files and a copy of the vault's public logs, so the next visit doesn't download them again. [architecture.md](../../docs/architecture.md#what-the-device-keeps) has the rules for that copy. The keys live in memory, so closing or reloading the page ends the wallet, and the browser asks before that happens. The recovery phrase is never shown, because this version can't restore a wallet from it.
 
 ## Run it
 
@@ -37,7 +37,7 @@ It takes only a `finished` record of release 1 on `base-sepolia`, with these val
 
 - `vault` is `addresses.vault`, the proxy, and never `addresses.vaultCode`. The record needs both, and they and the token have to differ. `keystore` is the same address, because the vault keeps the owner records.
 - `startBlock` is `deploymentBlock`, and `token`, `version` and `configId` are the record's.
-- `rpcUrl` is a public node that needs no key and answers browsers on any site. `logRange` is 10,000 blocks, which it gave at once on 30 December 2026. Base's own node gives 200.
+- `rpcUrl` is a public node that needs no key and answers browsers on any site. `logRange` is 50,000 blocks, the most it gives at once as of 2 January 2027. With a node that gives fewer, the app halves what it asks for until it gets an answer. Base's own node gives 200.
 - `approvalsUrl` is `/approvals.json`, on the app's own site, and `readTag` is `latest`.
 - `binding` is `galeonVault` of `src/chain/galeon-vault.ts`, which encodes the calls and reads the events, answers and errors with the ABI in [`packages/vault-abi`](../../packages/vault-abi/README.md).
 
@@ -56,6 +56,12 @@ It checks the chain, the vault's summary, its events and an owner record, and co
 The code behind a vault can be replaced. The vault says which release runs, and `src/chain/galeon-vault.ts` lists the ones this app was made for. With any other, nobody can create a wallet, and `check` and `pay` stop with `unknown release`. Reading and withdrawing go on. The release is asked just before a payment or a registration goes out, so an upgrade that lands in between isn't noticed.
 
 `readTag` is how settled a block must be before the app believes it: `latest`, `safe` or `finalized`. `latest` can still change, so it is for test networks only. The node also has to answer for `finalized`, and take `eth_call` at a block hash.
+
+This measures how long the app takes to read the vault from the real node, for a vault of 5 and of 30 days, with and without a copy on the device. It only reads. An older vault is the same one read from earlier, empty blocks:
+
+```bash
+pnpm --filter @galeon/app read-times
+```
 
 ### The font of the titles
 
@@ -165,7 +171,7 @@ Vite builds the app into static files, because it has no server and no pages to 
 - The change names the destination, so a withdrawal to one address is never taken for one to another.
 - "Todo" sends the amount on the form. If the balance changes meanwhile, the app shows the new amount and asks again.
 - After a withdrawal, and whenever the person goes home, the old balance is hidden until it is read again. A node that is behind doesn't bring back money the app already saw leave. One up to ten minutes behind doesn't hide a payment it already showed.
-- One read runs at a time, and it stops asking the node when its time is over. The next one carries on from there. Whoever asks meanwhile shares the next one.
+- One read runs at a time, with at most four requests for logs at once, and it stops asking the node when its time is over. When the node is busy it pauses, up to 8 seconds, and gives up after five tries. The next one carries on from there. Whoever asks meanwhile shares the next one.
 - Every wait ends: two minutes for a read and a little over four for a call that was sent. `src/vault/limits.ts` sets both.
 - A payment sealed to this person that the wallet can't use is mentioned and stays out of the balance. An envelope that opens for nobody is not mentioned, because it could be for anyone.
 - If the vault changed while the proof was being made, the app proves again once, with the same note. After a second time it stops. The relay had the call both times, so the withdrawal stays open like one whose answer was lost.
