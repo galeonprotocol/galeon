@@ -4,17 +4,20 @@
 
 - Keep a wallet with 12 words, in Spanish or English: they are shown, three are checked, and only then is the wallet registered. Tested with real proofs, and through the screens in Chrome, which also checks that no word is stored or sent.
 - Come back with the words on any device, after partial withdrawals and public returns, without asking the node about one owner. Wrong words, no wallet, several wallets and no connection each have their own message.
-- Create a wallet, receive a payment and withdraw all or part of it. Tested against a vault double that verifies every proof, over RPC.
+- Create a wallet, receive a payment and send all or part of it. Tested against a vault double that verifies every proof, over RPC.
 - Nothing is simulated in the published build. It stops without a vault, if the chain in the file isn't a named test chain, and if code of the tests gets in.
 - Withdrawals survive a lost answer, no connection, a payment that waits for approval and a stale proof.
 - Generated withdrawals over a vault that drops, delays and reorders answers. In those runs, what left the vault matches what the app said.
 - Public returns by anyone are read, through the vault's `PublicReturn` event.
 - A person can take a payment back in the open, from their own account and paying their own gas. It follows the rules of a withdrawal for lost answers. Tested with real proofs and signed transactions, against the vault double.
+- The screens say "send". The review says what others will see, with the most other payments that could be behind it, counted on the device. On a test network it adds that this hides nobody yet. The open exit has the same card, with everything marked as public.
+- A warning, once, before sending the same amount as a payment received, or everything after a single payment. It suggests a round amount if more payments could be behind that one.
+- A short answer on where to find an address. The sample address is gone, because nobody could take out what was sent to it.
 - Received payments under 1 USDC stay out of withdrawals until the person adds them.
 - The circuit files download in the background once the wallet is created, and stay on the device for the next visit.
 - The approved design in `src/ui`, for phones and computers, in Spanish and English. It follows the language of the device, and every screen has the switch.
 - One sky behind every screen: the balance is at night, where nobody sees it, and a withdrawal comes out into the day, where the amount and the address show. Help says so in words, and links to the site in its own tab. The engraving keeps one size on a phone and glides from screen to screen.
-- The balance starts covered. A withdrawal goes through amount, address and review. Each screen repeats what is already decided, so there is no step indicator. It refuses the wallet's own address and the vault's, and asks again before it repeats one that got money since the page opened. Mixed-case addresses must match their ERC-55 checksum.
+- The balance starts covered. A withdrawal goes through amount, address and review. Each screen repeats what is already decided, so there is no step indicator. It refuses the wallet's own address, the vault's and any registered Galeon account. It asks again before it repeats an address this wallet sent to, which it finds in its history. Mixed-case addresses must match their ERC-55 checksum.
 - Tried on a Galaxy A07 with Chrome 159: three withdrawals took 9.4 to 9.9 seconds with the simulated vault, the sky moves at 90 frames a second, and the field and the main button stay above the keyboard, also with large text.
 - A first pass for screen readers, from what Chrome and Safari on an iPhone simulator pass on to them: whole sentences, balances and problems that are said when they appear, and a focus that doesn't get lost. The browser test checks part of it, in Chrome.
 - Every wait shows progress. The ink that fills the engraving follows the usual time, not the proof.
@@ -41,11 +44,14 @@
 - A public return through the relay. The person's address needs ETH, which people don't have.
 - Moving money out of the person's own address. The app can't, so what a public return puts there stays there until it can.
 - The app doesn't say so when the approvals list is missing or behind the vault. Everyone's money shows as waiting, so it also happens for a moment after each `approve`, until the new list is online.
+- The count of other payments is a ceiling. It doesn't take out payments of the same person, ones that left already, or those that the time rules out.
+- There is no warning for sending right after a payment arrives. Only the help says that it is a clue.
+- A Galeon account that registered after the last read is refused when the person presses send, and not while they type.
 - A withdrawal of several payments goes to one address, so those transfers can be linked.
 - A first read takes 9 requests for each day since the vault was deployed on Base, which has a block every 0.2 seconds. The public node started to refuse requests after some 650 in 25 seconds, so a vault of a few months needs the history service for a first visit. Coming back doesn't.
 - Times of the reads and of the repeated check aren't measured on the reference phone.
 - An address written all in one case has no checksum, so only its length is checked.
-- The app can't tell whether an address belongs to another wallet of the same person. It only knows its own and the ones used since the page opened.
+- The app can't tell whether an address belongs to another wallet of the same person. It only knows its own and the ones it sent to.
 - The language and the covered balance aren't remembered, because nothing about the person is stored.
 - Several accounts for one person, and a dark mode. Words with several wallets in the vault don't open.
 - After coming back, the app doesn't know about a withdrawal whose answer was lost before. It can still land for some 30 minutes, so the screen asks to wait an hour before another one.

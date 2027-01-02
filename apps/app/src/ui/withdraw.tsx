@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The withdrawal form, one question per screen. Each screen repeats what is already decided, so
+// The form to send money, one question per screen. Each screen repeats what is already decided, so
 // there is no step indicator. It checks what it can on the way, and the app decides.
-import { useEffect, useRef, useState } from 'preact/hooks'
-import type { App, AppState, Offer, Screen } from '../app/app.js'
-import { formatAddress, parseAddress, parseAmount, testAddress } from '../app/format.js'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import type { App, AppState, Offer, Preview, Screen } from '../app/app.js'
+import { formatAmount, parseAddress, parseAmount } from '../app/format.js'
 import type { Problem } from '../app/problem.js'
 import { useUi } from './context.js'
+import { Icon } from './icons.js'
 import { Page, type Step } from './page.js'
-import {
-  about,
-  Alert,
-  Amount,
-  Button,
-  Message,
-  Option,
-  Row,
-  Text,
-  WholeAddressRow,
-} from './parts.js'
+import { about, Alert, Button, Message, Option, Text } from './parts.js'
+import { Phrases } from './phrases.js'
+import { PublicCard } from './public-card.js'
+import { localAmount } from './texts/index.js'
 
 export interface Draft {
   readonly all: boolean
@@ -25,6 +19,9 @@ export interface Draft {
   readonly typed: string
   readonly small: boolean
   readonly destination: string
+  /** The amount and the address the person kept after a warning, so each one is warned of once. */
+  readonly keptAmount?: bigint
+  readonly keptAddress?: bigint
 }
 export const newDraft = (): Draft => ({
   all: true,
@@ -40,8 +37,6 @@ interface Props {
   readonly screen: WithdrawScreen
   readonly draft: Draft
   readonly setDraft: (draft: Draft) => void
-  /** Where this wallet already sent money. */
-  readonly used: ReadonlySet<bigint>
 }
 interface StepProps extends Props {
   readonly problem: Problem | undefined
@@ -66,6 +61,49 @@ const onEnter = (next: () => void) => ({
 /** As --settle in screens.css. */
 const SETTLE_MS = 500
 
+/** A warning that takes a second decision. A second tap meant for the button before it is ignored. */
+function useWarning() {
+  const [shown, setShown] = useState(false)
+  const since = useRef(0)
+  return {
+    shown,
+    show() {
+      since.current = performance.now()
+      setShown(true)
+    },
+    hide: () => setShown(false),
+    settled: () => performance.now() - since.current > SETTLE_MS,
+  }
+}
+
+interface ChoiceProps {
+  readonly warned: boolean
+  readonly next: () => void
+  readonly nextText: string
+  readonly safe: () => void
+  readonly safeText: string
+  readonly keep: () => void
+  readonly keepText: string
+}
+
+/** The way on, or, after a warning, the safer choice in its place and the other one beside it. */
+function Choice({ warned, next, nextText, safe, safeText, keep, keepText }: ChoiceProps) {
+  const other = <Button quiet onClick={keep} text={keepText} />
+  // The main one is the same button with another text, so that it keeps the focus, and a second tap
+  // does no harm.
+  return (
+    <>
+      {warned && !isWide() && other}
+      <Button onClick={warned ? safe : next} text={warned ? safeText : nextText} />
+      {warned && isWide() && other}
+    </>
+  )
+}
+
+const formOf = ({ all, typed, small, destination }: Draft) => ({
+  ...{ amount: all ? 'all' : typed, small, destination },
+})
+
 const mostOf = ({ all, small }: Offer, draft: Draft) => (draft.small ? all + small : all)
 /** What the draft sends, or `undefined` while the amount can't be read. */
 const sends = (offer: Offer, draft: Draft) =>
@@ -86,33 +124,74 @@ function refusal({ screen, state: { wallet }, draft }: Props): Problem | undefin
   return amount === 0n ? 'waiting' : undefined
 }
 
+/** Goes through the whole history, so only when something it depends on changes. */
+function usePreview({ app, state, draft }: Props): Preview {
+  const { all, typed, small } = draft
+  return useMemo(() => app.preview(formOf(draft)), [all, typed, small, state.wallet])
+}
+
+/** What ties this amount to a payment, each reason once, and what would help. */
+function useAmountWarning({ clues, round }: Preview): string {
+  const { texts, money } = useUi()
+  const t = texts.privacy
+  const whole = clues.includes('same') && clues.includes('everything')
+  const reasons = whole ? [t.whole] : clues.map((clue) => t[clue])
+  return [...reasons, t.clue, round ? t.round(money(round)) : t.other].join(' ')
+}
+
 function AmountStep(props: StepProps) {
   const { app, state, screen, draft, problem, tries, change, go } = props
-  const { texts, money } = useUi()
+  const { texts, money, language } = useUi()
   const t = texts.withdraw
   const most = mostOf(screen, draft)
   const { all } = draft
   const amount = sends(screen, draft)
+  const warning = useWarning()
+  const preview = usePreview(props)
+  // If the balance changes meanwhile, the reason can go away.
+  const warned = warning.shown && preview.clues.length > 0
+  const { round } = preview
+  const warningText = useAmountWarning(preview)
+  const edit = (part: Partial<Draft>) => {
+    warning.hide()
+    change(part)
+  }
   const next = () => {
     const refused = refusal(props)
-    go(refused ? 'amount' : 'destination', refused)
+    if (refused) return go('amount', refused)
+    if (!preview.clues.length || draft.keptAmount === amount) return go('destination')
+    warning.show()
   }
-  const action = <Button onClick={next} text={amount ? t.nextWith(money(amount)) : t.next} />
+  const keep = () => {
+    change({ keptAmount: amount })
+    go('destination')
+  }
+  const safer = () => {
+    if (!warning.settled()) return
+    edit({ all: false, typed: round ? localAmount(language, formatAmount(round)) : '' })
+  }
+  const actions = (
+    <Choice
+      {...{ warned, next, keep, safe: safer, keepText: texts.privacy.keep }}
+      nextText={amount ? t.nextWith(money(amount)) : t.next}
+      safeText={round ? texts.privacy.useRound(money(round)) : texts.privacy.change}
+    />
+  )
   return (
     <Page
       {...{ look: 'task', topic: 'withdraw', step: 'amount', title: t.title }}
       back={() => app.home()}
-      actions={action}
+      actions={actions}
     >
       <div class="options" role="radiogroup" aria-label={t.amountName}>
         <Option
           {...{ group: 'amount', title: t.allName, label: t.all(money(most)), checked: all }}
           value={texts.usdc(money(most))}
-          choose={() => change({ all: true })}
+          choose={() => edit({ all: true })}
         />
         <Option
           {...{ group: 'amount', title: t.part, hint: t.partHint, checked: !all }}
-          choose={() => change({ all: false })}
+          choose={() => edit({ all: false })}
         />
       </div>
       {!all && (
@@ -126,7 +205,7 @@ function AmountStep(props: StepProps) {
             placeholder="0"
             value={draft.typed}
             {...onEnter(next)}
-            onInput={(e) => change({ typed: e.currentTarget.value })}
+            onInput={(e) => edit({ typed: e.currentTarget.value })}
           />
           <small>USDC</small>
         </label>
@@ -139,49 +218,43 @@ function AmountStep(props: StepProps) {
           <input
             type="checkbox"
             checked={draft.small}
-            onChange={(e) => change({ small: e.currentTarget.checked })}
+            onChange={(e) => edit({ small: e.currentTarget.checked })}
           />
           {t.small(money(screen.small), money(app.smallPayment))}
         </label>
       )}
       <Alert {...{ problem, tries }} />
+      <Message role="status" text={warned ? warningText : undefined} />
     </Page>
   )
 }
 
-function DestinationStep({ app, screen, draft, used, problem, tries, change, go }: StepProps) {
+function DestinationStep({ app, screen, draft, problem, tries, change, go }: StepProps) {
   const { texts, money } = useUi()
   const t = texts.withdraw
   const title = t.destination(money(sends(screen, draft) ?? 0n))
-  const [repeats, setRepeats] = useState(false)
-  const [made, setMade] = useState(false)
-  const warnedAt = useRef(0)
-  const type = (destination: string, invented = false) => {
-    setRepeats(false)
-    setMade(invented)
+  const warning = useWarning()
+  const type = (destination: string) => {
+    warning.hide()
     change({ destination })
   }
   const next = () => {
     const destination = parseAddress(draft.destination)
     const wrong = app.destinationProblem(draft.destination)
     if (!destination || wrong) return go('destination', wrong ?? 'address')
-    if (!used.has(destination)) return go('review')
-    warnedAt.current = performance.now()
-    setRepeats(true)
+    if (draft.keptAddress === destination || !app.sentTo(destination)) return go('review')
+    warning.show()
   }
-  // A second tap meant for the button before it must not erase the address.
-  const another = () => {
-    if (performance.now() - warnedAt.current > SETTLE_MS) type('')
+  const keep = () => {
+    change({ keptAddress: parseAddress(draft.destination) })
+    go('review')
   }
-  // The safe choice takes the place of the button before it, so that a second tap does no harm.
-  const repeat = <Button quiet onClick={() => go('review')} text={t.repeat} />
-  // It is the same button with another text, so that it keeps the focus.
   const actions = (
-    <>
-      {repeats && !isWide() && repeat}
-      <Button onClick={repeats ? another : next} text={repeats ? t.change : t.next} />
-      {repeats && isWide() && repeat}
-    </>
+    <Choice
+      {...{ warned: warning.shown, next, nextText: t.next, keep, keepText: t.repeat }}
+      safe={() => warning.settled() && type('')}
+      safeText={t.change}
+    />
   )
   return (
     <Page
@@ -204,39 +277,41 @@ function DestinationStep({ app, screen, draft, used, problem, tries, change, go 
           {...onEnter(next)}
           onInput={(e) => type(e.currentTarget.value.replace(/\s/g, ''))}
         />
-        <button type="button" class="link" onClick={() => type(formatAddress(testAddress()), true)}>
-          {t.made}
-        </button>
       </div>
-      <p class="unseen" role="status">
-        {made && t.filled}
-      </p>
       <Alert {...{ problem, tries }} />
-      <Message role="status" text={repeats ? t.used : undefined} />
+      <Message role="status" text={warning.shown ? t.used : undefined} />
+      <details class="where">
+        <summary>
+          <Icon name="help" />
+          <Phrases text={t.where} />
+        </summary>
+        <Text text={t.whereAnswer} />
+      </details>
     </Page>
   )
 }
 
-function ReviewStep({ app, state, screen, draft, problem, tries, go }: StepProps) {
+function ReviewStep(props: StepProps) {
+  const { app, screen, draft, problem, tries, go } = props
   const { texts, money } = useUi()
   const t = texts.withdraw
   const amount = sends(screen, draft) ?? 0n
-  const { all, typed, small, destination } = draft
-  const form = { amount: all ? 'all' : typed, small, destination }
-  const send = () => void app.withdraw(form)
-  const transfers = app.transfers(form)
-  const action = <Button onClick={send} text={t.submit(money(amount))} />
+  const form = formOf(draft)
+  const { transfers, others } = usePreview(props)
+  const action = <Button onClick={() => void app.withdraw(form)} text={t.submit(money(amount))} />
   return (
     <Page
       {...{ look: 'task', topic: 'withdraw', step: 'review', title: t.review }}
       back={() => go('destination')}
       actions={action}
     >
-      <Amount value={amount} />
-      <div class="panel">
-        <WholeAddressRow name={t.to} address={parseAddress(draft.destination) ?? 0n} />
-        <Row name={t.left} value={texts.usdc(money(state.wallet.balance - amount))} />
-      </div>
+      <PublicCard
+        {...{ from: texts.privacy.origin, fromSeen: others === 0 ? 'deducible' : 'hidden', amount }}
+        to={parseAddress(draft.destination) ?? 0n}
+      >
+        {others !== undefined && <Text strong text={texts.privacy.others(others)} />}
+        <Text text={texts.privacy.notYet} />
+      </PublicCard>
       {transfers > 1 && <Text text={t.transfers(transfers)} />}
       <Text text={t.final} />
       <Alert {...{ problem, tries }} />
@@ -253,7 +328,12 @@ const ABOUT_THE_AMOUNT: readonly Problem[] = [
   'waiting',
   'returning',
 ]
-const ABOUT_THE_ADDRESS: readonly Problem[] = ['address', 'own address', 'vault address']
+const ABOUT_THE_ADDRESS: readonly Problem[] = [
+  'address',
+  'own address',
+  'vault address',
+  'account address',
+]
 /** Where the person can fix what the app refused. */
 function stepOf(problem: Problem | undefined): Step {
   if (!problem || ABOUT_THE_AMOUNT.includes(problem)) return 'amount'
@@ -274,7 +354,7 @@ export function Withdraw(props: Props) {
   }, [screen])
   const change = (part: Partial<Draft>) => {
     setDraft({ ...draft, ...part })
-    setAt({ ...at, problem: undefined })
+    setAt((now) => ({ ...now, problem: undefined }))
   }
   const all = { ...props, problem: at.problem, tries: at.tries, go, change }
   if (at.step === 'amount') return <AmountStep {...all} />

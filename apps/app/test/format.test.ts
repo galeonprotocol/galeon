@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from 'vitest'
-import {
-  formatAddress,
-  formatAmount,
-  parseAddress,
-  parseAmount,
-  testAddress,
-} from '../src/app/format.js'
+import { formatAddress, formatAmount, parseAddress, parseAmount } from '../src/app/format.js'
 
 describe('amounts', () => {
   it('reads a comma or a point as decimals', () => {
@@ -53,10 +47,5 @@ describe('addresses', () => {
     for (const text of good) expect(parseAddress(text)).toBe(BigInt(text))
     expect(parseAddress(good[0].replace('6053', '6054'))).toBeUndefined()
     expect(parseAddress(good[0].replace('aA', 'AA'))).toBeUndefined()
-  })
-
-  it('makes a different test address each time', () => {
-    expect(parseAddress(formatAddress(testAddress()))).toBeDefined()
-    expect(testAddress()).not.toBe(testAddress())
   })
 })

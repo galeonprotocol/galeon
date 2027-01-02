@@ -4,7 +4,9 @@
 import {
   type Language,
   type Note,
+  type NoteRow,
   type Prover,
+  type WalletEvent,
   type WalletKeys,
   H,
   WalletError,
@@ -129,6 +131,8 @@ export class WalletSession {
   /** Own notes this wallet saw spent, however it happened, and the last history it believed. */
   readonly #confirmed = new Set<bigint>()
   #seen: VaultHistory | undefined
+  /** Every note it found in the last history it read. */
+  #rows: readonly NoteRow[] = []
   /** Notes with a public return on its way, as far as anyone knows. */
   readonly #returning = new Set<bigint>()
   /** Public returns with their amounts: every one it tried, and those the vault shows. */
@@ -196,6 +200,36 @@ export class WalletSession {
     return this.#keys.owner
   }
 
+  /** The public history it read last. Looking at it asks nobody anything. */
+  get log(): readonly WalletEvent[] {
+    return this.#seen?.log ?? []
+  }
+
+  /**
+   * Whether a private withdrawal of this wallet in that history went to this address. The
+   * history kept here leaves the address out, but the change depends on it, and only this wallet
+   * can make that change again.
+   */
+  sentTo(destination: bigint): boolean {
+    const own = new Map(this.#rows.map((r) => [r.nullifier, r.note]))
+    return this.log.filter(isSpend).some(({ nullifier, amountOut, outputs }) => {
+      const input = own.get(nullifier)
+      if (!input) return false
+      return commitment(this.#change(input, nullifier, amountOut, destination)) === outputs[0].cm
+    })
+  }
+
+  /**
+   * What is left of a note, as a new one. The history kept here names no destination. The change does,
+   * so that a withdrawal to one address is never taken for one to another. The envelope carries the
+   * secret, so a scan finds it.
+   */
+  #change(input: Note, nullifier: bigint, amount: bigint, destination: bigint): Note {
+    const secret = this.#keys.secret('CHANGE', nullifier, destination)
+    const payout = { owner: this.#keys.owner, value: input.value - amount }
+    return planOutputs(this.#keys, input, [payout], () => secret)[0]
+  }
+
   async view(): Promise<WalletView> {
     const { log, held, payments, setAside } = await this.#load()
     const out = new Set(log.flatMap((e) => (e.kind === 'exit' ? [e.nullifier] : [])))
@@ -229,12 +263,7 @@ export class WalletSession {
       throw new WalletError('destination')
     const { log, input, time } = await this.#input(part, until)
     const keys = this.#keys
-    const value = input.note.value - part.amount
-    // The vault's event names no destination. The change does, so that a withdrawal to one address
-    // is never taken for one to another. The envelope carries the secret, so a scan finds it.
-    const secret = keys.secret('CHANGE', part.nullifier, destination)
-    const payout = { owner: keys.owner, value }
-    const [change] = planOutputs(keys, input.note, [payout], () => secret)
+    const change = this.#change(input.note, part.nullifier, part.amount, destination)
     const envelope = await seal(this.#vault.identity, change, {
       role: 'transfer',
       slot: 0,
@@ -419,6 +448,7 @@ export class WalletSession {
     )
     const change = new Set(found.filter((f) => f.change).map((f) => f.commitment))
     const { rows, spent } = summarize(this.#keys, log, found)
+    this.#rows = rows
     for (const nullifier of spent) this.#confirmed.add(nullifier)
     // Only the owner can have sent these, maybe before the wallet was opened again.
     const out = new Set(log.flatMap((e) => (e.kind === 'exit' ? [e.nullifier] : [])))

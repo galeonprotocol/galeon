@@ -7,7 +7,9 @@ import { useUi } from './context.js'
 import { Icon } from './icons.js'
 import { Page } from './page.js'
 import { Button, Option, Text } from './parts.js'
+import { parseAddress } from '../app/format.js'
 import { Phrases } from './phrases.js'
+import { PublicCard } from './public-card.js'
 import { plain } from './texts/index.js'
 
 type ReturnScreen = Extract<Screen, { name: 'return' }>
@@ -56,6 +58,7 @@ interface ConfirmProps {
 function Confirm({ app, chosen, funded, back }: ConfirmProps) {
   const { texts, money } = useUi()
   const t = texts.return
+  const { open } = texts.privacy
   const { value } = chosen.note
   const send = () => void app.returnInPublic(chosen.nullifier)
   return (
@@ -63,16 +66,18 @@ function Confirm({ app, chosen, funded, back }: ConfirmProps) {
       {...{ look: 'task', topic: 'return', step: 'review', title: t.title(money(value)), back }}
       actions={<Button onClick={send} text={t.open} />}
     >
-      <div class="panel warnings">
-        <p>
-          <Icon name="eye" />
-          <Phrases text={chosen.change ? t.changeWarning : t.warning} />
-        </p>
-        <p>
-          <Icon name="warning" />
-          <Phrases text={t.stays} />
-        </p>
-      </div>
+      <PublicCard
+        from={chosen.change ? open.fromChange : open.from}
+        whose={open.to}
+        to={parseAddress(app.address ?? '') ?? 0n}
+        amount={value}
+      >
+        <Text strong text={open.nothingHidden} />
+      </PublicCard>
+      <p class="caution">
+        <Icon name="warning" />
+        <Phrases text={t.stays} />
+      </p>
       {!funded && <Text text={t.needs} />}
     </Page>
   )

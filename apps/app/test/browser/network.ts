@@ -9,6 +9,8 @@ import { verificationKey } from '../../scripts/lib/keys.js'
 import { ApprovalService, Organisation } from '../../scripts/lib/organisation.js'
 import { deployed } from '../../src/chain/deployment.js'
 import { CallRefused } from '../../src/chain/rpc.js'
+import { formatAddress } from '../../src/app/format.js'
+import { WalletSession, newPhrase } from '../../src/wallet/wallet-session.js'
 import { withAccounts } from '../double/accounts.js'
 import { chainOver } from '../double/chain.js'
 import { oldNode } from '../double/old-node.js'
@@ -45,7 +47,7 @@ async function open() {
     const worked = (receipt as { status: string }).status === '0x1'
     return { status: worked ? 'done' : 'reverted', id: transaction, transaction }
   }
-  return { chain, accounts, approvals, organisation, send }
+  return { chain, connected, accounts, approvals, organisation, send }
 }
 const networks = new Map<string, ReturnType<typeof open>>()
 const networkAt = (host: string) => {
@@ -59,6 +61,13 @@ export async function pay(host: string, address: string, value: bigint) {
   const { organisation, approvals } = await networkAt(host)
   const tx = await organisation.pay(BigInt(address), value)
   return () => approvals.review(tx)
+}
+
+/** The address of another person who registered on the network of `host`. */
+export async function otherAccount(host: string): Promise<string> {
+  const { connected } = await networkAt(host)
+  const { owner } = await WalletSession.create(connected, nodeProver, newPhrase())
+  return formatAddress(owner)
 }
 
 /** Gives the account at `address` some ETH on the network of `host`. */
