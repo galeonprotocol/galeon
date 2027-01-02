@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The same texts in English. See es.ts for the rules.
 import type { Texts } from './es.js'
+import { en as activity } from './activity.js'
+import { en as privacy } from './privacy.js'
+import { en as receive } from './receive.js'
+import { en as words } from './words.js'
 
 export const en: Texts = {
   loading: 'Opening the test…',
@@ -189,4 +193,8 @@ export const en: Texts = {
       'The system changed | and this app is not | up to date yet. For now, | no wallets can be created. Try later.',
     failed: 'Something failed | on this phone. Try again.',
   },
+  words,
+  receive,
+  activity,
+  privacy,
 }

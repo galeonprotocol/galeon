@@ -2,6 +2,10 @@
 // Every text the app shows, in Spanish. Nothing here names a pool, a proof, a fee or a note.
 // " | " marks where a phrase ends. A line breaks there before it breaks inside a phrase.
 import type { Problem } from '../../app/problem.js'
+import { es as activity } from './activity.js'
+import { es as privacy } from './privacy.js'
+import { es as receive } from './receive.js'
+import { es as words } from './words.js'
 
 export const es = {
   loading: 'Abriendo la prueba…',
@@ -191,6 +195,10 @@ export const es = {
       'El sistema cambió | y esta aplicación todavía no | está al día. Por ahora | no se pueden crear billeteras. Intente más tarde.',
     failed: 'Algo falló | en este teléfono. Intente otra vez.',
   } satisfies Record<Problem, string>,
+  words,
+  receive,
+  activity,
+  privacy,
 }
 
 export type Texts = typeof es

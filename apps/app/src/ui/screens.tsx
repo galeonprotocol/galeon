@@ -4,14 +4,18 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type App, type AppState, type Screen, canReturnInstead } from '../app/app.js'
 import { parseAddress } from '../app/format.js'
 import type { Problem } from '../app/problem.js'
+import { Activity } from './activity.js'
 import { type Ui, UiContext, useUi } from './context.js'
 import { Home } from './home.js'
 import { followKeyboard } from './keyboard.js'
 import { Page } from './page.js'
 import { AddressRow, Alert, Amount, Button, Message, Row, Text, WholeAddressRow } from './parts.js'
+import { Receive } from './receive.js'
+import { Restore } from './restore.js'
 import { PublicReturn } from './return.js'
 import { type Language, LANGUAGES, plain } from './texts/index.js'
 import { type Draft, newDraft, Withdraw } from './withdraw.js'
+import { Words } from './words.js'
 
 interface Props<Name extends Screen['name']> {
   readonly app: App
@@ -184,6 +188,10 @@ export function Root({ app, state, leave, ...first }: RootProps) {
           comes out into the day, where it can be seen. */}
       <div class={screen.name === 'home' ? 'sky night' : 'sky'} />
       {screen.name === 'start' && <Start {...{ app, state, screen }} />}
+      {screen.name === 'words' && <Words app={app} />}
+      {screen.name === 'restore' && <Restore app={app} />}
+      {screen.name === 'receive' && <Receive app={app} />}
+      {screen.name === 'activity' && <Activity app={app} />}
       {screen.name === 'home' && <Home {...{ app, state, screen }} />}
       {screen.name === 'withdraw' && (
         <Withdraw {...{ app, state, screen, draft, setDraft, used: used.current }} />

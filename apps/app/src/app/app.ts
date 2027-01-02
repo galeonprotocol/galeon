@@ -22,6 +22,11 @@ export type Task = Omit<Progress, 'step'> & { readonly step: Progress['step'] | 
 
 export type Screen =
   | { readonly name: 'start'; readonly problem?: Problem }
+  /** The words of a wallet that doesn't exist yet. It is made after the person checked them. */
+  | { readonly name: 'words'; readonly phrase: string; readonly problem?: Problem }
+  | { readonly name: 'restore'; readonly problem?: Problem }
+  | { readonly name: 'receive' }
+  | { readonly name: 'activity' }
   /** With a `problem`, the balance couldn't be read again and may be old. */
   | { readonly name: 'home'; readonly problem?: Problem }
   /** What the person sees stays as it was when they opened the form. */
@@ -195,6 +200,24 @@ export class App {
     this.#checking = false
     const { screen } = this.#state
     if (screen.name === 'home' && screen.problem !== problem) this.#show({ name: 'home', problem })
+  }
+
+  /** Back to the first screen, while there is no wallet yet. */
+  start(): void {
+    const { screen } = this.#state
+    if (!this.#session && screen.name !== 'wait') this.#show({ name: 'start' })
+  }
+
+  openRestore(): void {
+    if (this.#state.screen.name === 'start') this.#show({ name: 'restore' })
+  }
+
+  openReceive(): void {
+    if (this.#state.screen.name === 'home') this.#show({ name: 'receive' })
+  }
+
+  openActivity(): void {
+    if (this.#state.screen.name === 'home') this.#show({ name: 'activity' })
   }
 
   openWithdraw(): void {

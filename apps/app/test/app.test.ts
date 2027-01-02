@@ -72,6 +72,31 @@ describe('the journey', () => {
   })
 })
 
+describe('the other screens', () => {
+  it('open from the first screen or from home, and never leave a wallet behind', async () => {
+    const { app } = await opened()
+    app.openReceive()
+    app.openActivity()
+    expect(app.state.screen.name).toBe('start')
+    app.openRestore()
+    expect(app.state.screen.name).toBe('restore')
+    app.start()
+    await app.create()
+    app.openRestore()
+    app.start()
+    expect(app.state.screen.name).toBe('home')
+    for (const [open, name] of [
+      [() => app.openReceive(), 'receive'],
+      [() => app.openActivity(), 'activity'],
+    ] as const) {
+      open()
+      expect(app.state.screen.name).toBe(name)
+      await app.home()
+      expect(app.state.screen.name).toBe('home')
+    }
+  })
+})
+
 describe('what a withdrawal needs', () => {
   it('is fetched once the wallet exists, and the screen does not wait for it', async () => {
     const prepare = vi.fn(() => new Promise<void>(() => {}))
